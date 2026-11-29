@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PageShell } from '@/components/ui/page-shell'
-import { request } from '@/lib/api'
+import { request, setIntelApiKey } from '@/lib/api'
 
 interface Health { status: string; components: Record<string, string>; questdb?: Record<string, number | null>; shadow_log?: { decisions: number; path: string }; nats?: Record<string, number | null> }
 interface Funnel { window: string; post_dedup: Record<string, number>; attention: string[]; questdb: Array<Record<string, unknown>>; error: string | null }
@@ -18,6 +18,8 @@ export default function IntelPage() {
   const [signals, setSignals] = useState<Signals | null>(null)
   const [markout, setMarkout] = useState<Markout | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [apiKey, setApiKey] = useState('')
+  const [keyDraft, setKeyDraft] = useState('')
 
   async function refresh() {
     try {
@@ -30,17 +32,18 @@ export default function IntelPage() {
       setHealth(h); setFunnel(f); setSignals(s); setMarkout(m); setError(null)
     } catch (exc) { setError(exc instanceof Error ? exc.message : 'Intel API unavailable') }
   }
-  useEffect(() => { void refresh(); const id = window.setInterval(() => void refresh(), 30_000); return () => window.clearInterval(id) }, [])
+  useEffect(() => { setIntelApiKey(apiKey); void refresh(); const id = window.setInterval(() => void refresh(), 30_000); return () => window.clearInterval(id) }, [])
 
   const dlq = funnel?.post_dedup?.REJECTED_FAKE ?? 0
   return (
     <PageShell title="Intel Bridge" description="Stage 1 Shadow · read-only control plane · advisory_multiplier=1.0">
       <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <form className="ml-auto flex gap-1" onSubmit={(event) => { event.preventDefault(); setApiKey(keyDraft); setKeyDraft('') }}><input aria-label="Intel read-only API key" type="password" value={keyDraft} onChange={(event) => setKeyDraft(event.target.value)} placeholder="X-API-Key" className="w-28 rounded border border-border bg-background px-2 py-1" /><button className="rounded border border-border px-2 py-1" type="submit">Use key</button>{apiKey && <button type="button" className="rounded border border-border px-2 py-1" onClick={() => setApiKey('')}>Clear</button>}</form>
         <span className="rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-amber-300">SHADOW · m=1.0</span>
         <span className="rounded border border-yellow-500/50 bg-yellow-500/10 px-2 py-1 text-yellow-300">SYNTHETIC QUOTES</span>
         <span className={`rounded border px-2 py-1 ${dlq ? 'border-red-500 bg-red-500/20 text-red-300' : 'border-green-500/50 bg-green-500/10 text-green-300'}`}>INTEL_DLQ {dlq}</span>
         <span className={`rounded border px-2 py-1 ${health?.status === 'ok' ? 'border-green-500/50 text-green-300' : 'border-yellow-500/50 text-yellow-300'}`}>WATCHDOG {health?.status ?? 'loading'}</span>
-        <button onClick={() => void refresh()} className="ml-auto rounded border border-border px-2 py-1 hover:bg-accent">Refresh</button>
+        <button onClick={() => void refresh()} className="rounded border border-border px-2 py-1 hover:bg-accent">Refresh</button>
       </div>
       {error && <div role="alert" className="rounded border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-300">{error}</div>}
       <nav className="flex flex-wrap gap-1 border-b border-border" aria-label="Intel tabs">

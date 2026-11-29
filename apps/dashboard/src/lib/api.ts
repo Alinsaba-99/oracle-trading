@@ -1,10 +1,13 @@
 /** Fetch wrapper for API calls.
 
-The frontend does NOT send an API key — browser requests to the same origin
-do not require authentication. External API clients should provide
-an ``X-API-Key`` header directly.
+The frontend keeps the optional read-only key in React memory only. It is never
+written to localStorage/sessionStorage and every request is no-store/omit-credentials.
 */
 const BASE = '/api/v1'
+
+let intelApiKey: string | undefined
+
+export function setIntelApiKey(key: string | undefined): void { intelApiKey = key?.trim() || undefined }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
@@ -14,6 +17,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
+      ...(intelApiKey ? { 'X-API-Key': intelApiKey } : {}),
       ...init?.headers,
     },
   })
