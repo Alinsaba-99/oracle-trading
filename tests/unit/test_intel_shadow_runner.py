@@ -361,6 +361,7 @@ def test_shadow_log_carries_published_ts_and_synthetic_flag(good_payload, tmp_pa
     )
     record = runner.shadow_log(signal, decision)
     assert record["ts_published_ns"] == signal.ts_published_ns
+    assert record["ts_event_ns"] == signal.ts_event_ns
     assert record["quote_synthetic"] is True
     runner.quote_synthetic = False
     assert runner.shadow_log(signal, decision)["quote_synthetic"] is False

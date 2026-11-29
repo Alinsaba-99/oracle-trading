@@ -153,6 +153,7 @@ class IntelShadowRunner:
             "verify_score": signal.verify_score,
             "novelty_score": signal.novelty_score,
             "ts_published_ns": signal.ts_published_ns,
+            "ts_event_ns": signal.ts_event_ns,
             #: True while the producer quote feed is synthetic (soak default):
             #: offline analysis MUST NOT read executables[].price_t0 as market
             #: data; it re-anchors t0 from real PIT prices instead.

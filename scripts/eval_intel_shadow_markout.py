@@ -165,7 +165,9 @@ def evaluate(decisions: list[dict[str, object]], prices: list[PricePoint]) -> di
             schema_version="v1",
             signal_id=str(decision["signal_id"]),
             cluster_id=str(decision["cluster_id"]),
-            ts_event_ns=None,
+            ts_event_ns=(
+                int(decision["ts_event_ns"]) if decision.get("ts_event_ns") is not None else None
+            ),
             ts_ingest_ns=published_ns,
             ts_triaged_ns=published_ns,
             ts_published_ns=published_ns,
