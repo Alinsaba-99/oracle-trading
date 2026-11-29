@@ -84,6 +84,16 @@ async def refresh(
                 frame = await source.fetch_history(ticker, period=period, interval=interval)
                 clean = _clean_frame(frame, ticker)
                 path = output / f"{key}.parquet"
+                # Yahoo's 1m retention is rolling. Preserve older bars from
+                # previous daily runs, then deduplicate by timestamp so day 1
+                # is not lost on day 8 and overlapping refreshes are safe.
+                if path.is_file():
+                    existing = pl.read_parquet(path)
+                    clean = (
+                        pl.concat([existing, clean], how="diagonal_relaxed")
+                        .unique(subset=["Date"], keep="last")
+                        .sort("Date")
+                    )
                 clean.write_parquet(path)
                 written.append(f"{key}:{clean.height}")
             except Exception as exc:  # one ticker never blocks the refresh
