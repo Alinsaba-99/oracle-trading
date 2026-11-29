@@ -53,6 +53,7 @@ ROLE_PERMISSIONS: dict[Role, list[Permission]] = {
         Permission("trades", "read"),
         Permission("ga_runs", "read"),
         Permission("health", "read"),
+        Permission("intel", "read"),
     ],
     Role.RESEARCH: [
         Permission("performance", "read"),
@@ -62,6 +63,7 @@ ROLE_PERMISSIONS: dict[Role, list[Permission]] = {
         Permission("ga_runs", "write"),
         Permission("backtest", "write"),
         Permission("health", "read"),
+        Permission("intel", "read"),
     ],
     Role.OPERATOR: [
         Permission("paper_account", "read"),
@@ -74,6 +76,7 @@ ROLE_PERMISSIONS: dict[Role, list[Permission]] = {
         Permission("orders", "write"),
         Permission("ga_runs", "read"),
         Permission("health", "read"),
+        Permission("intel", "read"),
     ],
     Role.ADMIN: [
         Permission("*", "*")  # Full access

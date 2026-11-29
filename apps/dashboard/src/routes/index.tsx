@@ -3,6 +3,7 @@ import { Layout } from '@/routes/layout'
 import DashboardPage from '@/routes/dashboard-page'
 import TradesPage from '@/routes/trades-page'
 import GaPage from '@/routes/ga-page'
+import IntelPage from '@/routes/intel-page'
 import PaperPage from '@/routes/paper-page'
 
 function NotFound() {
@@ -31,6 +32,7 @@ export const router = createBrowserRouter([
       { path: 'trades', element: <TradesPage /> },
       { path: 'paper', element: <PaperPage /> },
       { path: 'ga', element: <GaPage /> },
+      { path: 'intel', element: <IntelPage /> },
       { path: '*', element: <NotFound /> },
     ],
   },

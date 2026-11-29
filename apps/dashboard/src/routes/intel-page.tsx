@@ -1,0 +1,72 @@
+import { useEffect, useState } from 'react'
+import { PageShell } from '@/components/ui/page-shell'
+import { request } from '@/lib/api'
+
+interface Health { status: string; components: Record<string, string>; questdb?: Record<string, number | null>; shadow_log?: { decisions: number; path: string }; nats?: Record<string, number | null> }
+interface Funnel { window: string; post_dedup: Record<string, number>; attention: string[]; questdb: Array<Record<string, unknown>>; error: string | null }
+interface Signal { signal_id: string; cluster_id: string; event_type: string; verify_state: string; verify_score: number; novelty_score: number; assets: Array<Record<string, unknown>>; quote_synthetic: boolean }
+interface Signals { items: Signal[]; error: string | null }
+interface Markout { status: string; report?: { summary?: Record<string, Record<string, number>> }; path?: string }
+
+type Tab = 'health' | 'funnel' | 'markout' | 'gates'
+const card = 'rounded-lg border border-border bg-card p-4'
+
+export default function IntelPage() {
+  const [tab, setTab] = useState<Tab>('health')
+  const [health, setHealth] = useState<Health | null>(null)
+  const [funnel, setFunnel] = useState<Funnel | null>(null)
+  const [signals, setSignals] = useState<Signals | null>(null)
+  const [markout, setMarkout] = useState<Markout | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function refresh() {
+    try {
+      const [h, f, s, m] = await Promise.all([
+        request<Health>('/intel/health'),
+        request<Funnel>('/intel/funnel?window=24h'),
+        request<Signals>('/intel/signals?limit=50'),
+        request<Markout>('/intel/markout'),
+      ])
+      setHealth(h); setFunnel(f); setSignals(s); setMarkout(m); setError(null)
+    } catch (exc) { setError(exc instanceof Error ? exc.message : 'Intel API unavailable') }
+  }
+  useEffect(() => { void refresh(); const id = window.setInterval(() => void refresh(), 30_000); return () => window.clearInterval(id) }, [])
+
+  const dlq = funnel?.post_dedup?.REJECTED_FAKE ?? 0
+  return (
+    <PageShell title="Intel Bridge" description="Stage 1 Shadow · read-only control plane · advisory_multiplier=1.0">
+      <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span className="rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-amber-300">SHADOW · m=1.0</span>
+        <span className="rounded border border-yellow-500/50 bg-yellow-500/10 px-2 py-1 text-yellow-300">SYNTHETIC QUOTES</span>
+        <span className={`rounded border px-2 py-1 ${dlq ? 'border-red-500 bg-red-500/20 text-red-300' : 'border-green-500/50 bg-green-500/10 text-green-300'}`}>INTEL_DLQ {dlq}</span>
+        <span className={`rounded border px-2 py-1 ${health?.status === 'ok' ? 'border-green-500/50 text-green-300' : 'border-yellow-500/50 text-yellow-300'}`}>WATCHDOG {health?.status ?? 'loading'}</span>
+        <button onClick={() => void refresh()} className="ml-auto rounded border border-border px-2 py-1 hover:bg-accent">Refresh</button>
+      </div>
+      {error && <div role="alert" className="rounded border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-300">{error}</div>}
+      <nav className="flex flex-wrap gap-1 border-b border-border" aria-label="Intel tabs">
+        {([['health', 'Pipeline & Health'], ['funnel', 'Funnel & X-Ray'], ['markout', 'Markout Lab'], ['gates', 'Gates & Ladder']] as const).map(([key, label]) => (
+          <button key={key} onClick={() => setTab(key)} className={`px-3 py-2 text-sm ${tab === key ? 'border-b-2 border-primary text-foreground' : 'text-muted-foreground'}`}>{label}</button>
+        ))}
+      </nav>
+      {tab === 'health' && <HealthPanel health={health} />}
+      {tab === 'funnel' && <FunnelPanel funnel={funnel} signals={signals} />}
+      {tab === 'markout' && <MarkoutPanel markout={markout} />}
+      {tab === 'gates' && <GatesPanel />}
+    </PageShell>
+  )
+}
+
+function HealthPanel({ health }: { health: Health | null }) {
+  return <div className="grid gap-4 lg:grid-cols-2">
+    <section className={card}><h2 className="mb-3 font-semibold">Pipeline</h2><div className="flex flex-wrap items-center gap-2 text-xs font-mono"><Node label="9 COLLECTORS" /><Arrow /><Node label="INTEL_RAW" /><Arrow /><Node label="TRIAGE" /><Arrow /><Node label="INTEL_SIGNALS" /><Arrow /><Node label="SHADOW" /><Arrow /><Node label="JSONL" /></div></section>
+    <section className={card}><h2 className="mb-3 font-semibold">Components</h2><div className="grid gap-2 text-sm">{Object.entries(health?.components ?? {}).map(([name, status]) => <div key={name} className="flex justify-between border-b border-border/50 py-1"><span className="font-mono">{name}</span><span className={status === 'ok' ? 'text-green-400' : 'text-yellow-400'}>{status}</span></div>)}</div></section>
+    <section className={`${card} lg:col-span-2`}><h2 className="mb-3 font-semibold">Observed counters</h2><div className="grid grid-cols-2 gap-3 sm:grid-cols-4 font-mono text-sm">{Object.entries(health?.questdb ?? {}).map(([key, value]) => <div key={key}><div className="text-2xl">{value ?? '—'}</div><div className="text-xs text-muted-foreground">{key}</div></div>)}</div></section>
+  </div>
+}
+function Node({ label }: { label: string }) { return <span className="rounded border border-border bg-background px-2 py-1">{label}</span> }
+function Arrow() { return <span className="text-muted-foreground">→</span> }
+function FunnelPanel({ funnel, signals }: { funnel: Funnel | null; signals: Signals | null }) {
+  return <div className="grid gap-4 lg:grid-cols-2"><section className={card}><h2 className="mb-3 font-semibold">24h funnel</h2>{Object.entries(funnel?.post_dedup ?? {}).map(([key, value]) => <div key={key} className="mb-2"><div className="flex justify-between text-xs font-mono"><span>{key}</span><span>{value}</span></div><div className="mt-1 h-2 rounded bg-muted"><div className="h-2 rounded bg-primary" style={{ width: `${Math.min(100, value * 10)}%` }} /></div></div>)}</section><section className={`${card} overflow-x-auto`}><h2 className="mb-3 font-semibold">Signal X-Ray</h2><table className="w-full text-left text-xs"><thead><tr><th>event</th><th>verify</th><th>novelty</th><th>assets</th></tr></thead><tbody>{(signals?.items ?? []).map(signal => <tr key={signal.signal_id} className="border-t border-border"><td className="py-2 font-mono">{signal.event_type}</td><td>{signal.verify_state} · {signal.verify_score}</td><td>{signal.novelty_score}</td><td>{signal.assets?.map((asset, i) => <div key={i}>{String(asset.ticker)} {String(asset.expected_sign)}×{String(asset.edge_weight)} · {String(asset.session_state)}</div>)}</td></tr>)}</tbody></table></section></div>
+}
+function MarkoutPanel({ markout }: { markout: Markout | null }) { const entries = Object.entries(markout?.report?.summary ?? {}); return <section className={card}><div className="mb-3 flex justify-between"><h2 className="font-semibold">Markout Lab</h2><span className="text-xs text-muted-foreground">precomputed · PIT re-anchored · 15m / 1h / 4h / 1d / 5d</span></div>{markout?.status !== 'ok' ? <p className="text-sm text-muted-foreground">Report unavailable: start the offline evaluator after enough soak data exists.</p> : <table className="w-full text-left text-xs"><thead><tr><th>lane</th><th>n</th><th>measured</th><th>gross mean</th><th>net mean</th><th>hit rate</th></tr></thead><tbody>{entries.map(([key, value]) => <tr key={key} className="border-t border-border"><td className="py-2 font-mono">{key}</td><td>{value.n}</td><td>{value.measured} / {value.n}</td><td>{value.gross_mean}</td><td>{value.net_mean}</td><td>{value.hit_rate}</td></tr>)}</tbody></table>}</section> }
+function GatesPanel() { const gates = ['G0 Contract', 'G1 Data', 'G2 Replay', 'G3 Attribution', 'G4 Markout', 'G5 Promotion', 'G6 Risk', 'G7 OOS', 'G8 Shadow', 'G9 Alpha']; return <div className="grid gap-4 lg:grid-cols-2"><section className={card}><h2 className="mb-3 font-semibold">Promotion ladder</h2><div className="space-y-2 font-mono text-sm"><div className="rounded border border-amber-500/50 bg-amber-500/10 p-2">● Shadow · active · m=1.0</div><div className="rounded border border-border p-2">○ Risk Veto · locked</div><div className="rounded border border-border p-2">○ Alpha · locked</div></div></section><section className={card}><h2 className="mb-3 font-semibold">G0–G9</h2><div className="grid grid-cols-2 gap-2 text-xs font-mono">{gates.map(gate => <div key={gate} className="rounded border border-border px-2 py-2">{gate}<span className="float-right text-yellow-400">pending</span></div>)}</div></section></div> }

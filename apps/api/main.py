@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from apps.api.config import APISettings, verify_auth_bind_safety
 from apps.api.routers import build_router
+from apps.api.services.intel_service import IntelReadService
 from apps.api.services.paper_service import PAPER_READ_ERRORS, PaperReader
 from core.auth import load_api_key_roles
 from core.domain.guard import check_credential_isolation, current_mode, guard
@@ -62,6 +63,19 @@ def create_app(settings: APISettings | None = None) -> FastAPI:
         logger.warning("API authentication is disabled in the selected development profile")
 
     reader = PaperReader(settings.paper_read_dsn.strip(), settings.paper_account_id.strip())
+    intel_service = IntelReadService(
+        questdb_url=getattr(settings, "intel_questdb_url", "http://127.0.0.1:9000"),
+        nats_monitor_url=getattr(settings, "intel_nats_monitor_url", "http://127.0.0.1:8222"),
+        shadow_log_path=getattr(
+            settings, "intel_shadow_log_path", "logs/intel_shadow/decisions.jsonl"
+        ),
+        runner_state_path=getattr(
+            settings, "intel_runner_state_path", "../oracle-intel/.ig0/live/runner-state.json"
+        ),
+        autopilot_status_path=getattr(
+            settings, "intel_autopilot_status_path", "docs/ORACLE_AUTOPILOT_STATUS.md"
+        ),
+    )
     interactive_docs = not roles and not settings.is_production and mode is not OracleMode.PAPER
     app = FastAPI(
         title="Oracle Dashboard API",
@@ -74,6 +88,7 @@ def create_app(settings: APISettings | None = None) -> FastAPI:
     app.state.api_key_roles = roles
     app.state.allow_keyless_dev = not settings.is_production and mode is not OracleMode.PAPER
     app.state.paper_reader = reader
+    app.state.intel_service = intel_service
     app.state.requests_total = 0
     app.state.paper_probes_ok = 0
     app.state.paper_probes_failed = 0
@@ -97,7 +112,7 @@ def create_app(settings: APISettings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        if request.url.path.startswith("/api/v1/paper/"):
+        if request.url.path.startswith(("/api/v1/paper/", "/api/v1/intel/")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -153,7 +168,7 @@ def create_app(settings: APISettings | None = None) -> FastAPI:
         def spa_index() -> FileResponse:
             return FileResponse(frontend_dist / "index.html")
 
-        for path in ("/", "/paper", "/trades", "/ga"):
+        for path in ("/", "/paper", "/trades", "/ga", "/intel"):
             app.add_api_route(path, spa_index, include_in_schema=False)
         if (frontend_dist / "assets").is_dir():
             app.mount("/assets", StaticFiles(directory=frontend_dist / "assets"), name="assets")

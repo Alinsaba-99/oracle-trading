@@ -22,6 +22,11 @@ class APISettings(BaseSettings):
     debug: bool = True
     checkpoint_dir: str = "checkpoints/"
     data_dir: str = "data/"
+    intel_questdb_url: str = "http://127.0.0.1:9000"
+    intel_nats_monitor_url: str = "http://127.0.0.1:8222"
+    intel_shadow_log_path: str = "logs/intel_shadow/decisions.jsonl"
+    intel_runner_state_path: str = "../oracle-intel/.ig0/live/runner-state.json"
+    intel_autopilot_status_path: str = "docs/ORACLE_AUTOPILOT_STATUS.md"
     # Explicit opt-in for running WITHOUT an API key on a non-loopback
     # interface (e.g. a container whose published port is already bound to
     # 127.0.0.1 on the host).  Intentionally ugly so it is never left on
