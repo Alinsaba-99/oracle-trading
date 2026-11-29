@@ -73,6 +73,9 @@ class IntelReadService:
         except (OSError, json.JSONDecodeError) as exc:
             runner_error = str(exc)
         decisions = self._decisions()
+        latest_shadow_ns = max(
+            (int(item.get("ts_received_ns", 0)) for item in decisions), default=None
+        )
         components = {
             "nats_monitor": "ok" if jsz is not None else "unreachable",
             "questdb_raw": "ok" if quest_error is None else "unreachable",
@@ -95,8 +98,21 @@ class IntelReadService:
                 "triage_results": triage[0].get("count", 0) if triage else None,
             },
             "runner_state": runner,
-            "shadow_log": {"path": str(self.shadow_log_path), "decisions": len(decisions)},
-            "errors": {"nats": nats_error, "runner_state": runner_error},
+            "shadow_log": {
+                "path": str(self.shadow_log_path),
+                "decisions": len(decisions),
+                "latest_ts_received_ns": latest_shadow_ns,
+            },
+            "collector_health": {
+                "available": quest_error is None,
+                "source_count": len((runner or {}).get("sources", [])) if runner else None,
+            },
+            "errors": {
+                "nats": nats_error,
+                "questdb_signals": signals_error,
+                "questdb_triage": triage_error,
+                "runner_state": runner_error,
+            },
         }
 
     def funnel(self, window: str = "24h") -> dict[str, Any]:
@@ -144,9 +160,23 @@ class IntelReadService:
 
     def markout(self) -> dict[str, Any]:
         path = self.shadow_log_path.parent / "markout-report.json"
+        status_path = pathlib.Path("docs/ORACLE_AUTOPILOT_STATUS.md")
+        gates: dict[str, str] = {}
+        if status_path.is_file():
+            import re
+
+            for match in re.finditer(
+                r"\|\s*(G[0-9]+)[^|]*\|\s*([^|]+)", status_path.read_text(encoding="utf-8")
+            ):
+                gates[match.group(1)] = " ".join(match.group(2).split())
         if not path.is_file():
-            return {"status": "unavailable", "path": str(path), "summary": {}}
+            return {"status": "unavailable", "path": str(path), "summary": {}, "gates": gates}
         try:
-            return {"status": "ok", "path": str(path), "report": json.loads(path.read_text())}
+            return {
+                "status": "ok",
+                "path": str(path),
+                "report": json.loads(path.read_text()),
+                "gates": gates,
+            }
         except (OSError, json.JSONDecodeError) as exc:
-            return {"status": "degraded", "path": str(path), "error": str(exc)}
+            return {"status": "degraded", "path": str(path), "error": str(exc), "gates": gates}
