@@ -470,3 +470,22 @@ def test_eval_intel_shadow_markout_smoke(good_payload, tmp_path) -> None:
         ["--shadow-log", str(log_path), "--ohlcv-dir", str(ohlcv), "--report", str(report_path)]
     )
     assert json.loads(report_path.read_text()) == report
+
+
+async def test_fetch_failure_clears_subscription_for_reconnect(good_payload: bytes) -> None:
+    """A non-timeout fetch failure must make run_forever re-attach durable."""
+    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
+    subscription = FakePullSubscription(
+        batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]], fail_after=1
+    )
+    connection = FakeConnection(subscription=subscription)
+    runner = IntelShadowRunner(connection=connection, consumer=consumer)
+    assert await runner.start() is True
+    await runner.poll_once(now_ns=1)
+    assert runner.subscribed is True
+    await runner.poll_once(now_ns=2)
+    assert runner.subscribed is False
+    assert runner.subscription is None
+    connection.subscription = FakePullSubscription(batches=[])
+    assert await runner.start() is True
+    assert runner.subscribed is True

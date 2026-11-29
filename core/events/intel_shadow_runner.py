@@ -239,6 +239,11 @@ class IntelShadowRunner:
             return []
         except Exception as exc:
             self._note_error(f"fetch failed: {exc}")
+            # Mark the durable attachment dead so run_forever() enters its
+            # reconnect/backoff path instead of polling a broken subscription
+            # forever. Do not close the shared NATS connection here.
+            self.subscribed = False
+            self.subscription = None
             if self.consumer.watchdog is not None:
                 self.consumer.watchdog.set_connected(False, now_ns=now)
             return []
