@@ -162,13 +162,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         h, written = _transition_in_domain(
-            reg,
-            hid,
-            resolved,
-            args.stato,
-            args.motivo,
-            args.ref,
-            persist=not args.no_persist,
+            reg, hid, resolved, args.stato, args.motivo, args.ref, persist=not args.no_persist
         )
     except RegistryError as exc:
         # illegal transition (state machine) or unknown stato

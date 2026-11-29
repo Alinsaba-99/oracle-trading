@@ -1,0 +1,24 @@
+{
+  "schema_version": "oracle-dataset-pin-v1",
+  "provider": "Yahoo Finance via yfinance",
+  "provider_symbol": "SPY",
+  "retrieved_at": "2026-11-27T21:07:32.521137+00:00",
+  "pinned_at": "2026-11-27T21:07:32.521137+00:00",
+  "pinned_by": "BL-PIN-SPY-2026-11-28",
+  "dataset": "SPY_corporate_actions",
+  "source": "yfinance Ticker.dividends / Ticker.splits",
+  "pinned_file": "data/pinned/SPY_corporate_actions.parquet",
+  "sha256": "480a6be50a3c1c9bd598a1bcc578202160c542c9909b69b17a2a27b8520a3e62",
+  "rows": 136,
+  "first_timestamp": "1993-03-19",
+  "last_timestamp": "2026-09-18",
+  "rationale": "Corporate actions with ex-date for PIT NAV accounting (cash dividends on held shares; no splits recorded for SPY).",
+  "limitations": [
+    "yfinance exposes ex-date and amount only; payment dates and declaration dates are not available and are NOT invented.",
+    "Cash availability for NAV is therefore modeled at ex-date, the conservative earliest point."
+  ],
+  "uses": [
+    "CASH-lane NAV valuation and total-return diagnostics"
+  ],
+  "consumer_instructions": "Treat ex_date as the PIT availability date. Do not backfill payment dates from other sources without a new pin."
+}

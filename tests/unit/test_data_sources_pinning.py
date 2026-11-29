@@ -7,6 +7,7 @@ dataset unless explicitly allowed.
 from __future__ import annotations
 
 import hashlib
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -97,3 +98,78 @@ def test_yfinance_futures_overwrites_when_allowed(
 
     new_hash = hashlib.sha256(orig_path.read_bytes()).hexdigest()
     assert new_hash != orig_hash, "allow_overwrite=True did not actually overwrite"
+
+
+# ---------------------------------------------------------------------------
+# BL-PIN-SPY — curated-rebuild guard against byte-pinned datasets
+# ---------------------------------------------------------------------------
+
+
+def test_build_contract_refuses_overwriting_byte_pinned_curated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Rebuilding a curated file whose bytes are pinned must fail closed."""
+    import hashlib
+    import json
+
+    import polars as pl
+
+    import scripts.build_curated_contracts as bcc
+
+    lake = tmp_path / "data" / "lake" / "normalized" / "symbol=SPY" / "tf=1d"
+    (lake / "year=2000").mkdir(parents=True)
+    curated_dir = tmp_path / "data" / "lake" / "curated"
+    curated_dir.mkdir(parents=True)
+    pinned_dir = tmp_path / "data" / "pinned"
+    pinned_dir.mkdir(parents=True)
+
+    df = pl.DataFrame(
+        {"timestamp": [datetime(2020, 1, 1), datetime(2020, 1, 2)], "close": [1.0, 2.0]}
+    )
+    df.write_parquet(lake / "year=2000" / "month=01.parquet")
+    curated = curated_dir / "SPY_1d.parquet"
+    df.write_parquet(curated)
+
+    prov = {
+        "schema_version": "oracle-dataset-pin-v1",
+        "dataset": "SPY_1d_curated_adj",
+        "source_file": "data/lake/curated/SPY_1d.parquet",
+        "sha256": hashlib.sha256(curated.read_bytes()).hexdigest(),
+    }
+    (pinned_dir / "SPY_1d_curated_adj.provenance.json").write_text(json.dumps(prov))
+
+    monkeypatch.setattr(bcc, "LAKE", tmp_path / "data" / "lake" / "normalized")
+    monkeypatch.setattr(bcc, "CURATED", curated_dir)
+    monkeypatch.setattr(bcc, "REPO_ROOT", tmp_path)
+
+    with pytest.raises(SystemExit, match="byte-pinned"):
+        bcc.build_contract("SPY", "1d", 72)
+
+
+def test_build_contract_allows_unpinned_curated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Curated files without a byte-pin keep rebuilding normally."""
+    import polars as pl
+
+    import scripts.build_curated_contracts as bcc
+
+    lake = tmp_path / "data" / "lake" / "normalized" / "symbol=NQ" / "tf=1d"
+    (lake / "year=2000").mkdir(parents=True)
+    curated_dir = tmp_path / "data" / "lake" / "curated"
+    curated_dir.mkdir(parents=True)
+    pinned_dir = tmp_path / "data" / "pinned"
+    pinned_dir.mkdir(parents=True)  # empty: no pins
+
+    df = pl.DataFrame(
+        {"timestamp": [datetime(2020, 1, 1), datetime(2020, 1, 2)], "close": [1.0, 2.0]}
+    )
+    df.write_parquet(lake / "year=2000" / "month=01.parquet")
+
+    monkeypatch.setattr(bcc, "LAKE", tmp_path / "data" / "lake" / "normalized")
+    monkeypatch.setattr(bcc, "CURATED", curated_dir)
+    monkeypatch.setattr(bcc, "REPO_ROOT", tmp_path)
+
+    result = bcc.build_contract("NQ", "1d", 72)
+    assert result["status"] == "OK"
+    assert (curated_dir / "NQ_1d.parquet").exists()

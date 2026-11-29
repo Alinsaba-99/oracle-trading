@@ -31,6 +31,7 @@ class IBKRBroker(BaseBroker):
             host=self._config.ibkr_host,
             port=self._config.ibkr_port,
             clientId=self._config.ibkr_client_id,
+            readonly=self._config.ibkr_readonly,
         )
 
     async def _do_disconnect(self) -> None:

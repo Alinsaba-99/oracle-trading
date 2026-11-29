@@ -220,64 +220,19 @@ class TestHandleTradeSubmit:
 # =========================================================================
 
 
-class TestHandleTradeList:
-    """handle_trade_list shows open orders."""
-
-    async def test_list_empty(self) -> None:
-        """No open orders produces a message."""
+class TestPaperTradeOperations:
+    async def test_list_requires_durable_account(self) -> None:
         from apps.cli.trade_commands import handle_trade_list
 
-        ns = argparse.Namespace()
-        code = await handle_trade_list(ns)
-        assert code == 0
+        assert await handle_trade_list(argparse.Namespace()) == 2
 
-
-# =========================================================================
-# handle_trade_cancel
-# =========================================================================
-
-
-class TestHandleTradeCancel:
-    """handle_trade_cancel returns non-zero for missing orders."""
-
-    async def test_cancel_not_found(self) -> None:
-        """Cancelling a non-existent order returns code 1."""
-        from apps.cli.trade_commands import handle_trade_cancel
-
-        ns = argparse.Namespace(order_id="nonexistent-42")
-        code = await handle_trade_cancel(ns)
-        assert code == 1
-
-
-# =========================================================================
-# handle_trade_status
-# =========================================================================
-
-
-class TestHandleTradeStatus:
-    """handle_trade_status returns non-zero for missing orders."""
-
-    async def test_status_not_found(self) -> None:
-        """Status of a non-existent order returns code 1."""
+    async def test_status_rejects_invalid_order_id(self) -> None:
         from apps.cli.trade_commands import handle_trade_status
 
-        ns = argparse.Namespace(order_id="ghost-order")
-        code = await handle_trade_status(ns)
-        assert code == 1
+        assert await handle_trade_status(argparse.Namespace(order_id="invalid")) == 1
 
+    async def test_cancel_and_kill_report_unsupported(self) -> None:
+        from apps.cli.trade_commands import handle_trade_cancel, handle_trade_kill
 
-# =========================================================================
-# handle_trade_kill
-# =========================================================================
-
-
-class TestHandleTradeKill:
-    """handle_trade_kill handles the zero-open-orders case."""
-
-    async def test_kill_empty(self) -> None:
-        """Kill with no open orders returns 0."""
-        from apps.cli.trade_commands import handle_trade_kill
-
-        ns = argparse.Namespace()
-        code = await handle_trade_kill(ns)
-        assert code == 0
+        assert await handle_trade_cancel(argparse.Namespace(order_id="unused")) == 2
+        assert await handle_trade_kill(argparse.Namespace()) == 2

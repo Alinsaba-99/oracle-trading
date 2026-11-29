@@ -2,7 +2,7 @@
 """BL-727 — Pre-registered qualification runner for the BL-726 Lane B composite variant.
 
 Reads the BL-726 manifest (`docs/research/prereg/BL-726.manifest.json`),
-asserts the anti-HARKing tree-integrity gate (`verify_clean_tree`), runs
+asserts the anti-HARKing tree-integrity gate (`verify_prereg_commit`), runs
 the backtester on SimFin bulk data with the EXACT pre-registered
 parameters, and evaluates the ADR-017 gauntlet (DSR / PSR / CPCV) plus
 the Haircut Sharpe (BL-707) and the pre-registered IC screen (BL-706).
@@ -50,8 +50,18 @@ from analytics.metrics.canonical import sharpe_ratio as canonical_sharpe
 from analytics.qualification.lane_b import cpcv_oos_sharpes, qualify_lane_b_composite
 from analytics.research.factory.haircut_sharpe import haircut_sharpe_ratio
 from analytics.research.factory.ic_screen import ICResult, screen_factor
-from analytics.research.factory.prereg import PreregError, load_prereg, verify_clean_tree
-from analytics.strategy.lane_b_backtester import LaneBBacktestConfig, LaneBBacktester
+from analytics.research.factory.prereg import (
+    PreregError,
+    PreregErrorKind,
+    describe_tree_failure,
+    load_prereg,
+    verify_prereg_commit,
+)
+from analytics.strategy.lane_b_backtester import (
+    LaneBBacktestConfig,
+    LaneBBacktester,
+    LaneBBacktestResult,
+)
 
 DEFAULT_MANIFEST = ROOT / "docs" / "research" / "prereg" / "BL-726.manifest.json"
 DEFAULT_OUT_DIR = ROOT / "docs" / "reports" / "lane-b-composite"
@@ -173,28 +183,95 @@ def _evaluate_window(
     return metrics, rets
 
 
+def build_ic_inputs(
+    result: LaneBBacktestResult, sorted_dates: list[datetime]
+) -> tuple[pd.Series, pd.Series]:
+    """Fattore e prezzi per l'IC screen, dal risultato del backtest.
+
+    La v1 passava i **rendimenti giornalieri del portafoglio** come fattore:
+    misurava l'autocorrelazione di una equity curve e la chiamava Information
+    Coefficient.  Il fattore vero di Lane B e' il composite score dei titoli
+    selezionati a ogni rebalance — una misura cross-sectional di quanto il
+    fattore predice, non di quanto l'equity si muove.
+
+    ``screen_factor`` pero' e' un IC time-series: richiede una serie storica
+    lunga (``window=63``, ``_MIN_WINDOWS=4`` ⇒ ≥252 punti) e i rebalance di
+    Lane B sono 23 in cinque anni e mezzo.  La scelta dell'operatore
+    (2026-09-17) e' stata di forward-fillare il punteggio dei holdings
+    correnti sull'indice giornaliero, cosi' il gate resta in piedi e resta
+    chiuso se non ha abbastanza finestre.
+
+    La conseguenza va detta, non scoperta a runtime: il fattore e' una
+    funzione a gradini con 23 valori distinti su ~1078 giorni, quindi un
+    holding period di ~47 giorni contro finestre da 63.  ``_window_ics``
+    scarta ogni finestra con meno di 3 valori distinti, e quasi tutte ne
+    contengono 1 o 2.  Vedi
+    ``tests/unit/test_ic_screen_inputs.py::test_daily_forward_fill_starves_the_ic_windows``.
+
+    I rebalance con punteggio ``NaN`` (nessuna selezione) sono **esclusi**,
+    non portati avanti: il giorno scoperto esce da entrambe le serie, perche'
+    in quel giorno non c'e' un book da misurare.
+
+    Returns
+    -------
+    (factor, prices)
+        Due serie pandas con lo stesso ``DatetimeIndex``, allineate e senza
+        ``NaN``.  Vuote se non c'e' nessun rebalance utilizzabile.
+
+    Raises
+    ------
+    ValueError
+        Se ``equity_curve`` e ``sorted_dates`` non hanno la stessa lunghezza:
+        allinearli a caso produrrebbe un IC misurato su giorni sbagliati, e
+        nessuno se ne accorgerebbe dal report.
+    """
+    equity = np.asarray(result.equity_curve, dtype=float)
+    daily_returns = equity[1:] / equity[:-1] - 1.0
+    if daily_returns.size != len(sorted_dates):
+        raise ValueError(
+            f"equity_curve ha {equity.size} punti ({daily_returns.size} rendimenti) ma il "
+            f"calendario ne ha {len(sorted_dates)}: la serie per-rebalance non e' "
+            "allineata all'equity curve"
+        )
+
+    idx = pd.DatetimeIndex(sorted_dates)
+    prices = pd.Series(np.cumprod(1.0 + daily_returns), index=idx, name="price", dtype=float)
+
+    scores = pd.Series(
+        list(result.rebalance_composite_scores),
+        index=pd.DatetimeIndex(list(result.rebalance_dates)),
+        name="factor",
+        dtype=float,
+    )
+    # dropna prima di sort_index: reindex(method="ffill") richiede un indice
+    # monotono, e un rebalance senza punteggio non deve forward-fillare il
+    # precedente (non c'e' un book in quei giorni).
+    scores = scores.dropna().sort_index()
+    factor = scores.reindex(idx, method="ffill").dropna()
+
+    joined = pd.concat([factor, prices], axis=1, sort=False).dropna()
+    return joined["factor"], joined["price"]
+
+
 def _build_ic_screen(
+    result: LaneBBacktestResult,
     sorted_dates: list[datetime],
-    daily_returns: np.ndarray,
     *,
     icir_threshold: float,
     ic_block_t: float,
     haircut_pct: float,
 ) -> ICResult | None:
-    """Run the pre-registered IC screen (BL-706) on a factor-proxy series.
+    """Run the pre-registered IC screen (BL-706) on the real factor.
 
-    Lane B's factor is the equal-weight portfolio itself (the composite
-    score's daily realised return).  The screen expects a factor series
-    and a price series; we use the trailing-1-day return as the factor
-    and the cumulative equity curve as the price proxy.  Result is None
-    if the series is too short for the screen's minimum window count.
+    Ritorna ``None`` solo quando non c'e' **niente** da misurare (nessun
+    rebalance con punteggio): in quel caso il gate e' non-applicabile e il
+    report lo dice.  In ogni altro caso delega a ``screen_factor``, che
+    **fallisce chiuso** da solo quando le finestre utilizzabili sono meno di
+    ``_MIN_WINDOWS`` — e quella e' la risposta giusta, non un ``None``.
     """
-    if daily_returns.size < 252:
+    factor, prices = build_ic_inputs(result, sorted_dates)
+    if len(factor) == 0:
         return None
-    equity = np.cumprod(1.0 + daily_returns)
-    idx = pd.DatetimeIndex(sorted_dates)
-    factor = pd.Series(daily_returns, index=idx, name="factor")
-    prices = pd.Series(equity, index=idx, name="price")
     return screen_factor(
         factor,
         prices,
@@ -250,6 +327,19 @@ def _gate(
         direction=direction,
         note=note,
     )
+
+
+def _tree_reason(kind: PreregErrorKind, message: str, head: str, pinned: str) -> str:
+    """Motivo del fallimento di tree-integrity, con la causa vera.
+
+    Delega a ``describe_tree_failure`` invece di formattare qui: il runner e'
+    esattamente il posto dove la formattazione improvvisata ha prodotto
+    ``HEAD 7f4058a… != pinned 7f4058a…`` — due stringhe identiche separate da
+    un ``!=``, perche' entrambe le cause di fallimento finivano nello stesso
+    messaggio. Un report che si contraddice e' peggio di uno muto: dice che
+    una causa e' stata diagnosticata quando non lo e' stata.
+    """
+    return describe_tree_failure(kind, message, head=head, pinned=pinned)
 
 
 def _verdict(gates: list[GateResult], tree_ok: bool) -> str:
@@ -412,15 +502,29 @@ def main() -> int:
 
     head = subprocess_run("rev-parse", "HEAD", cwd=REPO_ROOT)
     tree_ok = True
+    tree_kind: PreregErrorKind | None = None
+    tree_message = ""
     try:
-        verify_clean_tree(prereg.code_commit, repo_root=REPO_ROOT)
+        # D1 amendment (2026-09-17): a prereg manifest cannot pin the commit
+        # that contains it, so the pin may be an ancestor of HEAD as long as
+        # the qualification-affecting paths are unchanged since the pin.
+        # verify_clean_tree (HEAD == pin byte-equality) is unsatisfiable by
+        # construction here and produced the REJECTED_TREE_INTEGRITY verdict
+        # of 2026-09-03; see docs/reports/bl726-tree-integrity-autopsy-2026-11-28.md.
+        verify_prereg_commit(prereg.code_commit, repo_root=REPO_ROOT)
     except PreregError as exc:
         tree_ok = False
-        print(f"[tree] FAILED: {exc}")
+        tree_kind = exc.kind
+        tree_message = str(exc)
+        print(f"[tree] FAILED ({exc.kind}): {exc}")
         if not args.allow_head_mismatch:
-            print("[tree] aborting (use --allow-head-mismatch to proceed despite drift)")
+            print("[tree] aborting (use --allow-head-mismatch to proceed despite the failure)")
             return 2
-    print(f"[tree] ok={tree_ok}, HEAD={head}")
+        print(
+            "[tree] WARNING: proceeding despite a failed tree-integrity gate. "
+            "The recorded verdict will carry tree_bypass_used=true."
+        )
+    print(f"[tree] ok={tree_ok}, kind={tree_kind}, HEAD={head}")
 
     # Build LaneBBacktestConfig from the manifest parameters
     params = prereg.parameters
@@ -488,10 +592,10 @@ def main() -> int:
         haircut_n_trials=n_trials_haircut,
     )
 
-    # IC screen on the full window (best-effort proxy)
+    # IC screen sul fattore vero, non sulla proxy dei rendimenti (Fase 0c).
     ic = _build_ic_screen(
+        result,
         sorted_dates,
-        daily_returns,
         icir_threshold=float(thr.get("icir_threshold", 0.05)),
         ic_block_t=float(thr.get("ic_block_t_threshold", 2.5)),
         haircut_pct=float(thr.get("icir_haircut_pct", 30.0)),
@@ -540,8 +644,8 @@ def main() -> int:
         )
 
     reasons: list[str] = []
-    if not tree_ok:
-        reasons.append(f"Tree-integrity gate failed: HEAD {head} != pinned {prereg.code_commit}")
+    if not tree_ok and tree_kind is not None:
+        reasons.append(_tree_reason(tree_kind, tree_message, head=head, pinned=prereg.code_commit))
     for g in gates:
         if g.passed or g.observed is None:
             continue
@@ -559,6 +663,8 @@ def main() -> int:
             "pinned_commit": prereg.code_commit,
             "actual_head": head,
             "tree_integrity_ok": tree_ok,
+            "tree_failure_kind": tree_kind.value if tree_kind is not None else None,
+            "tree_bypass_used": bool(not tree_ok and args.allow_head_mismatch),
             "n_trials_used_for_dsr": n_trials_full,
             "config": asdict(cfg),
         },

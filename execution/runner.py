@@ -63,8 +63,11 @@ from typing import Any, Protocol
 
 import yaml
 
+from application.contracts import OrderIntent
+from execution.application_service import PaperExecutionApplicationService
 from execution.brokers.paper import PaperBroker
-from execution.paper_orchestrator import OrderIntent, PaperOrchestrator, SlippageLedger
+from execution.order_risk import PaperOrderRiskAdapter
+from execution.paper_orchestrator import PaperOrchestrator, SlippageLedger
 from execution.store import EquitySnapshot, ExecutionStore, FillRecord, OrderRecord, PositionRecord
 
 logger = logging.getLogger("oracle.execution.runner")
@@ -117,6 +120,8 @@ class PaperRunnerConfig:
     symbols: list[str] = field(default_factory=lambda: ["SPY", "QQQ", "AAPL", "MSFT"])
     timeframe: str = "1m"
     starting_cash: Decimal = Decimal("100000")
+    max_order_notional_pct: Decimal = Decimal("0.10")
+    max_position_notional_pct: Decimal = Decimal("0.25")
     heartbeat_cycle_s: int = 10  # emit heartbeat every N cycles
     heartbeat_timeout_s: float = 900.0  # alert if no heartbeat within this wall-clock window
     store_legacy_ledger_path: str | None = None
@@ -152,6 +157,10 @@ class PaperRunnerConfig:
             cfg.timeframe = str(raw["timeframe"])
         if "starting_cash" in raw:
             cfg.starting_cash = Decimal(str(raw["starting_cash"]))
+        if "max_order_notional_pct" in raw:
+            cfg.max_order_notional_pct = Decimal(str(raw["max_order_notional_pct"]))
+        if "max_position_notional_pct" in raw:
+            cfg.max_position_notional_pct = Decimal(str(raw["max_position_notional_pct"]))
         if "heartbeat_cycle_s" in raw:
             cfg.heartbeat_cycle_s = int(raw["heartbeat_cycle_s"])
         if "heartbeat_timeout_s" in raw:
@@ -489,6 +498,7 @@ class PaperRunner:
         price_provider: PriceProvider | None = None,
         signal_source: SignalSource | None = None,
         broker: PaperBroker | None = None,
+        execution_service: PaperExecutionApplicationService | None = None,
         clock: Clock | None = None,
         alerter: AlertSink | None = None,
     ) -> None:
@@ -500,6 +510,7 @@ class PaperRunner:
         )
         self._signal_source: SignalSource = signal_source or NoopSignalSource()
         self._broker: PaperBroker = broker or PaperBroker()
+        self._execution_service = execution_service
         self._clock: Clock = clock or SystemClock
         self._store: ExecutionStore | None = None
         self._ledger: SlippageLedger | None = None
@@ -514,21 +525,35 @@ class PaperRunner:
     # ------------------------------------------------------------------
     async def setup(self) -> None:
         """Open store + broker, import legacy ledger if configured."""
-        self._store = ExecutionStore(self._cfg.db_path)
-        if self._cfg.store_legacy_ledger_path:
-            imported = self._store.import_ledger(self._cfg.store_legacy_ledger_path)
-            if imported:
-                logger.info("legacy_ledger_imported count=%d", imported)
-                self._store.append_audit(
-                    kind="legacy_ledger_imported",
-                    payload={"count": imported, "path": self._cfg.store_legacy_ledger_path},
-                )
-        # SlippageLedger is kept on disk next to the DB for human inspection
-        # and backward compat with the Step-4 pipeline.
-        ledger_dir = Path(self._cfg.db_path).parent / "slippage.jsonl"
-        self._ledger = SlippageLedger(ledger_dir)
-        self._orchestrator = PaperOrchestrator(self._broker, self._ledger)
-        await self._broker.connect()
+        execution_service = self._execution_service
+        if execution_service is None:
+            risk = PaperOrderRiskAdapter(
+                reference_equity=self._cfg.starting_cash,
+                max_order_notional_pct=self._cfg.max_order_notional_pct,
+                max_position_notional_pct=self._cfg.max_position_notional_pct,
+            )
+            execution_service = PaperExecutionApplicationService(self._broker, risk)
+        await execution_service.start()
+        self._execution_service = execution_service
+        try:
+            self._store = ExecutionStore(self._cfg.db_path)
+            if not execution_service.durable and self._cfg.store_legacy_ledger_path:
+                imported = self._store.import_ledger(self._cfg.store_legacy_ledger_path)
+                if imported:
+                    self._store.append_audit(
+                        kind="legacy_ledger_imported",
+                        payload={"count": imported, "path": self._cfg.store_legacy_ledger_path},
+                    )
+            self._ledger = SlippageLedger(Path(self._cfg.db_path).parent / "slippage.jsonl")
+            self._orchestrator = PaperOrchestrator(
+                self._broker, self._ledger, execution_service=execution_service
+            )
+        except BaseException:
+            if self._store is not None:
+                self._store.close()
+                self._store = None
+            await execution_service.close()
+            raise
 
     async def shutdown(self, *, exit_code: int = 0) -> None:
         """Cleanly close broker + store + emit a final audit event.
@@ -546,7 +571,10 @@ class PaperRunner:
                 },
             )
         try:
-            await self._broker.disconnect()
+            if self._execution_service is not None:
+                await self._execution_service.close()
+            else:
+                await self._broker.disconnect()
         except Exception:
             logger.exception("broker_disconnect_failed")
         if self._store is not None:
@@ -557,7 +585,7 @@ class PaperRunner:
         """Set the stop flag. The current cycle finishes, then the loop exits."""
         self._stop_event.set()
 
-    async def run(self) -> int:
+    async def run(self, *, max_cycles: int | None = None) -> int:
         """Enter the tick loop. Returns the exit code.
 
         Catches every exception inside the cycle so a single bad tick
@@ -577,6 +605,7 @@ class PaperRunner:
             },
         )
 
+        exit_code = 0
         try:
             while not self._stop_event.is_set():
                 try:
@@ -615,15 +644,19 @@ class PaperRunner:
                                 reason=f"3 consecutive cycle failures (last: {exc!r})",
                                 actor="paper-runner-supervisor",
                             )
-                        await self.shutdown(exit_code=2)
-                        return 2
+                        exit_code = 2
+                        break
 
-                if self._stop_event.is_set():
+                if self._stop_event.is_set() or (
+                    max_cycles is not None and self._cycle_index >= max_cycles
+                ):
+                    if max_cycles is not None and self._consecutive_failures:
+                        exit_code = 2
                     break
                 await self._sleep_until_next_tick()
         finally:
-            await self.shutdown(exit_code=0)
-        return 0
+            await self.shutdown(exit_code=exit_code)
+        return exit_code
 
     # ------------------------------------------------------------------
     # Internals
@@ -703,11 +736,21 @@ class PaperRunner:
                     )
 
         prices = await self._price_provider.get_prices(list(self._cfg.symbols))
-        missing = [s for s in self._cfg.symbols if prices.get(s, Decimal("0")) <= 0]
+        prices = {
+            symbol: price for symbol, price in prices.items() if price.is_finite() and price > 0
+        }
+        missing = [symbol for symbol in self._cfg.symbols if symbol not in prices]
 
-        # Sync positions from the broker before asking the signal source.
-        broker_positions = await self._broker.positions()
-        positions_map = {p.instrument_id: p.quantity for p in broker_positions}
+        # Paper mode reads the locked, reconciled account positions from PostgreSQL.
+        # Research/replay tests use the isolated broker snapshot.
+        if self._execution_service is not None and self._execution_service.durable:
+            account_state = await self._execution_service.paper_state()
+            positions_map = account_state.positions
+            if positions_map.keys() - prices.keys():
+                raise RuntimeError("Missing simulated quotes for held paper positions")
+        else:
+            broker_positions = await self._broker.positions()
+            positions_map = {p.instrument_id: p.quantity for p in broker_positions}
 
         intents = await self._signal_source.generate_intents(
             symbols=list(self._cfg.symbols), prices=prices, positions=dict(positions_map)
@@ -721,33 +764,35 @@ class PaperRunner:
             )
             _ = broker_fills  # run_once also returns the list — we captured via the callback
 
-        # Reconcile positions and snapshot equity.
-        positions = await self._broker.positions()
-        # Mirror every configured symbol into the positions table — even
-        # those with zero quantity — so the DB never carries a stale row
-        # that no longer reflects broker truth. The broker omits symbols
-        # with net qty 0 from its report; we synthesise them here.
-        positions_by_instrument = {p.instrument_id: p for p in positions}
-        now = ts
+        if self._execution_service is not None and self._execution_service.durable:
+            account_state = await self._execution_service.paper_state()
+            quantities = account_state.positions
+            entry_prices = account_state.entry_prices
+            cash = account_state.cash
+            initial_cash = account_state.initial_cash
+            if quantities.keys() - prices.keys():
+                raise RuntimeError("Missing simulated quotes for held paper positions")
+        else:
+            positions = await self._broker.positions()
+            quantities = {p.instrument_id: p.quantity for p in positions}
+            entry_prices = {p.instrument_id: p.avg_price for p in positions}
+            cash = initial_cash = self._cfg.starting_cash
         for symbol in self._cfg.symbols:
-            pos = positions_by_instrument.get(symbol)
             self._store.upsert_position(
                 position_from_inventory(
                     instrument_id=symbol,
-                    quantity=pos.quantity if pos is not None else Decimal("0"),
-                    avg_price=pos.avg_price if pos is not None else Decimal("0"),
-                    realized_pnl=Decimal("0"),  # paper_broker does not surface realised pnl
-                    updated_at=now,
+                    quantity=quantities.get(symbol, Decimal(0)),
+                    avg_price=entry_prices.get(symbol, Decimal(0)),
+                    realized_pnl=Decimal(0),
+                    updated_at=ts,
                 )
             )
-
-        cash = self._cfg.starting_cash  # paper broker doesn't model cash yet
         positions_value = sum(
-            (p.quantity * prices.get(p.instrument_id, Decimal("0")) for p in positions),
-            start=Decimal("0"),
+            (quantity * prices.get(symbol, Decimal(0)) for symbol, quantity in quantities.items()),
+            start=Decimal(0),
         )
         equity = cash + positions_value
-        daily_pnl = equity - self._cfg.starting_cash
+        daily_pnl = equity - initial_cash
 
         snapshot = EquitySnapshot(
             ts=ts,

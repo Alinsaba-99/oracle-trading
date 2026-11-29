@@ -10,12 +10,9 @@ Architectural placement
 -----------------------
 The adapter lives in ``analytics/strategy/`` because its primary input
 is the pre-registered fundamental composite score from
-:mod:`analytics.strategy.catalog.value`.  Per
-``tests/unit/test_architecture_boundaries.py`` the ``analytics`` package
-is allowed to import from ``execution`` (the P2 parity-port exception is
-tracked there), so importing :class:`OrderIntent` from
-:mod:`execution.paper_orchestrator` is the established pattern (see
-``analytics/qualification/execution.py`` for a precedent).
+:mod:`analytics.strategy.catalog.value`.  It emits the broker-neutral
+:class:`OrderIntent` application contract; the execution package consumes
+that contract without making analytics depend on an execution adapter.
 
 Lookahead safety
 ----------------
@@ -69,7 +66,7 @@ from typing import Any
 import polars as pl
 
 from analytics.strategy.catalog.value import CompositeLaneBScore
-from execution.paper_orchestrator import OrderIntent
+from application.contracts import OrderIntent
 
 #: Default top-N holdings (ADR-019 v2 — was 25 in v1, tightened to 15
 #: to bring Max DD below 35%).

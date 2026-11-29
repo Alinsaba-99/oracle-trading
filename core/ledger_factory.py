@@ -15,13 +15,15 @@ Usage::
 
 from __future__ import annotations
 
+import os
 from typing import Literal
 
 from core.config.settings import OracleSettings
+from core.config.storage import enforce_operational_storage, find_dsn
 
 
 def create_ledger(
-    storage: Literal["memory", "postgres"] = "memory",
+    storage: Literal["memory", "postgres"] | None = None,
     settings: OracleSettings | None = None,
     dsn: str | None = None,
 ) -> object:
@@ -40,14 +42,29 @@ def create_ledger(
     Raises:
         ValueError: if ``storage="postgres"`` but no DSN is available.
     """
+    from core.domain.guard import current_mode
+
+    mode = current_mode()
+    environment_dsn = find_dsn(env=dict(os.environ))
+    if storage is None:
+        storage = "postgres" if (dsn or environment_dsn) else "memory"
+    if mode.value in {"paper", "shadow", "evaluation", "funded"}:
+        # In operational modes only an explicitly configured DSN is trusted;
+        # OracleSettings' development default is not a production credential.
+        dsn = dsn or environment_dsn
+    else:
+        if dsn is None and settings is not None:
+            dsn = settings.postgres.dsn
+        if dsn is None and storage == "postgres":
+            dsn = environment_dsn
+
+    enforce_operational_storage(storage, mode=mode, dsn=dsn)
     if storage == "memory":
         from core.ledger import InMemoryLedger
 
         return InMemoryLedger()
 
     # Resolve DSN
-    if dsn is None and settings is not None:
-        dsn = settings.postgres.dsn
     if dsn is None:
         raise ValueError(
             "PostgresLedger requires a DSN. Set ORACLE_POSTGRES__DSN or pass dsn= explicitly."

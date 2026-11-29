@@ -1,0 +1,1120 @@
+{
+  "summary": {
+    "generated": "2026-11-27T21:19:05.885103+00:00",
+    "data": "data/pinned/ES_1d_m31.parquet",
+    "pinned": true,
+    "n_windows": 4,
+    "window_bars": 60,
+    "outcomes": [
+      "passed",
+      "failed_overall",
+      "failed_overall",
+      "failed_overall"
+    ],
+    "pass_count": 1,
+    "fail_overall": 3,
+    "fail_daily": 0,
+    "n_in_progress": 0,
+    "mean_return_pct": 3.1568,
+    "median_return_pct": -5.7334
+  },
+  "windows": [
+    {
+      "bars_total": 60,
+      "terminal_bar": null,
+      "terminal_status": "passed",
+      "n_trades": 1,
+      "day_metrics": [
+        {
+          "day": "2025-08-04",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-05",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-06",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-07",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-08",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-11",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-12",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-13",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-14",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-15",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-18",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-19",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-20",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-21",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-22",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-25",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-26",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-27",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-28",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-08-29",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-09-02",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-09-03",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-09-04",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-09-05",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-09-08",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-09-09",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-10",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-11",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-12",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-15",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-16",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-17",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-18",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-19",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-22",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-23",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-24",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-25",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-26",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-29",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-09-30",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-01",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-02",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-03",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-06",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-07",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-08",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-09",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-10",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-13",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-14",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-15",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-16",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-17",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-20",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-21",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-22",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-23",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-10-24",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        }
+      ],
+      "final_balance": 69114.8,
+      "final_equity": 69114.8,
+      "return_pct": 38.2296,
+      "n_breaches": 1,
+      "breach_log": [
+        {
+          "bar": 59,
+          "where": "close_fill",
+          "type": "FLAT",
+          "severity": "info",
+          "message": "sell 1 @ 6908.25 (direct broker close, config commission applied)"
+        }
+      ],
+      "governor_profile": {
+        "firm": "TOPSTEP",
+        "program": "Trading Combine",
+        "stage": "evaluation",
+        "rule_version": "2026-08-21",
+        "profit_target_pct": 0.06,
+        "max_daily_loss_pct": 0.02,
+        "max_overall_loss_pct": 0.04,
+        "dd_mode": "trailing_eod",
+        "consistency_pct": 0.0
+      },
+      "_equity_curve_sample": [
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50690.65,
+        53328.15,
+        53115.65,
+        54778.15,
+        54240.65,
+        53765.65,
+        55453.15,
+        56641.65,
+        61328.15,
+        59453.15,
+        58315.65,
+        56690.65,
+        58528.15,
+        59378.15,
+        60640.65,
+        61778.15,
+        62040.65,
+        61903.15,
+        63140.65,
+        61778.15,
+        63765.65,
+        62665.65,
+        53465.65,
+        58440.65,
+        58028.15,
+        59453.15,
+        57140.65,
+        58828.15,
+        62390.65,
+        62365.65,
+        60553.15,
+        62453.15,
+        65053.15,
+        69115.65
+      ],
+      "window_index": 0,
+      "window_start": "6356.0",
+      "window_end": "6908.25"
+    },
+    {
+      "bars_total": 60,
+      "terminal_bar": 17,
+      "terminal_status": "failed_overall",
+      "n_trades": 1,
+      "day_metrics": [
+        {
+          "day": "2025-10-28",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-10-29",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-10-30",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-10-31",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-03",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-04",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-05",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-06",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-07",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-10",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-11",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-12",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-13",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-14",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-17",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2025-11-18",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2025-11-19",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        }
+      ],
+      "final_balance": 45673.3,
+      "final_equity": 45673.3,
+      "return_pct": -8.6534,
+      "n_breaches": 3,
+      "breach_log": [
+        {
+          "bar": 17,
+          "where": "tick_hard",
+          "type": "daily_loss",
+          "severity": "hard",
+          "message": "Daily loss 4325.00 >= limit 1000.00"
+        },
+        {
+          "bar": 17,
+          "where": "tick_hard",
+          "type": "overall_loss",
+          "severity": "hard",
+          "message": "Equity 45674.15 at/below overall floor 48000.00 (trailing_eod)"
+        },
+        {
+          "bar": 17,
+          "where": "close_fill",
+          "type": "LIQUIDATION",
+          "severity": "info",
+          "message": "sell 1 @ 6557.5 (direct broker close, config commission applied)"
+        }
+      ],
+      "governor_profile": {
+        "firm": "TOPSTEP",
+        "program": "Trading Combine",
+        "stage": "evaluation",
+        "rule_version": "2026-08-21",
+        "profit_target_pct": 0.06,
+        "max_daily_loss_pct": 0.02,
+        "max_overall_loss_pct": 0.04,
+        "dd_mode": "trailing_eod",
+        "consistency_pct": 0.0
+      },
+      "_equity_curve_sample": [
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50874.15,
+        45674.15
+      ],
+      "window_index": 1,
+      "window_start": "6925.75",
+      "window_end": "6945.75"
+    },
+    {
+      "bars_total": 60,
+      "terminal_bar": 44,
+      "terminal_status": "failed_overall",
+      "n_trades": 1,
+      "day_metrics": [
+        {
+          "day": "2026-01-26",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-01-27",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-01-28",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-01-29",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-01-30",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-02",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-03",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-04",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-05",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-06",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-09",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-10",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-11",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-12",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-13",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-17",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-18",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-19",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-20",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-23",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-24",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-25",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-26",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-02-27",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-02",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-03",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-04",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-05",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-06",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-09",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-10",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-11",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-12",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-13",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-16",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-17",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-18",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-19",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-20",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-23",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-24",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-25",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-26",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-03-27",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        }
+      ],
+      "final_balance": 48593.3,
+      "final_equity": 48593.3,
+      "return_pct": -2.8134,
+      "n_breaches": 2,
+      "breach_log": [
+        {
+          "bar": 44,
+          "where": "tick_hard",
+          "type": "daily_loss",
+          "severity": "hard",
+          "message": "Daily loss 1405.00 >= limit 1000.00"
+        },
+        {
+          "bar": 44,
+          "where": "close_fill",
+          "type": "LIQUIDATION",
+          "severity": "info",
+          "message": "sell 1 @ 6388.25 (direct broker close, config commission applied)"
+        }
+      ],
+      "governor_profile": {
+        "firm": "TOPSTEP",
+        "program": "Trading Combine",
+        "stage": "evaluation",
+        "rule_version": "2026-08-21",
+        "profit_target_pct": 0.06,
+        "max_daily_loss_pct": 0.02,
+        "max_overall_loss_pct": 0.04,
+        "dd_mode": "trailing_eod",
+        "consistency_pct": 0.0
+      },
+      "_equity_curve_sample": [
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        48594.15
+      ],
+      "window_index": 2,
+      "window_start": "6981.25",
+      "window_end": "7100.0"
+    },
+    {
+      "bars_total": 60,
+      "terminal_bar": 31,
+      "terminal_status": "failed_overall",
+      "n_trades": 1,
+      "day_metrics": [
+        {
+          "day": "2026-04-22",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-04-23",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-04-24",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-04-27",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-04-28",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-04-29",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-04-30",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-01",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-04",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-05",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-06",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-07",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-08",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-11",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-12",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-13",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-14",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-15",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-18",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-19",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-20",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-21",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-22",
+          "equity_eod": 50000.0,
+          "trading_days_total": 0
+        },
+        {
+          "day": "2026-05-26",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2026-05-27",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2026-05-28",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2026-05-29",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2026-06-01",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2026-06-02",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2026-06-03",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        },
+        {
+          "day": "2026-06-04",
+          "equity_eod": 49999.15,
+          "trading_days_total": 1
+        }
+      ],
+      "final_balance": 42932.3,
+      "final_equity": 42932.3,
+      "return_pct": -14.1354,
+      "n_breaches": 3,
+      "breach_log": [
+        {
+          "bar": 31,
+          "where": "tick_hard",
+          "type": "daily_loss",
+          "severity": "hard",
+          "message": "Daily loss 7066.00 >= limit 1000.00"
+        },
+        {
+          "bar": 31,
+          "where": "tick_hard",
+          "type": "overall_loss",
+          "severity": "hard",
+          "message": "Equity 42933.15 at/below overall floor 48000.00 (trailing_eod)"
+        },
+        {
+          "bar": 31,
+          "where": "close_fill",
+          "type": "LIQUIDATION",
+          "severity": "info",
+          "message": "sell 1 @ 7400.5 (direct broker close, config commission applied)"
+        }
+      ],
+      "governor_profile": {
+        "firm": "TOPSTEP",
+        "program": "Trading Combine",
+        "stage": "evaluation",
+        "rule_version": "2026-08-21",
+        "profit_target_pct": 0.06,
+        "max_daily_loss_pct": 0.02,
+        "max_overall_loss_pct": 0.04,
+        "dd_mode": "trailing_eod",
+        "consistency_pct": 0.0
+      },
+      "_equity_curve_sample": [
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        50000.0,
+        49908.15,
+        51995.65,
+        52695.65,
+        53570.65,
+        54095.65,
+        51495.65,
+        52958.15,
+        42933.15
+      ],
+      "window_index": 3,
+      "window_start": "7171.25",
+      "window_end": "7497.75"
+    }
+  ]
+}

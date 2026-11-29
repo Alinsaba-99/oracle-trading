@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
+from execution.brokers import MetaTraderBroker, RealisticPaperFillEngine
 from execution.brokers.base import BaseBroker
 from execution.brokers.config import BrokerConfig
 from execution.brokers.paper import PaperBroker
@@ -39,6 +40,25 @@ def mock_order() -> object:
         quantity = Decimal("10")
 
     return _Order()
+
+
+# =========================================================================
+# Public exports / fill-engine injection
+# =========================================================================
+
+
+class TestBrokerExports:
+    def test_mt5_and_fill_engine_are_exported(self) -> None:
+        assert MetaTraderBroker is not None
+        assert RealisticPaperFillEngine is not None
+
+    async def test_injected_fill_engine_controls_fill_price(self, mock_order: object) -> None:
+        engine = RealisticPaperFillEngine(seed=42)
+        broker = PaperBroker(fill_engine=engine)
+        broker_id = await broker.submit_order(mock_order)
+        fills = await broker.get_fills()
+        assert fills and fills[0].broker_order_id == broker_id
+        assert fills[0].price != Decimal("100")
 
 
 # =========================================================================
@@ -849,6 +869,24 @@ class TestRestartRecovery:
         restored = PaperBroker.restore(snap)
         assert await restored.positions() == []
         assert await restored.open_orders() == []
+
+    async def test_rng_state_survives_json_snapshot(self, broker: PaperBroker) -> None:
+        import json
+
+        await broker.on_price_update(Decimal("100"))
+        snap = json.loads(json.dumps(broker.snapshot()))
+        restored = PaperBroker.restore(snap, BrokerConfig(paper_slippage_bps=50))
+        order = _LimitOrder(price=Decimal("105"))
+        order.order_type = "market"
+        first = await broker.submit_order(order)
+        second = await restored.submit_order(order)
+        assert first == second == "paper_1"
+        first_fill = (await broker.get_fills())[0]
+        second_fill = (await restored.get_fills())[0]
+        assert (
+            first_fill.model_copy(update={"broker_order_id": "paper:stable"}).price
+            == second_fill.model_copy(update={"broker_order_id": "paper:stable"}).price
+        )
 
     async def test_restore_preserves_positions(self, broker: PaperBroker) -> None:
         """Open positions survive the kill+restore cycle."""

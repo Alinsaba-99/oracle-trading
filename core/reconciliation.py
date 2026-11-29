@@ -35,6 +35,7 @@ class MismatchType(StrEnum):
     FILL = "fill"
     CASH = "cash"
     MARGIN = "margin"
+    SYSTEM = "system"
 
 
 @dataclass(frozen=True)
@@ -111,8 +112,16 @@ class ReconciliationEngine:
             await self._reconcile_orders(report)
             await self._reconcile_cash(report)
         except Exception as e:
-            logger.error(f"Reconciliation failed: {e}")
+            logger.error("Reconciliation failed (%s)", type(e).__name__)
             report.broker_connected = False
+            report.oms_connected = False
+            report.mismatches.append(
+                Mismatch(
+                    mismatch_type=MismatchType.SYSTEM,
+                    severity=MismatchSeverity.FATAL,
+                    description=f"Reconciliation could not complete ({type(e).__name__})",
+                )
+            )
 
         if report.has_fatal:
             self._blocked = True
@@ -170,7 +179,7 @@ class ReconciliationEngine:
                     )
 
         except Exception as e:
-            logger.warning(f"Position reconciliation error: {e}")
+            self._record_failed_check(report, MismatchType.POSITION, e)
 
     async def _reconcile_orders(self, report: ReconciliationReport) -> None:
         """Compare broker orders with OMS orders."""
@@ -208,7 +217,7 @@ class ReconciliationEngine:
                     )
 
         except Exception as e:
-            logger.warning(f"Order reconciliation error: {e}")
+            self._record_failed_check(report, MismatchType.ORDER, e)
 
     async def _reconcile_cash(self, report: ReconciliationReport) -> None:
         """Compare broker cash with ledger balance."""
@@ -243,7 +252,21 @@ class ReconciliationEngine:
                     )
 
         except Exception as e:
-            logger.warning(f"Cash reconciliation error: {e}")
+            self._record_failed_check(report, MismatchType.CASH, e)
+
+    @staticmethod
+    def _record_failed_check(
+        report: ReconciliationReport, check: MismatchType, exc: Exception
+    ) -> None:
+        # A failed check proves neither snapshot reliable. Avoid including driver
+        # errors that could embed connection details in the persisted report.
+        description = f"{check.value} reconciliation failed ({type(exc).__name__})"
+        logger.error("%s", description)
+        report.broker_connected = False
+        report.oms_connected = False
+        report.mismatches.append(
+            Mismatch(mismatch_type=check, severity=MismatchSeverity.FATAL, description=description)
+        )
 
     @staticmethod
     def _field(value: Any, name: str, default: Any = None) -> Any:

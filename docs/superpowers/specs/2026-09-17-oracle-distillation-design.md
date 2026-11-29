@@ -1,6 +1,7 @@
 # Oracle — Distillazione del repository — design spec
 
-> Data: 2026-09-17 · Stato: PROPOSED (attende review utente)
+> Data: 2026-09-17 · Stato: ACCEPTED (decisioni chiuse dall'utente il 2026-09-17;
+> vedi §1.5 per l'amendamento sul gate di tree-integrity)
 > Branch: `feat/p1-metrics-truth` (63 commit avanti su `main`, 0 dietro)
 > Gerarchia: questa spec → piano di implementazione (`writing-plans`) → BACKLOG → ADR
 > Approccio scelto: **confine dichiarato, poi demolizione** (non demolizione diretta,
@@ -164,6 +165,34 @@ produzione (`scripts/run_paper`, `paper_report`, `backfill_1m_ibkr_paper`,
 (promosso in Fase 1), non si mantiene a mano: una lista scritta a mano in una spec
 drift-a entro un mese, ed è esattamente il modo in cui il repo è arrivato qui.
 
+### 1.5 Amendamento — gate di tree-integrity (deciso 2026-09-17)
+
+`verify_clean_tree` pretende `HEAD == code_commit`. Ma il manifest di
+pre-registrazione deve pinnare il commit che **contiene il manifest stesso**: al
+momento di scriverlo quel commit non esiste. Il gate è quindi insoddisfacibile
+per costruzione, e la via d'uscita praticata è stata `--allow-head-mismatch`, che
+ha prodotto un verdetto registrato `REJECTED_TREE_INTEGRITY` su un albero che
+nessuno poteva rendere conforme.
+
+L'utente ha scelto l'opzione A, **l'unica delle tre praticabile**:
+
+| | Come | Esito |
+|---|---|---|
+| **A ✅ scelta** | `verify_prereg_commit` passa se `HEAD == pinned` **oppure** se `pinned` è antenato di `HEAD` **e** `git diff --name-only pinned..HEAD -- <percorsi sorvegliati>` è vuoto | La proprietà anti-HARKing è preservata esattamente: il codice che calcola il risultato è quello pinnato |
+| B  | Pinnare a mano con `git commit --amend` | L'amend riscrive lo SHA del commit che contiene il manifest ⇒ `HEAD != pinned` di nuovo |
+| C ❌ | Continuare con `--allow-head-mismatch` | Ricrea il difetto D1: verdetto non attribuibile a un codice riproducibile |
+
+Percorsi sorvegliati: `analytics/strategy/`, `analytics/research/`,
+`analytics/qualification/`, `analytics/metrics/`,
+`analytics/fundamental/simfin_loader.py`. Un commit che ne tocca uno dopo il pin
+**fallisce ancora**; un working tree sporco **fallisce ancora**. Nessuna soglia
+cambia: cambia il proxy, da un'uguaglianza byte a byte insoddisfacibile alla
+proprietà che il gate dichiara di voler garantire.
+
+Questa decisione è un **amendamento esplicito** a §2.2, deciso dall'utente e non
+dall'agente notturno. Vale solo per `verify_prereg_commit`; `verify_clean_tree`
+resta invariata.
+
 Il confine tiene il **76%** del codice first-party. Va detto con chiarezza: **a
 questa ampiezza il confine non distilla, certifica.** Il suo valore è la regola di
 chiusura, lo split del CLI, e l'esclusione definitiva degli off-path. La riduzione
@@ -199,7 +228,11 @@ La dipendenza va invertita: l'adapter espone un protocollo, `execution` lo consu
 
 ### 2.2 Cosa NON è nel design
 
-- Nessun cambio alla logica dei gate di qualifica (vedi §3.0a).
+- Nessun cambio alle **soglie** dei gate di qualifica. L'unica eccezione
+  ammessa alla logica del gate è l'amendamento §1.5, deciso dall'utente: il
+  controllo di commit passa da uguaglianza di HEAD ad antenanza con percorsi
+  sorvegliati invariati. Nessuna soglia cambia, e il gate resta insoddisfacibile
+  solo per costruzione — non per allentamento.
 - Nessuna modifica a `policy/prop_firm/fixtures.py` senza ADR (vietato da PROJECT.md).
 - Nessuna cancellazione di documenti. I report **sono** l'evidenza dei verdetti:
   è l'unica categoria dove cancellare distrugge valore vero.
@@ -224,7 +257,9 @@ Ordine:
    `DIRTY_TREE`), messaggio che nomina la causa vera e stampa i path offensivi.
    **Il fix tocca solo messaggio e classificazione — mai la logica.** `verify_clean_tree`
    deve continuare a rifiutare sia HEAD diverso sia tree sporco.
-2. Nuovo manifest BL-726 v2 (commit pinnato, parametri, finestra, soglie).
+2. Nuovo manifest BL-726 v2 (commit pinnato, parametri, finestra, soglie), con il
+   pin verificato per antenanza — Amendamento §1.5. Senza quello il gate resta
+   insoddisfacibile e il re-run finisce di nuovo in `--allow-head-mismatch`.
 3. Re-run **senza** `--allow-head-mismatch`, su tree pulito.
 4. Correzione di `docs/ORACLE_AUTOPILOT_STATUS.md`: oggi dichiara QUALIFICATO un
    report il cui verdetto è REJECTED_TREE_INTEGRITY.

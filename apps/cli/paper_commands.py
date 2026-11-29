@@ -56,7 +56,7 @@ class PaperRunSpec(BaseModel):
     monte_carlo: bool = False
     seed: int = 42
     verify_pin: bool = False
-    storage: Literal["memory", "postgres"] | None = None  # None → BL-060 rule
+    storage: Literal["memory", "postgres"] | None = None
     dsn: str | None = None
     gate_pass_rate: float = Field(default=0.90, ge=0, le=1)
     gate_mean_sharpe: float = Field(default=-0.5)
@@ -123,6 +123,21 @@ def _git_commit() -> str:
         return "unknown"
 
 
+def _worktree_is_clean() -> bool:
+    import subprocess
+
+    try:
+        output = subprocess.check_output(
+            ["git", "status", "--porcelain", "--untracked-files=normal"],
+            cwd=Path.cwd(),
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        return not output.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
 def build_windows(df: Any, n: int, window: int, *, monte_carlo: bool, seed: int) -> list[Any]:
     """Slice *n* session windows (sequential or seeded Monte Carlo)."""
     import polars as pl
@@ -160,6 +175,13 @@ async def run_paper_spec(spec: PaperRunSpec) -> int:
     Returns 0 when the gate passes, 1 when it is rejected, 2 on setup
     errors (missing data, unknown ensemble).
     """
+    from core.domain.guard import current_mode
+    from core.domain.mode import OracleMode
+
+    if current_mode() not in {OracleMode.RESEARCH, OracleMode.REPLAY}:
+        print("Historical paper specs require RESEARCH or REPLAY mode.")
+        return 2
+
     # Local imports keep the CLI import cheap; the engine modules pull
     # analytics/polars dependencies.
     import polars as pl
@@ -183,16 +205,11 @@ async def run_paper_spec(spec: PaperRunSpec) -> int:
         print(f"ERROR: {exc}")
         return 2
 
-    # BL-060: storage defaults to postgres when a DSN is configured.
-    from core.config.storage import resolve_storage_default
-
-    storage, env_dsn = resolve_storage_default(spec.storage)
-    dsn = spec.dsn or env_dsn if storage == "postgres" else None
-    if spec.storage is None and storage == "memory":
-        print(
-            "WARNING: no DATABASE_URL/ORACLE_POSTGRES__DSN configured — "
-            "using in-memory storage; state will NOT survive a restart (BL-060)"
-        )
+    # Historical qualification is an analytical replay, not account execution.
+    if spec.storage == "postgres" or spec.dsn:
+        print("Historical specifications cannot write to an operational PostgreSQL account.")
+        return 2
+    storage, dsn = "memory", None
 
     capital_dec = Decimal(str(spec.capital))
     point_value_dec = Decimal(str(spec.resolved_point_value()))
@@ -225,11 +242,8 @@ async def run_paper_spec(spec: PaperRunSpec) -> int:
     mean_sharpe = statistics.mean(sharpe_vals) if sharpe_vals else 0.0
     mean_dd = statistics.mean(dd_vals) if dd_vals else 0.0
     pass_rate = passed / n if n else 0.0
-    gate_passed = (
-        pass_rate >= spec.gate_pass_rate
-        and mean_sharpe >= spec.gate_mean_sharpe
-        and mean_dd <= spec.gate_mean_dd_pct
-    )
+    # This historical session harness is diagnostic and is not the ADR-017/G6
+    # promotion gate. Never let its reduced metrics emit an approval verdict.
 
     data_hash = hash_data(spec.data)
     spec_hash = hash_spec(spec)
@@ -239,7 +253,7 @@ async def run_paper_spec(spec: PaperRunSpec) -> int:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "metadata": {
-            "schema_version": "paper-canonical-v1",
+            "schema_version": "paper-diagnostic-v1",
             "name": spec.name,
             "instrument": spec.instrument,
             "data": spec.data,
@@ -249,10 +263,15 @@ async def run_paper_spec(spec: PaperRunSpec) -> int:
             "capital": spec.capital,
             "point_value": spec.resolved_point_value(),
             "storage": storage,
+            "source_tree_head": _git_commit(),
+            "worktree_clean": _worktree_is_clean(),
+            "kind": "historical_qualification_replay",
+            "promotion_eligible": False,
             "timestamp": started_at,
         },
         "gate": {
-            "decision": "approved" if gate_passed else "rejected",
+            "decision": "diagnostic_only",
+            "promotion_eligible": False,
             "pass_rate": round(pass_rate, 4),
             "mean_sharpe": round(mean_sharpe, 4),
             "mean_drawdown_pct": round(mean_dd, 4),
@@ -289,14 +308,14 @@ async def run_paper_spec(spec: PaperRunSpec) -> int:
     print(
         f"paper run '{spec.name}': {n} sessions, pass {pass_rate:.2%}, "
         f"mean Sharpe {mean_sharpe:.3f}, mean DD {mean_dd:.2f}% → "
-        f"{'APPROVED' if gate_passed else 'REJECTED'}"
+        "DIAGNOSTIC ONLY (not a promotion gate)"
     )
     print(f"  results:  {output_path}")
     print(
         f"  manifest: {manifest_path} "
         f"(data sha256 {data_hash[:16]}…, spec sha256 {spec_hash[:16]}…)"
     )
-    return 0 if gate_passed else 1
+    return 1
 
 
 def handle_paper_run(args: argparse.Namespace) -> int:

@@ -1,30 +1,9 @@
-"""BacktestSignal protocol — structural interface for all trading signal classes.
+"""Compatibility import for the canonical backtest signal protocol.
 
-Every signal used in the GA fitness evaluator must satisfy this protocol:
-a callable that takes market data and returns a -1 / 0 / 1 signal Series.
+The protocol is owned by ``analytics.backtest``; genetics re-exports it so
+legacy imports remain source-compatible without maintaining a duplicate stub.
 """
 
-from __future__ import annotations
+from analytics.backtest.protocol import BacktestSignal
 
-from typing import Protocol, runtime_checkable
-
-import polars as pl
-
-
-@runtime_checkable
-class BacktestSignal(Protocol):
-    """Protocol that all trading signal classes must implement.
-
-    A signal takes market data and returns -1, 0, or 1 for each bar.
-    """
-
-    def compute(self, data: pl.DataFrame) -> pl.Series:
-        """Compute trading signals from market data.
-
-        Args:
-            data: OHLCV DataFrame with at minimum a ``close`` column.
-
-        Returns:
-            :class:`pl.Series` of dtype Int8 with values -1, 0, or 1.
-        """
-        ...
+__all__ = ["BacktestSignal"]

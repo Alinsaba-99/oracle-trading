@@ -16,6 +16,7 @@ class BrokerConfig(BaseModel):
     ibkr_port: int = 7497  # TWS live; 7496 for IB Gateway
     ibkr_client_id: int = 1
     ibkr_account: str = ""
+    ibkr_readonly: bool = False  # G7 certification: connect with readonly=True
 
     # -- CCXT (centralised exchanges) --------------------------------------
     ccxt_exchange: str = "binance"

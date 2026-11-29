@@ -3,6 +3,7 @@ import { Layout } from '@/routes/layout'
 import DashboardPage from '@/routes/dashboard-page'
 import TradesPage from '@/routes/trades-page'
 import GaPage from '@/routes/ga-page'
+import PaperPage from '@/routes/paper-page'
 
 function NotFound() {
   return (
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage /> },
       { path: 'trades', element: <TradesPage /> },
+      { path: 'paper', element: <PaperPage /> },
       { path: 'ga', element: <GaPage /> },
       { path: '*', element: <NotFound /> },
     ],

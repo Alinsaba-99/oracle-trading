@@ -924,3 +924,47 @@ Fonte: ricerca a fonti primarie in
    conservativa dello sprint (sotto DLL 5% / trailing 4%), NON soglia ADR.
 5. **Prereg invariato**: parametri frozen dalla letteratura PRIMA del run;
    soglie gauntlet identiche a Sprint 1/2; risultati negativi committati.
+
+## 16. Direttive Oracle Intel — corsie OSINT (2026-11-27)
+
+Fonte: proposta "20 soluzioni & strategie innovative" (2026-11-27) integrata
+nella roadmap del sibling repo `oracle-intel`
+([`docs/ROADMAP-IG.md`](../oracle-intel/docs/ROADMAP-IG.md), fasi
+IG0-exit→IG5, backlog OI-BL-001..027) e nel BACKLOG lato consumo
+(BL-746..750).
+
+1. **Le corsie sono il cambio di canale richiesto da S0, non un moltiplicatore
+   di rendimento.** Meccanismi non price-based (insider Form 4, outage,
+   AIS, positioning, mercati predittivi) sono la direzione indicata dalle
+   direttive Renaissance-parity §2 per alzare SR(N) sopra la saturazione
+   misurata. Non cambiano gate, soglie né promotion ladder.
+2. **Ordine di attivazione per costo di integrazione e rischio di autoinganno,
+   non per spettacolarità.** IG1 = collector strutturali già in catalogo
+   (EDGAR, status page) + AIS/ADS-B; IG2 = testo, Polymarket/Kalshi,
+   credibility calibration; IG3 = deep feature-only (satellite, arXiv,
+   brevetti); IG4 = pesi per-regime. Nessuna corsia nuova finché IG0-exit
+   non è firmato (chaos/CI/ primo commit su main).
+3. **Il contratto ponte non cambia.** `ShockSignal` → `AdvisorySignal`, tier
+   T0-T4, ladder Shadow → Risk Veto → Alpha, `InfoPriceDivergenceGate` con
+   freshness/expiry/domain restano quelli congelati nel bridge doc di
+   oracle-intel. La confluence gating (#18) diventa policy lato consumo
+   (BL-747): T0 confermato oppure due independence_group concordi, altrimenti
+   il segnale non tocca il sizing.
+4. **Le protezioni proposte sono già ADR di oracle-intel**: doppia marcatura
+   temporale = OI-ADR-002; controlli di integrità = OI-ADR-007 (watchdog
+   fail-closed per sessione); correlazione intelligente = independence_group
+   + cluster dedup + anchoring basket OI-ADR-013; filtri liquidità =
+   `QuoteSnapshot.executable` derivato e `PREDICTION_MKT` fuori dal sizing
+   equity; riallineamento corsie = la mappa corsia→fase di ROADMAP-IG §1.
+5. **Anti-autoinganno intel**: nessuna corsia entra nello scoring senza
+   credibility calibrata (IG2), markout pre-registrato positivo (BL-748) e
+   ladder rispettata. Il numero di corsie attive non è una metrica; lo è la
+   frazione di segnali che supera il veto migliorando il DD senza degradare
+   Sharpe netto. Sprint IG1 con kill criteria: 4 settimane, altrimenti stop
+   e analisi cause, non aggiunta di corsie.
+6. **Rischi riconosciuti**: corsie a bassa frequenza (AIS, hiring, brevetti)
+   hanno few-shot evaluation per costruzione — la promozione richiede finestre
+   PIT lunghe e markout conservativi; i feed social senza filtro bot-farm
+   (OI-BL-015) restano esclusi dallo scoring; le corsie deep (IG3) non
+   emettono mai `ShockSignal` operativo, producono solo feature per la
+   factory edge.

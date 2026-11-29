@@ -1,0 +1,39 @@
+# Handoff — 2026-11-27
+
+## Goal
+Portare Oracle attraverso i sette passi della roadmap verso un sistema producibile, mantenendo live/funded bloccati finché i gate quantitativi e operativi non sono verdi.
+
+## State
+- Done: baseline fotografata; paper cash PostgreSQL slice; CLI/runner service path; retry/restart/rollback/account-scope tests; paper API read model; scoped roles; dashboard paper page; CASH candidate preflight + prereg draft; disposable PostgreSQL restore drill.
+- In progress: final verification and evidence update in `docs/reports/production-roadmap-progress-2026-11-27.md`.
+- Blocked: G5/G6/Lane B rejected; BL-726 qualification runner stops on HEAD_MISMATCH; no strategy can be promoted yet.
+
+## Decisions
+- PostgreSQL canonical paper slice is separate from legacy `PostgresOMS`/`PostgresLedger`, whose schema/API are incompatible with `db/schema.sql`.
+- Paper v1 accepts only full-fill USD cash market orders for SPY/QQQ/AAPL/MSFT and requires stable client order IDs.
+- API reads use a dedicated read-only DSN and reject paper mode without scoped HTTP principals.
+- Historical `oracle paper run --spec` is diagnostic replay only and cannot write the operational account or emit approval.
+- No .env was read or printed; no real account/database/broker was used.
+
+## Verification
+- Disposable PostgreSQL 18 cluster: `tests/integration/test_paper_execution_postgres.py`: 5 passed in final run; restore drill recorded 0 exit.
+- API/auth focused: 37 passed, 1 warning.
+- Dashboard: 4 Vitest files / 17 tests passed; TypeScript noEmit and Vite build passed.
+- Mypy strict modified perimeter: passed.
+- Import-linter: 401 files, 4 contracts kept, 0 broken.
+- Full Ruff: fails with 8 findings in pre-existing/changed files; full format check reports 14 files. Must fix before release candidate.
+- Full repository suite and Docker build not rerun after latest final API/dashboard edits.
+
+## Next move
+1. Run `uv run --frozen pytest tests/ -q` with a long timeout against the final tree and record exact result.
+2. Fix Ruff findings with smallest scoped changes, then rerun Ruff, format, targeted tests, full tests, mypy and import-linter.
+3. Fix or explicitly isolate the stale legacy integration test that references `localhost:5432`; do not silently use a real DB.
+4. Review API reader-role test with an actual disposable SELECT-only database role; keep paper write identity out of API.
+5. Decide whether to continue EF-002 seasonal only after review of its draft; do not access holdout or create a new prereg manifest without a human/research review.
+6. Keep G5/G6/G7/G8/G9 and live/funded disabled.
+
+## Do not
+- Do not run a production migration against the user's existing PostgreSQL.
+- Do not use `--allow-head-mismatch` for BL-726 as a qualification claim.
+- Do not wire Lane B or EF-002 into the paper runner as a promoted strategy.
+- Do not start the systemd template as an always-on trader; it is now a bounded staging smoke unit.

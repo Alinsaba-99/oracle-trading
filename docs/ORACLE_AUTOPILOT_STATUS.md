@@ -1,11 +1,10 @@
 # Oracle Autopilot — Execution Status
 
-> Checkpoint operativo. Aggiornato: 2026-09-04 (research Renaissance-parity
-> committata in docs/reports/renaissance-parity-2026-09-04/ + ROADMAP §15 +
-> sprint BL-739..743 pianificato; matrice gate invariata). Precedente
-> aggiornamento 2026-08-21 (BL-OPC-11/12/6, BL-040, BL-095, BL-060, BL-616,
-> BL-024/BL-201 eseguiti con verdetto REJECTED; BL-615 in corso; baseline
-> test fresca).
+> Checkpoint operativo. Aggiornato: 2026-10-25. BL-727 è REJECTED:
+> il report canonico registra `REJECTED_TREE_INTEGRITY` e il tree integrity
+> check fallisce; la promozione paper resta bloccata. La matrice gate/stato
+> qui sotto è l'unica autoritativa. I riferimenti a installazioni systemd
+> descrivono template e procedure, non servizi installati da questa sessione.
 > La gerarchia documentale è: ROADMAP (perché) → STATUS (cosa) → BACKLOG
 > (come) → ADR (decisioni) → report (evidenza). Solo STATUS riporta la
 > matrice gate/stato.
@@ -30,7 +29,7 @@
 | `pytest tests/` | **✅ 3089 passed**, 7 skipped, 0 failed (run completo 2026-08-22, 6m32s; +54 test sessione 2026-08-22: BL-711 tearsheet 3, BL-701/702 corpus 18, BL-706 IC screen 7, BL-707 haircut 8, BL-721 fixtures 18) |
 | Smoke runner canonico | ✅ `oracle paper run --spec` end-to-end: 3 sessioni edge_v2, manifest con sha256 dati/spec/git-commit (`logs/paper_canonical/bl615-smoke.*`) |
 | Lake coverage (`coverage.json`) | ✅ refresh perpetuo systemd attivo (07:00); IBKR 1m cron ora installato (vedi sotto) |
-| IBKR backfill timer | ✅ installato e enabled 2026-08-21 (`~/.config/systemd/user/oracle-ibkr-backfill.timer`, run 18:00 UTC); futures ES/NQ/GC/CL via CONTFUT + equities, 1 run verificato exit 0 |
+| IBKR backfill timer | ✅ template verificato in `systemd/oracle-ibkr-backfill.{service,timer}`; l'installazione user-local va verificata separatamente (runbook) |
 | Live-readiness gaps | ✅ 3/3 chiusi il 2026-08-10 (vedi §5) |
 
 > Storico: il run 2026-08-18 contava 2903 passed; il run 2026-08-21
@@ -88,7 +87,7 @@ Eseguito: `python scripts/run_g6_wp2_paper_sessions.py --sessions 30 --data data
 
 | Lane | Verdetto | Evidenza |
 |---|---|---|
-| **B — Composite value (Piotroski 40% + Greenblatt 40% + Lakonishok 20%, thr 0.65)** | 🟢 **QUALIFICATO (BL-727)** — Preregistrazione BL-726 con stop-loss 5% su SimFin 2020→2025: Sharpe 1.43, Annual Return +19.7%, Total Return +115.6%, MaxDD 11.73%, DSR 0.999 ✅, PSR 0.999 ✅, CPCV OOS median 1.46 ✅, Haircut Sharpe 0.67 ✅, Bear 2022 Sharpe 1.21 ✅. Adapter `LaneBSignalAdapter` pronto (BL-728). Promozione paper sbloccata verso `oracle-paper` | `docs/reports/lane-b-composite/2026-09-03-bl726-qualification.md` |
+| **B — Composite value (Piotroski 40% + Greenblatt 40% + Lakonishok 20%, thr 0.65)** | ❌ **REJECTED (BL-727)** — Il report canonico registra `REJECTED_TREE_INTEGRITY`: il controllo d'integrità dell'albero fallisce e l'IC screen pre-registrato è fallito. Nessuna promozione paper; `LaneBSignalAdapter` non è una qualifica. | `docs/reports/lane-b-composite/2026-09-03-bl726-qualification.{md,json}` |
 | **D — VRP (variance risk premium)** | 🔴 **NO EDGE** — Sharpe -0.08 su SPY+VIX 2010-2025 reale (vs claim deep-research 7.36 = 95× inflated, stesso bug R5 BL-503). 69/798 tail events abbattono premium. Non deployable senza regime filter + tail cap | `docs/reports/lane-d-vrp/2026-08-17-spy-vix-2010-2025.md` |
 | **AI swarm storico** | 🟡 **EDGE CONDIZIONALE** — REDUCE_SIZE 66.7% beat SPY su 2020-2021 (bull bias); Haiku synthesis ~30% vuote. Serve validazione 2022 bear | `docs/reports/ai-swarm/historical-2020-01-01-50tickers.md` |
 | Paper orchestrator | 🟡 MVP — `execution/paper_orchestrator.py` (signal→order→fill, slippage ledger, 14 test); manca real-time loop + adapter Lane B/D | BACKLOG BL-OPC-7 |

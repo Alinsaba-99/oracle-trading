@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 LAKE = Path("data/lake/normalized")
 CURATED = Path("data/lake/curated")
+REPO_ROOT = Path(".")
 
 GAP_HOURS_DEFAULT: dict[str, int] = {
     "5m": 1,
@@ -54,7 +55,12 @@ def discover_symbols(tf: str) -> list[str]:
 
 
 def build_contract(symbol: str, tf: str, gap_hours: int) -> dict[str, Any]:
-    """Merge partitions for one (symbol, tf) into curated. Returns stats."""
+    """Merge partitions for one (symbol, tf) into curated. Returns stats.
+
+    Fails closed if the target is a byte-pinned dataset (BL-PIN-SPY):
+    a pinned curated file must not be refreshed in place — a new vintage
+    requires a new pin. Restore path: the pin itself stays untouched.
+    """
     parts = sorted((LAKE / f"symbol={symbol}" / f"tf={tf}").glob("year=*/*.parquet"))
     if not parts:
         return {"symbol": symbol, "tf": tf, "status": "NO_DATA"}
@@ -70,6 +76,22 @@ def build_contract(symbol: str, tf: str, gap_hours: int) -> dict[str, Any]:
 
     CURATED.mkdir(parents=True, exist_ok=True)
     out = CURATED / f"{symbol}_{tf}.parquet"
+    if out.exists():
+        import hashlib
+        import json
+
+        for prov in (REPO_ROOT / "data" / "pinned").glob("*.provenance.json"):
+            meta = json.loads(prov.read_text())
+            if (
+                meta.get("source_file") == str(out.relative_to(REPO_ROOT))
+                and meta.get("sha256") == hashlib.sha256(out.read_bytes()).hexdigest()
+            ):
+                raise SystemExit(
+                    f"FATAL: {out} is byte-pinned by {prov.name} — refusing to "
+                    "overwrite in place. If you intend a new vintage, re-pin with "
+                    "scripts/pin_spy_cash_datasets.py and update consumers; the "
+                    "existing pin must stay untouched."
+                )
     df.write_parquet(out)
     return {
         "symbol": symbol,

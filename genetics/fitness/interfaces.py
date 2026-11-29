@@ -10,11 +10,12 @@ multiprocessing workers.
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Protocol, runtime_checkable
+from typing import Any
 
 import polars as pl
 from pydantic import BaseModel, Field
 
+from analytics.backtest.protocol import BacktestSignal
 from core.domain.trade import Trade
 
 # ---------------------------------------------------------------------------
@@ -84,20 +85,6 @@ class BacktestResult(BaseModel):
         equity_curve: list[float] | None = None,
         trades: list[Trade] | None = None,
     ) -> BacktestResult: ...
-
-
-# ---------------------------------------------------------------------------
-# BacktestSignal — structural typing protocol
-# ---------------------------------------------------------------------------
-
-
-@runtime_checkable
-class BacktestSignal(Protocol):
-    """Protocol for any signal function usable by the backtest engines."""
-
-    def compute(self, data: pl.DataFrame) -> pl.Series:
-        """Return -1, 0, or 1 for each row in *data*."""
-        ...
 
 
 # ---------------------------------------------------------------------------

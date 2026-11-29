@@ -43,6 +43,7 @@ Dopo: BL-706 (IC screen, TDD, indipendente da Stage 1) → BL-721 (fixture dai d
 
 ```python
 """BL-711 — quantstats+ffn tearsheet smoke (diagnostic only, ADR-021 canonical metrics stay authoritative)."""
+
 from __future__ import annotations
 
 import math
@@ -95,6 +96,7 @@ quantstats renders the HTML tearsheet; ffn computes the summary stats
 table.  Diagnostic layer only: ``analytics/metrics/canonical.py`` (ADR-021)
 stays the single source of truth for every qualification number.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -159,6 +161,7 @@ Procedura (il "miner" è curato LLM-in-the-loop, conforme a Modo A: l'estrazione
 
 ```python
 """BL-701/702 — corpus registry invariants (mining output validation)."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -170,9 +173,18 @@ from analytics.research.factory.registry import load_registry
 REGISTRY_DIR = Path("docs/knowledge-base/edge-factory/registry")
 
 KB_DOMAINS = [
-    "01-fundamental", "02-macro", "03-quant", "04-order-flow",
-    "05-sentiment", "06-positioning", "07-news", "08-intermarket",
-    "09-cyclical", "10-seasonal", "11-onchain", "12-behavioral",
+    "01-fundamental",
+    "02-macro",
+    "03-quant",
+    "04-order-flow",
+    "05-sentiment",
+    "06-positioning",
+    "07-news",
+    "08-intermarket",
+    "09-cyclical",
+    "10-seasonal",
+    "11-onchain",
+    "12-behavioral",
     "13-meta-synthesis",
 ]
 ALL_DOMAINS = KB_DOMAINS + ["crypto-microstructure"]
@@ -296,6 +308,7 @@ Criteri pre-registrati (design §6, dallo studio 2026-08-19 §5): ICIR > 0.05 su
 
 ```python
 """BL-706 — IC screen: golden behaviour su serie sintetiche a potatura nota."""
+
 from __future__ import annotations
 
 import numpy as np
@@ -370,6 +383,7 @@ block-bootstrap t > 2.5, with a 30% post-publication haircut applied to
 the measured ICIR before the verdict.  Direction is fixed (long-factor):
 a negative-IC factor FAILS, it is never sign-flipped post-hoc.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -445,10 +459,16 @@ def screen_factor(
     ics = np.asarray(_window_ics(factor, fwd, window), dtype=float)
     if len(ics) < _MIN_WINDOWS:
         return ICResult(
-            n_windows=int(len(ics)), ic_mean=float("nan"), ic_std=float("nan"),
-            icir=float("nan"), t_block=float("nan"), icir_haircut=float("nan"),
-            passes=False, haircut_pct=haircut_pct,
-            icir_threshold=icir_threshold, t_threshold=t_threshold,
+            n_windows=int(len(ics)),
+            ic_mean=float("nan"),
+            ic_std=float("nan"),
+            icir=float("nan"),
+            t_block=float("nan"),
+            icir_haircut=float("nan"),
+            passes=False,
+            haircut_pct=haircut_pct,
+            icir_threshold=icir_threshold,
+            t_threshold=t_threshold,
         )
     ic_mean = float(ics.mean())
     ic_std = float(ics.std(ddof=1))
@@ -462,9 +482,15 @@ def screen_factor(
         and t_block > t_threshold
     )
     return ICResult(
-        n_windows=int(len(ics)), ic_mean=ic_mean, ic_std=ic_std, icir=icir,
-        t_block=t_block, icir_haircut=icir_haircut, passes=passes,
-        haircut_pct=haircut_pct, icir_threshold=icir_threshold,
+        n_windows=int(len(ics)),
+        ic_mean=ic_mean,
+        ic_std=ic_std,
+        icir=icir,
+        t_block=t_block,
+        icir_haircut=icir_haircut,
+        passes=passes,
+        haircut_pct=haircut_pct,
+        icir_threshold=icir_threshold,
         t_threshold=t_threshold,
     )
 ```

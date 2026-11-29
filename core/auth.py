@@ -7,12 +7,14 @@ Every API request must carry an API key that maps to a role.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from hmac import compare_digest
 
 
 class Role(StrEnum):
-    """Pre-defined roles with increasing authority."""
+    """General roles and separate, narrowly scoped operational roles."""
 
     READONLY = "readonly"
     """Can read data only. No trade operations."""
@@ -29,6 +31,9 @@ class Role(StrEnum):
     EMERGENCY = "emergency"
     """Can execute kill switch and flatten operations."""
 
+    INTELLIGENCE = "intelligence"
+    """Can publish observations but cannot read account data."""
+
 
 @dataclass(frozen=True)
 class Permission:
@@ -42,6 +47,7 @@ class Permission:
 
 ROLE_PERMISSIONS: dict[Role, list[Permission]] = {
     Role.READONLY: [
+        Permission("paper_account", "read"),
         Permission("performance", "read"),
         Permission("positions", "read"),
         Permission("trades", "read"),
@@ -58,6 +64,7 @@ ROLE_PERMISSIONS: dict[Role, list[Permission]] = {
         Permission("health", "read"),
     ],
     Role.OPERATOR: [
+        Permission("paper_account", "read"),
         Permission("performance", "read"),
         Permission("positions", "read"),
         Permission("positions", "write"),
@@ -76,6 +83,7 @@ ROLE_PERMISSIONS: dict[Role, list[Permission]] = {
         Permission("positions", "read"),
         Permission("health", "read"),
     ],
+    Role.INTELLIGENCE: [Permission("intelligence", "write")],
 }
 
 # ── API key → role mapping ──────────────────────────────────────────
@@ -87,100 +95,78 @@ ROLE_PERMISSIONS: dict[Role, list[Permission]] = {
 # Example: ORACLE_API_KEY_ROLE_ALICE=operator
 
 
-def _parse_api_key_roles() -> dict[str, Role]:
-    """Parse API key roles from environment variables."""
+def load_api_key_roles(
+    *, primary_key: str | None = None, env: Mapping[str, str] | None = None
+) -> dict[str, Role]:
+    """Load a keyring without ever including key values in diagnostics."""
+    source = os.environ if env is None else env
     roles: dict[str, Role] = {}
     prefix = "ORACLE_API_KEY_ROLE_"
+    primary = source.get("ORACLE_API_KEY", "") if primary_key is None else primary_key
+    if primary.strip():
+        roles[primary] = Role.ADMIN
 
-    # The primary API key defaults to admin
-    primary_key = os.environ.get("ORACLE_API_KEY", "")
-    if primary_key:
-        roles[primary_key] = Role.ADMIN
-
-    # Additional keys with specific roles
-    for env_var, value in os.environ.items():
-        if env_var.startswith(prefix):
-            key_name = env_var[len(prefix) :].lower()
-            try:
-                role = Role(value.lower())
-                # The actual key value is stored in another env var
-                key_value = os.environ.get(f"ORACLE_API_KEY_{key_name.upper()}", "")
-                if key_value:
-                    roles[key_value] = role
-            except ValueError:
-                continue
-
+    for name, value in source.items():
+        if not name.startswith(prefix):
+            continue
+        try:
+            role = Role(value.strip().lower())
+        except ValueError:
+            raise ValueError("Invalid configured API role") from None
+        key = source.get(f"ORACLE_API_KEY_{name[len(prefix) :]}", "")
+        if not key.strip():
+            raise ValueError("A configured API role has no key")
+        if key in roles:
+            raise ValueError("API keys must be distinct across principals")
+        roles[key] = role
     return roles
-
-
-# ── Authorization check ─────────────────────────────────────────────
 
 
 class AuthorizationError(PermissionError):
     """Raised when an API request lacks required permissions."""
 
 
-def authorize(api_key: str, resource: str, action: str) -> Role:
-    """Check if an API key is authorized for a resource+action.
+def identify_api_key(api_key: str, roles: Mapping[str, Role]) -> Role | None:
+    """Authenticate a key without comparing directly or disclosing which key matched."""
+    if not api_key:
+        return None
+    presented = api_key.encode()
+    matched = None
+    for configured_key, role in roles.items():
+        if compare_digest(presented, configured_key.encode()):
+            matched = role
+    return matched
 
-    Args:
-        api_key: The API key from the request header.
-        resource: The resource being accessed.
-        action: The action being performed.
 
-    Returns:
-        The role that authorized this request.
-
-    Raises:
-        AuthorizationError: If the key is unknown or lacks permission.
-    """
-    roles = _parse_api_key_roles()
-
-    if not api_key or api_key not in roles:
-        raise AuthorizationError("Unknown or missing API key")
-
-    role = roles[api_key]
-    permissions = ROLE_PERMISSIONS.get(role, [])
-
-    # Admin has wildcard access
-    if role == Role.ADMIN:
-        return role
-
-    # Check specific permission
-    for perm in permissions:
-        if (perm.resource == "*" or perm.resource == resource) and (
-            perm.action == "*" or perm.action == action
-        ):
-            return role
-
-    raise AuthorizationError(
-        f"API key with role '{role}' not authorized for '{action}' on '{resource}'"
+def role_allows(role: Role, resource: str, action: str) -> bool:
+    return any(
+        perm.resource in ("*", resource) and perm.action in ("*", action)
+        for perm in ROLE_PERMISSIONS.get(role, [])
     )
 
 
-def require_role(api_key: str, required_role: Role) -> Role:
-    """Check if an API key has at least the required role.
-
-    Args:
-        api_key: The API key from the request header.
-        required_role: Minimum role required.
-
-    Returns:
-        The role that authorized this request.
-
-    Raises:
-        AuthorizationError: If the key's role is insufficient.
-    """
-    roles = _parse_api_key_roles()
-
-    if not api_key or api_key not in roles:
+def authorize(api_key: str, resource: str, action: str) -> Role:
+    """Authenticate using the environment keyring and check a permission."""
+    role = identify_api_key(api_key, load_api_key_roles())
+    if role is None:
         raise AuthorizationError("Unknown or missing API key")
-
-    role = roles[api_key]
-    role_level = list(Role).index(role)
-    required_level = list(Role).index(required_role)
-
-    if role_level < required_level:
-        raise AuthorizationError(f"API key has role '{role}' but '{required_role}' is required")
-
+    if not role_allows(role, resource, action):
+        raise AuthorizationError(f"Role '{role}' not authorized for '{action}' on '{resource}'")
     return role
+
+
+_GENERAL_ROLES = (Role.READONLY, Role.RESEARCH, Role.OPERATOR)
+
+
+def require_role(api_key: str, required_role: Role) -> Role:
+    """Scoped service/emergency roles never inherit general-role authority."""
+    role = identify_api_key(api_key, load_api_key_roles())
+    if role is None:
+        raise AuthorizationError("Unknown or missing API key")
+    if role in (Role.ADMIN, required_role) or (
+        role in _GENERAL_ROLES
+        and required_role in _GENERAL_ROLES
+        and _GENERAL_ROLES.index(role) >= _GENERAL_ROLES.index(required_role)
+    ):
+        return role
+    raise AuthorizationError(f"API key has role '{role}' but '{required_role}' is required")

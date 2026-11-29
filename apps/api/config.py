@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "0:0:0:0:0:0:0:1"}
@@ -10,7 +11,9 @@ _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "0:0:0:0:0:0:0:1"}
 class APISettings(BaseSettings):
     """API configuration."""
 
-    api_key: str = ""
+    api_key: str = Field(default="", repr=False)
+    paper_read_dsn: str = Field(default="", repr=False)
+    paper_account_id: str = ""
     # Fail-closed default (P0, C1): bind to loopback.  Reaching the API from
     # other interfaces requires an explicit host override AND either an
     # API key or ORACLE_ALLOW_OPEN_BIND.
@@ -44,7 +47,7 @@ class APISettings(BaseSettings):
 
         Auth is enabled when a non-empty key is configured.
         """
-        return bool(self.api_key)
+        return bool(self.api_key.strip())
 
     @property
     def bind_is_loopback(self) -> bool:
@@ -52,7 +55,7 @@ class APISettings(BaseSettings):
         return self.host.lower() in _LOOPBACK_HOSTS
 
 
-def verify_auth_bind_safety(settings: APISettings) -> None:
+def verify_auth_bind_safety(settings: APISettings, *, authenticated: bool | None = None) -> None:
     """Fail-closed startup guard (P0, closes security-failopen-report C1/C2).
 
     Rules, in priority order:
@@ -66,14 +69,15 @@ def verify_auth_bind_safety(settings: APISettings) -> None:
     on ``0.0.0.0`` whenever ``ORACLE_API_KEY`` was empty — this function
     makes that state unreachable.
     """
-    if settings.is_production and not settings.auth_enabled:
+    auth_enabled = settings.auth_enabled if authenticated is None else authenticated
+    if settings.is_production and not auth_enabled:
         msg = (
-            "FATAL: ORACLE_API_KEY is required in production mode. "
+            "FATAL: An API key is required in production mode. "
             "Set the environment variable or run with debug=true for development."
         )
         raise SystemExit(msg)
 
-    if not settings.auth_enabled and not settings.bind_is_loopback and not settings.allow_open_bind:
+    if not auth_enabled and not settings.bind_is_loopback and not settings.allow_open_bind:
         msg = (
             f"FATAL: ORACLE_API_KEY is not set and the API would bind to a "
             f"non-loopback interface ({settings.host!r}) without authentication. "

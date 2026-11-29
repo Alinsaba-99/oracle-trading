@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 const navItems = [
   { path: '/', label: 'Dashboard', icon: '◉' },
   { path: '/trades', label: 'Trades', icon: '⇄' },
+  { path: '/paper', label: 'Conto paper', icon: '▤' },
   { path: '/ga', label: 'GA', icon: '◈' },
 ]
 

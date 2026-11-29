@@ -4,7 +4,7 @@
 **Manifest**: `BL-726` (lane_b_composite_aggressive)
 **Pinned commit**: `7f4058a44e63a4c0740d1c6d0006224f503cc332`
 **Actual HEAD**:  `7f4058a44e63a4c0740d1c6d0006224f503cc332`
-**Tree-integrity check**: FAIL (HEAD drift)
+**Tree-integrity check**: FAIL (`REJECTED_TREE_INTEGRITY`)
 **Sample window**: 2020-01-01 → 2025-08-14
 **Bear subwindow**: 2022-01-01 -> 2022-12-31
 
@@ -14,7 +14,9 @@
 
 ### Reasons
 
-- Tree-integrity gate failed: HEAD 7f4058a44e63a4c0740d1c6d0006224f503cc332 != pinned 7f4058a44e63a4c0740d1c6d0006224f503cc332
+- Tree-integrity gate failed: the report records `tree_integrity_ok=false`; the
+  pinned and observed commit values are equal, so this is not a HEAD-drift
+  qualification.
 - IC screen (pre-registered) 0.0000 failed (ICIR haircut=-0.1543, t=-1.7094)
 
 ## Gate table — qualification window

@@ -370,6 +370,7 @@ def _apply_fill(
     signed_quantity = quantity if side == "buy" else -quantity
     new_position = position + signed_quantity
 
+    new_entry: Decimal | None
     if position == 0 or position * signed_quantity > 0:
         previous_notional = (entry_price or fill_price) * abs(position)
         combined_quantity = abs(position) + quantity

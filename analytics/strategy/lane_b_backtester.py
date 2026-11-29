@@ -26,7 +26,7 @@ point-in-time marker and ignore restatements.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import numpy as np
@@ -117,6 +117,18 @@ class LaneBBacktestResult:
         Buy&hold return of the benchmark, if configured.
     alpha_vs_benchmark : float | None
         Backtest return - benchmark return.
+    rebalance_dates : list[datetime]
+        Date di ogni rebalance, in ordine cronologico.
+    rebalance_composite_scores : list[float]
+        Composite score medio dei titoli selezionati a ogni rebalance,
+        allineato per indice con ``rebalance_dates``.  ``NaN`` quando il
+        rebalance non ha selezionato nulla — non zero, che sarebbe
+        un'affermazione falsa sul fattore.
+
+        E' la serie che l'IC screen deve ricevere come *fattore*.  La v1
+        del gate riceveva i rendimenti giornalieri del portafoglio come
+        proxy: misurava l'autocorrelazione di una equity curve e la
+        chiamava Information Coefficient, che non e' un test del fattore.
     """
 
     n_rebalances: int
@@ -130,6 +142,8 @@ class LaneBBacktestResult:
     hit_rate: float
     benchmark_return: float | None
     alpha_vs_benchmark: float | None
+    rebalance_dates: list[datetime] = field(default_factory=list)
+    rebalance_composite_scores: list[float] = field(default_factory=list)
 
 
 class LaneBBacktester:
@@ -442,10 +456,15 @@ class LaneBBacktester:
         # stop-loss integration would require per-SimFinId tracking.
         # TODO BL-505e: implement per-idea stop loss within equal_weight_returns
 
+        rebalance_dates_out: list[datetime] = []
+        rebalance_scores_out: list[float] = []
+
         for i, rebal_date in enumerate(rebalances):
+            rebalance_dates_out.append(rebal_date)
             screened = self._screen_at_date(merged, rebal_date)
             if screened.height == 0:
                 holdings_per_rebalance.append(set())
+                rebalance_scores_out.append(float("nan"))
                 continue
 
             # Top-N by composite_rank or magic_formula_rank (lowest = best)
@@ -457,6 +476,22 @@ class LaneBBacktester:
             )
             top_holdings = screened.sort(sort_col).head(top_n)
             holdings_per_rebalance.append(set(top_holdings["SimFinId"].to_list()))
+
+            # Il fattore dell'IC screen e' il composite score dei titoli
+            # selezionati, non il rendimento che producono. Il percorso
+            # legacy (use_composite=False) non produce composite_score:
+            # NaN, cioe' "nessuna misura", non uno zero inventato.
+            if "composite_score" in top_holdings.columns:
+                # select().mean() produce un frame 1x1: .item() ne estrae il
+                # valore con un tipo stretto. Series.mean() invece e' tipato da
+                # polars come un'unione larga (int | float | Decimal | date |
+                # ... | ndarray | list) che mypy --strict rifiuta su float().
+                mean_value = top_holdings.select(pl.col("composite_score").mean()).item()
+                rebalance_scores_out.append(
+                    float("nan") if mean_value is None else float(mean_value)
+                )
+            else:
+                rebalance_scores_out.append(float("nan"))
 
             # Compute daily returns of equal-weight portfolio over the holding period
             next_rebal = rebalances[i + 1] if i + 1 < len(rebalances) else end_date
@@ -491,6 +526,8 @@ class LaneBBacktester:
                 hit_rate=0.0,
                 benchmark_return=None,
                 alpha_vs_benchmark=None,
+                rebalance_dates=rebalance_dates_out,
+                rebalance_composite_scores=rebalance_scores_out,
             )
 
         sorted_dates = sorted(daily_returns.keys())
@@ -548,6 +585,8 @@ class LaneBBacktester:
             hit_rate=hit_rate,
             benchmark_return=benchmark_total_return,
             alpha_vs_benchmark=alpha,
+            rebalance_dates=rebalance_dates_out,
+            rebalance_composite_scores=rebalance_scores_out,
         )
 
     def _generate_rebalance_dates(self, start: datetime, end: datetime) -> list[datetime]:

@@ -132,7 +132,11 @@ _MODE_CREDENTIALS: dict[OracleMode, set[str]] = {
 _FORBIDDEN_CREDENTIALS: dict[OracleMode, set[str]] = {
     OracleMode.RESEARCH: set(),
     OracleMode.REPLAY: set(),
-    OracleMode.PAPER: {"ORACLE_FUNDED_API_KEY", "ORACLE_FUNDED_BROKER_TOKEN"},
+    OracleMode.PAPER: (
+        _MODE_CREDENTIALS[OracleMode.SHADOW]
+        | _MODE_CREDENTIALS[OracleMode.EVALUATION]
+        | _MODE_CREDENTIALS[OracleMode.FUNDED]
+    ),
     OracleMode.SHADOW: {"ORACLE_FUNDED_API_KEY", "ORACLE_FUNDED_BROKER_TOKEN"},
     OracleMode.EVALUATION: {"ORACLE_FUNDED_API_KEY", "ORACLE_FUNDED_BROKER_TOKEN"},
     OracleMode.FUNDED: set(),

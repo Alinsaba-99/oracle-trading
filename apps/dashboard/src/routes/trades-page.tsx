@@ -26,8 +26,8 @@ export default function TradesPage() {
 
   return (
     <PageShell
-      title="Trade Log"
-      description="Cronologia completa degli ordini eseguiti"
+      title="Esperimenti di trading"
+      description="Risultati storici dei backtest, non ordini del conto paper."
     >
       <ErrorBoundary>
         <div className="flex items-center justify-between gap-4">

@@ -13,8 +13,11 @@ mutability and pydantic validators.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, model_validator
@@ -116,9 +119,27 @@ class TradeIntent(BaseModel, frozen=True):
     rationale: str
 
 
+@dataclass(frozen=True)
+class OrderIntent:
+    """Broker-neutral paper-order request shared by strategy and execution.
+
+    Kept deliberately small: strategy metadata remains opaque to the execution
+    layer while preserving the historical paper orchestrator constructor.
+    """
+
+    instrument_id: str
+    side: str
+    quantity: Decimal
+    backtest_price: Decimal
+    strategy: str = ""
+    meta: dict[str, Any] = field(default_factory=dict)
+    intent_id: str | None = None  # Stable signal identity required by durable paper execution.
+
+
 __all__ = [
     "ExecutionPreference",
     "IntentAction",
+    "OrderIntent",
     "OrderStyle",
     "PortfolioPlan",
     "PositionTarget",

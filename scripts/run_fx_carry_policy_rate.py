@@ -205,9 +205,7 @@ def _fred_key_present() -> bool:
     (.env name) is set to a non-empty value.  FRED_API_KEY wins so an
     operator can override the .env file from the shell.
     """
-    return bool(
-        os.environ.get("FRED_API_KEY") or os.environ.get("ORACLE_DATA_FRED_KEY", "")
-    )
+    return bool(os.environ.get("FRED_API_KEY") or os.environ.get("ORACLE_DATA_FRED_KEY", ""))
 
 
 def _try_fetch_one_series(series_id: str, start: str, end: str) -> pd.DataFrame | None:
@@ -223,9 +221,7 @@ def _try_fetch_one_series(series_id: str, start: str, end: str) -> pd.DataFrame 
     wins when both are set so an operator can override the env file from
     the shell.
     """
-    api_key = os.environ.get("FRED_API_KEY") or os.environ.get(
-        "ORACLE_DATA_FRED_KEY", ""
-    )
+    api_key = os.environ.get("FRED_API_KEY") or os.environ.get("ORACLE_DATA_FRED_KEY", "")
     if not api_key:
         return None
     try:

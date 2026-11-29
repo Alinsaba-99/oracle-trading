@@ -17,6 +17,7 @@ Rules frozen here:
 
 Remaining known exceptions (tracked, not silently allowed):
 
+* analytics -> application (shared decision/order contracts)
 * analytics -> execution (qualification parity + MetaApi provider, lazy)
 * analytics -> policy (prop-firm challenge simulation)
 * policy -> execution (OrderRequest adapter in order_risk.py)
@@ -65,6 +66,7 @@ ALLOWED: dict[str, set[str]] = {
     "analytics": {
         "core",
         "market",
+        "application",  # Shared contracts consumed by strategy adapters.
         "policy",
         "genetics",
         # TODO(P2): qualification parity port + MetaApi provider relocation

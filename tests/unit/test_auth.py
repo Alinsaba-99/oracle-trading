@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from core.auth import AuthorizationError, Role, authorize, require_role
+from core.auth import AuthorizationError, Role, authorize, load_api_key_roles, require_role
 
 
 class TestAuthorization:
@@ -20,7 +20,6 @@ class TestAuthorization:
 
     def test_readonly_cannot_write(self) -> None:
         """Readonly role cannot write."""
-        os.environ["ORACLE_API_KEY"] = "readonly-key"
         os.environ["ORACLE_API_KEY_ROLE_READONLY"] = "readonly"
         os.environ["ORACLE_API_KEY_READONLY"] = "readonly-key"
 
@@ -34,7 +33,6 @@ class TestAuthorization:
 
     def test_operator_can_trade(self) -> None:
         """Operator can manage orders."""
-        os.environ["ORACLE_API_KEY"] = "op-key"
         os.environ["ORACLE_API_KEY_ROLE_OP"] = "operator"
         os.environ["ORACLE_API_KEY_OP"] = "op-key"
 
@@ -47,7 +45,6 @@ class TestAuthorization:
 
     def test_emergency_can_kill(self) -> None:
         """Emergency role can execute kill switch."""
-        os.environ["ORACLE_API_KEY"] = "emergency-key"
         os.environ["ORACLE_API_KEY_ROLE_EMERGENCY"] = "emergency"
         os.environ["ORACLE_API_KEY_EMERGENCY"] = "emergency-key"
 
@@ -76,9 +73,31 @@ class TestAuthorization:
 
     def test_require_role_insufficient(self) -> None:
         """require_role fails if role is too low."""
-        os.environ["ORACLE_API_KEY"] = "low-key"
         os.environ["ORACLE_API_KEY_ROLE_LOW"] = "readonly"
         os.environ["ORACLE_API_KEY_LOW"] = "low-key"
 
         with pytest.raises(AuthorizationError, match="readonly.*operator"):
             require_role("low-key", Role.OPERATOR)
+
+    def test_duplicate_key_configuration_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="must be distinct") as error:
+            load_api_key_roles(
+                env={
+                    "ORACLE_API_KEY": "duplicate-test-value",
+                    "ORACLE_API_KEY_ROLE_OP": "operator",
+                    "ORACLE_API_KEY_OP": "duplicate-test-value",
+                }
+            )
+        assert "duplicate-test-value" not in str(error.value)
+
+    def test_scoped_roles_do_not_inherit_broad_access(self) -> None:
+        os.environ["ORACLE_API_KEY_ROLE_EMERGENCY"] = "emergency"
+        os.environ["ORACLE_API_KEY_EMERGENCY"] = "emergency-key"
+        os.environ["ORACLE_API_KEY_ROLE_FEED"] = "intelligence"
+        os.environ["ORACLE_API_KEY_FEED"] = "feed-key"
+        assert authorize("feed-key", "intelligence", "write") is Role.INTELLIGENCE
+        for key in ("emergency-key", "feed-key"):
+            with pytest.raises(AuthorizationError):
+                require_role(key, Role.OPERATOR)
+            with pytest.raises(AuthorizationError):
+                authorize(key, "paper_account", "read")

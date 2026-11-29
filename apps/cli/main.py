@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from decimal import Decimal
 from importlib.metadata import version
 from typing import TYPE_CHECKING
 
@@ -110,11 +111,17 @@ def main() -> None:
     trade_submit_parser.add_argument(
         "--side", type=str, required=True, choices=["buy", "sell"], help="Order side"
     )
-    trade_submit_parser.add_argument("--qty", type=float, required=True, help="Order quantity")
+    trade_submit_parser.add_argument("--qty", type=Decimal, required=True, help="Order quantity")
     trade_submit_parser.add_argument(
         "--algo", type=str, default=None, help="Execution algo (vwap, twap, iceberg)"
     )
     trade_submit_parser.add_argument("--price", type=float, default=None, help="Limit price")
+    trade_submit_parser.add_argument(
+        "--reference-price", type=Decimal, help="Simulated quote for a new paper order"
+    )
+    trade_submit_parser.add_argument(
+        "--client-order-id", help="Stable idempotency key, required when submitting to paper"
+    )
     trade_submit_parser.add_argument(
         "--order-type",
         type=str,
@@ -564,46 +571,32 @@ def _handle_trade_kill(args: argparse.Namespace) -> None:
 
 
 def _handle_trade_reconcile(args: argparse.Namespace) -> None:
-    """Run ReconciliationEngine and report mismatches.
+    """Reconcile the configured durable paper account."""
+    import asyncio
 
-    Builds a fresh broker, OMS, and ledger; runs reconciliation; prints
-    a human-readable summary.  Exits 0 if clean, 1 if --fail-on-mismatch
-    and any mismatch is found, 2 on unexpected error.
-    """
-    import asyncio as _asyncio
+    import asyncpg
 
-    from apps.cli.trade_commands import _get_broker
-    from core.ledger import InMemoryLedger
-    from core.oms import InMemoryOMS
-    from core.reconciliation import ReconciliationEngine
+    from core.domain.guard import ModeGuardError
+    from core.paper_execution_repository import PaperStateError
+    from execution.application_service import open_paper_repository
 
-    async def _run() -> int:
-        broker_type = getattr(args, "broker", "paper")
-        broker = _get_broker(broker_type)
-        oms = InMemoryOMS()
-        ledger = InMemoryLedger()
-        report = await ReconciliationEngine(broker, oms, ledger).reconcile()
-        if report.is_clean:
-            print("✅ Reconciliation clean — broker ↔ OMS ↔ ledger in sync")
-            return 0
-        print(
-            f"⚠️  {len(report.mismatches)} mismatches "
-            f"({report.fatal_count} fatal, {report.recoverable_count} recoverable)"
-        )
-        for m in report.mismatches:
-            print(
-                f"  - [{m.severity.value}] {m.mismatch_type.value}: {m.description} "
-                f"(broker={m.broker_value} oracle={m.oracle_value} diff={m.diff})"
-            )
-        if getattr(args, "fail_on_mismatch", False):
+    async def run() -> int:
+        if args.broker != "paper":
+            print("Only the simulated paper account is supported.", file=sys.stderr)
+            return 2
+        try:
+            async with open_paper_repository():
+                pass  # Opening the repository checks the canonical account invariants.
+        except (ModeGuardError, PaperStateError) as exc:
+            print(str(exc), file=sys.stderr)
             return 1
+        except (asyncpg.PostgresError, OSError, TimeoutError):
+            print("Paper reconciliation unavailable.", file=sys.stderr)
+            return 2
+        print("Paper reconciliation clean (PostgreSQL orders, fills, cash, positions, outbox).")
         return 0
 
-    try:
-        sys.exit(_asyncio.run(_run()))
-    except Exception as e:  # pragma: no cover - CLI guard
-        print(f"ERROR: reconciliation failed: {e}", file=sys.stderr)
-        sys.exit(2)
+    sys.exit(asyncio.run(run()))
 
 
 if __name__ == "__main__":

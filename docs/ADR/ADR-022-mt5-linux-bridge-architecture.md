@@ -286,6 +286,7 @@ Norma architetturale:
 3. **Smoke test end-to-end**:
    ```python
    from mt5linux import MetaTrader5
+
    mt5 = MetaTrader5(host="127.0.0.1", port=18812)
    assert mt5.initialize(path=..., login=..., password=..., server=...)
    info = mt5.terminal_info()

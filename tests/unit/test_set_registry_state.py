@@ -52,10 +52,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _make_hypothesis(
-    hid: str,
-    *,
-    nome: str = "fixture-hypothesis",
-    stato: str = "da_amplificare",
+    hid: str, *, nome: str = "fixture-hypothesis", stato: str = "da_amplificare"
 ) -> Hypothesis:
     return Hypothesis.model_validate(
         {
@@ -176,13 +173,7 @@ def test_valid_hid_with_domain_transitions_and_persists(fixture_root: Path) -> N
 def test_valid_hid_without_domain_unique_resolves(fixture_root: Path) -> None:
     # EF-007 lives only in 10-seasonal — the unique-domain shortcut applies.
     rc, out, err = _run_cli(
-        "--hid",
-        "EF-007",
-        "--stato",
-        "amplificata",
-        "--motivo",
-        "unico dominio",
-        root=fixture_root,
+        "--hid", "EF-007", "--stato", "amplificata", "--motivo", "unico dominio", root=fixture_root
     )
     assert rc == 0, (out, err)
     assert "domain '10-seasonal'" in out
@@ -254,13 +245,7 @@ def test_missing_hid_with_domain_returns_one(fixture_root: Path) -> None:
 
 def test_missing_hid_without_domain_returns_one(fixture_root: Path) -> None:
     rc, _out, err = _run_cli(
-        "--hid",
-        "EF-999",
-        "--stato",
-        "amplificata",
-        "--motivo",
-        "missing",
-        root=fixture_root,
+        "--hid", "EF-999", "--stato", "amplificata", "--motivo", "missing", root=fixture_root
     )
     assert rc == 1
     assert "EF-999" in err
@@ -283,13 +268,7 @@ def test_unknown_explicit_domain_returns_two(fixture_root: Path) -> None:
 def test_illegal_transition_returns_three(fixture_root: Path) -> None:
     # da_amplificare → APPROVED skips stages (state machine refuses).
     rc, _, err = _run_cli(
-        "--hid",
-        "EF-007",
-        "--stato",
-        "APPROVED",
-        "--motivo",
-        "skip",
-        root=fixture_root,
+        "--hid", "EF-007", "--stato", "APPROVED", "--motivo", "skip", root=fixture_root
     )
     assert rc == 3
     assert "transizione illegale" in err
@@ -404,22 +383,14 @@ def test_explicit_domain_resolves_ambiguity(fixture_root: Path) -> None:
     assert seas_h.stato == "da_amplificare"
 
 
-def test_transition_in_domain_helper_skips_cross_domain_bug(
-    fixture_root: Path,
-) -> None:
+def test_transition_in_domain_helper_skips_cross_domain_bug(fixture_root: Path) -> None:
     """``_transition_in_domain`` writes the right file even when the hid is
     duplicated — proves the helper does NOT delegate to update_status
     (which would have resolved the first match).
     """
     reg = HypothesisRegistry(root=fixture_root).scan()
     h, _written = _transition_in_domain(
-        reg,
-        "EF-004",
-        "10-seasonal",
-        "amplificata",
-        "explicit domain",
-        None,
-        persist=True,
+        reg, "EF-004", "10-seasonal", "amplificata", "explicit domain", None, persist=True
     )
     assert h.stato == "amplificata"
 
@@ -445,17 +416,13 @@ def test_resolve_domain_explicit_match(fixture_root: Path) -> None:
     assert _resolve_domain(reg, "EF-001", "01-fundamental") == "01-fundamental"
 
 
-def test_resolve_domain_explicit_unknown_raises_hypothesis_not_found(
-    fixture_root: Path,
-) -> None:
+def test_resolve_domain_explicit_unknown_raises_hypothesis_not_found(fixture_root: Path) -> None:
     reg = HypothesisRegistry(root=fixture_root).scan()
     with pytest.raises(HypothesisNotFoundError, match="EF-001"):
         _resolve_domain(reg, "EF-001", "10-seasonal")
 
 
-def test_resolve_domain_unknown_explicit_domain_raises_registry_error(
-    fixture_root: Path,
-) -> None:
+def test_resolve_domain_unknown_explicit_domain_raises_registry_error(fixture_root: Path) -> None:
     reg = HypothesisRegistry(root=fixture_root).scan()
     with pytest.raises(RegistryError, match="not loaded"):
         _resolve_domain(reg, "EF-007", "ghost")
@@ -501,9 +468,7 @@ def test_subprocess_end_to_end(fixture_root: Path) -> None:
 def test_shipped_root_parses() -> None:
     """The CLI's default root must be the canonical shipped directory and
     the parser must accept at least one of its hypotheses."""
-    assert _DEFAULT_ROOT == (
-        REPO_ROOT / "docs" / "knowledge-base" / "edge-factory" / "registry"
-    )
+    assert _DEFAULT_ROOT == (REPO_ROOT / "docs" / "knowledge-base" / "edge-factory" / "registry")
     reg = HypothesisRegistry(root=_DEFAULT_ROOT).scan()
     assert len(reg) >= 40  # shipped corpus has 49 (BL-718) — soft lower bound
 

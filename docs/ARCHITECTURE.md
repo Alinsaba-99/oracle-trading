@@ -36,7 +36,8 @@ L'import graph contiene dipendenze che puntano verso l'esterno o creano cicli:
 - execution importa contratti dal package agents;
 - policy importa tipi da execution;
 - analytics e market si importano in entrambe le direzioni;
-- analytics importa execution;
+- analytics importa execution per alcune eccezioni legacy e application per i
+  contratti condivisi;
 - genetics dipende da analytics e agents dipende da genetics.
 
 Questi accoppiamenti rendono difficile provare che il percorso risk/execution
@@ -257,7 +258,7 @@ Il Compose attuale è development scaffolding, non produzione.
 | ~~P0~~ ✅ | ~~API production fail-open senza key~~ — chiuso 2026-08-19 (`verify_auth_bind_safety`, bind loopback default) |
 | P1 | OMS/ledger in-memory di default (Postgres disponibile solo con `--storage=postgres`; G3 attivo dal 25-lug) |
 | P1 | contratti execution nel package agents |
-| P1 | cicli analytics/market/execution — parzialmente chiuso 2026-08-19: core↔execution e market↔analytics risolti (tipi broker in `core/domain/broker.py`, `IngestionError` in `core/errors/data_errors.py`); restano analytics→execution/policy e genetics↔analytics (porte previste in P2) |
+| P1 | cicli analytics/market/execution — parzialmente chiuso 2026-08-19: core↔execution e market↔analytics risolti (tipi broker in `core/domain/broker.py`, `IngestionError` in `core/errors/data_errors.py`); restano analytics→execution/policy e genetics↔analytics (porte previste in P2). Analytics può consumare i contratti puri in `application/contracts`. |
 | P1 | Docker non riproducibile e non-root assente |
 | P1 | motore qualification non certificato |
 | P1 | config environment non rappresenta replay/paper/shadow/evaluation/funded |

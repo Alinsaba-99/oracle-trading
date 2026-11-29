@@ -1,14 +1,8 @@
-"""BL-060 — resolve the durable-storage default from the environment.
+"""Storage policy for financial state.
 
-Any CLI that persists economic state (``--storage memory|postgres``)
-must default to PostgreSQL when a DSN is configured, so a restart or a
-crash never silently loses the ledger.  Falling back to in-memory
-storage is allowed but must be loud.
-
-Resolution order (first non-empty wins):
-1. ``DATABASE_URL`` (conventional name in .env)
-2. ``ORACLE_POSTGRES__DSN`` (pydantic-settings name for
-   ``OracleSettings().postgres.dsn``)
+Research and replay may use ephemeral in-memory stores. Operational modes must
+use PostgreSQL; they must never silently fall back to memory because that would
+lose or fork account/order state on restart.
 """
 
 from __future__ import annotations
@@ -17,8 +11,13 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
+from core.domain.mode import OracleMode
+
 #: Env vars that carry a PostgreSQL DSN, in priority order.
 DSN_ENV_VARS: tuple[str, ...] = ("DATABASE_URL", "ORACLE_POSTGRES__DSN")
+OPERATIONAL_MODES = frozenset(
+    {OracleMode.PAPER, OracleMode.SHADOW, OracleMode.EVALUATION, OracleMode.FUNDED}
+)
 
 
 def _read_env_file(path: Path) -> dict[str, str]:
@@ -39,13 +38,10 @@ def _read_env_file(path: Path) -> dict[str, str]:
 def find_dsn(
     env: Mapping[str, str] | None = None, env_file: str | Path | None = ".env"
 ) -> str | None:
-    """Return the first configured DSN, or ``None`` if none is set.
+    """Return the first configured DSN, or None if none is configured.
 
-    Checks the process environment first (real env vars win over the
-    dotenv file, matching pydantic-settings precedence), then the
-    ``.env`` file — BL-060's AC is "postgres default when DATABASE_URL
-    is present in .env".  When an explicit ``env`` mapping is passed
-    (tests), the dotenv lookup is skipped so results stay hermetic.
+    Checks process environment before dotenv. Passing an explicit mapping skips
+    dotenv lookup so tests and callers can remain hermetic.
     """
     source = env if env is not None else os.environ
     for key in DSN_ENV_VARS:
@@ -64,19 +60,7 @@ def find_dsn(
 def resolve_storage_default(
     explicit: str | None, env: Mapping[str, str] | None = None
 ) -> tuple[str, str | None]:
-    """Resolve the effective ``--storage`` value.
-
-    Args:
-        explicit: the user's explicit ``--storage`` choice (``None`` =
-            not passed).  An explicit choice always wins.
-        env: environment mapping (defaults to ``os.environ``).
-
-    Returns:
-        ``(storage, dsn)`` — ``postgres`` + resolved DSN when a DSN is
-        configured, else ``("memory", None)``.  Callers MUST warn when
-        the resolved storage is ``memory``: in-memory state does not
-        survive a restart (the warning is the AC of BL-060).
-    """
+    """Resolve a development/test storage choice, preferring PostgreSQL with a DSN."""
     if explicit is not None:
         if explicit == "postgres":
             return "postgres", find_dsn(env)
@@ -87,4 +71,32 @@ def resolve_storage_default(
     return "memory", None
 
 
-__all__ = ["DSN_ENV_VARS", "find_dsn", "resolve_storage_default"]
+def enforce_operational_storage(
+    storage: str, *, mode: OracleMode | None = None, dsn: str | None = None
+) -> None:
+    """Fail closed if an operational mode requests ephemeral financial state."""
+    if mode is None:
+        from core.domain.guard import current_mode
+
+        mode = current_mode()
+    if mode not in OPERATIONAL_MODES:
+        return
+    if storage != "postgres":
+        raise RuntimeError(
+            f"Mode {mode.value!r} requires PostgreSQL for OMS and ledger state; "
+            f"storage={storage!r} is not allowed."
+        )
+    if not dsn:
+        raise RuntimeError(
+            f"Mode {mode.value!r} requires a PostgreSQL DSN; refusing to start "
+            "with an in-memory financial-state fallback."
+        )
+
+
+__all__ = [
+    "DSN_ENV_VARS",
+    "OPERATIONAL_MODES",
+    "enforce_operational_storage",
+    "find_dsn",
+    "resolve_storage_default",
+]
