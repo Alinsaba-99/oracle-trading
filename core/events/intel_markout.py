@@ -156,6 +156,7 @@ def compute_markouts(
     cost_bps_by_venue: dict[str, float] | None = None,
     horizons: tuple[MarkoutHorizon, ...] = tuple(MarkoutHorizon),
     reanchor_t0_from_prices: bool = False,
+    max_t0_lag_ns: int | None = 5 * 60 * 1_000_000_000,
 ) -> list[MarkoutRow]:
     """Pre-registered markout rows for one signal (BL-748).
 
@@ -173,9 +174,12 @@ def compute_markouts(
     synthetic) anchors ``price_t0`` from the SAME real PIT price feed used
     for ``price_tn`` -- the first observation at or after
     ``ts_published_ns`` -- instead of dividing a market price by a
-    synthetic one.  Missing PIT price at t0 -> ``measured=False``.  The
-    executability rule still applies: a non-executable quote is never
-    measured even with real prices around.
+    synthetic one.  Missing PIT price at t0 -> ``measured=False``.  When
+    ``max_t0_lag_ns`` is set, a t0 observation too far after publication is
+    invalid (the default is 5 minutes, appropriate for intraday evidence;
+    pass ``None`` for an explicitly unbounded policy).  The executability
+    rule still applies: a non-executable quote is never measured even with
+    real prices around.
     """
 
     del decision_action  # measurement is gate-independent; see docstring
@@ -197,8 +201,13 @@ def compute_markouts(
             "cost_bps": cost_bps,
         }
         executable = asset.quote.executable and asset.quote.session_state != "CLOSED"
+        t0_point: PricePoint | None = None
         if reanchor_t0_from_prices and executable:
             t0_point = _pick_price(prices, asset.ticker, published_ns)
+            if t0_point is None or (
+                max_t0_lag_ns is not None and t0_point.ts_ns - published_ns > max_t0_lag_ns
+            ):
+                t0_point = None
             price_t0 = t0_point.price if t0_point is not None else None
         else:
             price_t0 = asset.quote.mid if executable else None
@@ -218,7 +227,7 @@ def compute_markouts(
                 continue
             target_ns = published_ns + HORIZON_NS[horizon]
             point = _pick_price(prices, asset.ticker, target_ns)
-            if point is None:
+            if point is None or (t0_point is not None and point.ts_ns <= t0_point.ts_ns):
                 rows.append(
                     MarkoutRow(
                         **base,

@@ -266,3 +266,56 @@ def test_reanchor_off_by_default_and_respects_executability(snapshots: dict) -> 
     closed = _signal(snapshots, "market_closed")
     rows = compute_markouts(closed, "DEFERRED_QUOTE", prices, reanchor_t0_from_prices=True)
     assert all(row.measured is False for row in rows)
+
+
+def test_reanchor_same_bar_t0_and_tn_is_unmeasured(snapshots: dict) -> None:
+    """A daily/empty-feed gap can make t0 and a short horizon select the
+
+    same future bar.  Even with an explicitly unbounded t0 lag policy, that
+    is not a real 15m markout and must not become a zero-minus-cost sample.
+    """
+
+    signal = _synthetic_quoted_signal(snapshots)
+    ticker = signal.assets[0].ticker
+    published = signal.ts_published_ns
+    future_bar = published + 3600 * 10**9  # first available daily bar
+    prices = _prices((ticker, 100.0, future_bar))
+    rows = compute_markouts(
+        signal,
+        "ACCEPTED_ENTRY",
+        prices,
+        reanchor_t0_from_prices=True,
+        max_t0_lag_ns=None,  # isolate the same-bar guard from the lag guard
+        horizons=(MarkoutHorizon.M15,),
+    )
+    row = rows[0]
+    assert row.measured is False
+    assert row.price_tn is None
+    assert row.gross_return is None
+    assert row.net_return is None
+
+
+def test_reanchor_t0_lag_beyond_bound_is_unmeasured(snapshots: dict) -> None:
+    """A price_t0 six minutes after publication exceeds the default five
+
+    minute bound: no short-horizon sample may be manufactured from the gap.
+    """
+
+    signal = _synthetic_quoted_signal(snapshots)
+    ticker = signal.assets[0].ticker
+    published = signal.ts_published_ns
+    t0 = published + 6 * 60 * 10**9
+    tn = published + HORIZON_NS[MarkoutHorizon.M15]
+    prices = _prices((ticker, 100.0, t0), (ticker, 101.0, tn))
+    rows = compute_markouts(
+        signal,
+        "ACCEPTED_ENTRY",
+        prices,
+        reanchor_t0_from_prices=True,
+        horizons=(MarkoutHorizon.M15,),
+    )
+    row = rows[0]
+    assert row.measured is False
+    assert row.price_t0 == 0.0
+    assert row.price_tn is None
+    assert row.net_return is None
