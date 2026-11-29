@@ -12,6 +12,7 @@ import pathlib
 import shutil
 
 import pytest
+from pydantic import ValidationError
 
 from core.events.intel_bridge import (
     CONFIDENCE_CAP_BY_VERIFY_STATE,
@@ -367,3 +368,78 @@ def test_consumer_shadow_contract_no_order_surface() -> None:
     surface = {name for name in dir(IntelSignalConsumer) if not name.startswith("_")}
     forbidden = {"publish", "submit_order", "place_order", "execute", "trade", "size"}
     assert surface & forbidden == set()
+
+
+# ── STEP 2 B1: producer vocab alignment regressions ─────────────────
+
+
+def test_producer_session_vocabulary_is_accepted() -> None:
+    """Every session the producer can emit must decode consumer-side.
+
+    Regression: the mirror accepted {"RTH","ETH","CLOSED","AUCTION","HALTED"}
+    but the producer emits {"RTH","PRE","POST","OVERNIGHT_FUTURES",
+    "CRYPTO_24_7","CLOSED"} -- an overnight-futures shock would have been
+    silently poisoned at decode.
+    """
+
+    from core.events.intel_bridge import AdvisoryQuote
+
+    for session in ("RTH", "PRE", "POST", "OVERNIGHT_FUTURES", "CRYPTO_24_7", "CLOSED"):
+        quote = AdvisoryQuote.model_validate(
+            {
+                "ticker": "ES",
+                "venue_track": "PROP_CME",
+                "session_state": session,
+                "quote_ts_ns": None,  # legal: CLOSED carries no quote instant
+                "bid": None,
+                "ask": None,
+                "mid": None,
+                "spread_bps": None,
+                "staleness_sec": None,
+                "executable": False,
+            }
+        )
+        assert quote.session_state == session
+        assert quote.quote_ts_ns is None
+
+    for session in ("ETH", "AUCTION", "HALTED"):  # not in the producer vocab
+        with pytest.raises(ValidationError, match="unknown session_state"):
+            AdvisoryQuote.model_validate(
+                {
+                    "ticker": "ES",
+                    "venue_track": "PROP_CME",
+                    "session_state": session,
+                    "quote_ts_ns": 1,
+                    "bid": 1.0,
+                    "ask": 1.01,
+                    "mid": 1.005,
+                    "spread_bps": 5.0,
+                    "staleness_sec": 1.0,
+                    "executable": True,
+                }
+            )
+
+
+def test_is_expired_at_evaluates_the_handed_instant(snapshots: dict) -> None:
+    """Regression: the old ``is_expired`` property compared two identical
+
+    expressions (published + half_life >= expires) and was constant True.
+    """
+    signal = AdvisorySignal.model_validate(snapshots["cases"]["institutional_executable"]["signal"])
+    assert signal.is_expired_at(signal.expires_at_ns) is True
+    assert signal.is_expired_at(signal.expires_at_ns - 1) is False
+    assert signal.is_expired_at(signal.ts_published_ns) is False
+
+
+def test_assets_bounded_to_the_producer_max(snapshots: dict) -> None:
+    multi = json.loads(_payload(snapshots, "institutional_executable"))
+    template = json.loads(json.dumps(multi["assets"][0]))
+    multi["assets"] = [json.loads(json.dumps(template)) for _ in range(64)]
+    for index, asset in enumerate(multi["assets"]):
+        asset["ticker"] = f"T{index:03d}X"
+        asset["quote"]["ticker"] = asset["ticker"]
+    signal = AdvisorySignal.model_validate(multi)  # 64 accepted (MAX_ASSETS)
+    assert len(signal.assets) == 64
+    multi["assets"] = multi["assets"] + [json.loads(json.dumps(template))]
+    with pytest.raises(ValidationError, match=r"1\.\.64"):
+        AdvisorySignal.model_validate(multi)  # 65 rejected

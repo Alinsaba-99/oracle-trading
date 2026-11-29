@@ -24,9 +24,13 @@ Every broker error degrades the watchdog; it never raises into the caller.
 
 from __future__ import annotations
 
+import argparse
+import asyncio
 import contextlib
 import json
 import logging
+import signal
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -35,6 +39,7 @@ from core.events.intel_bridge import (
     INTEL_SHOCK_FILTER,
     AdvisoryDecision,
     AdvisorySignal,
+    BridgeWatchdog,
     HandleResult,
     IntelSignalConsumer,
     clock_ns,
@@ -55,6 +60,60 @@ class _NatsConnection(Protocol):
     async def close(self) -> None: ...
 
 
+def _consumer_config(max_deliver: int, ack_wait_s: float) -> Any | None:
+    """A real ``nats.js.api.ConsumerConfig`` when nats-py is importable.
+
+    Passing a bare ``dict`` to ``pull_subscribe(config=...)`` crashes real
+    nats-py; mocks in tests accept anything, so the helper degrades to
+    ``None`` (attach to the durable the producer already created with the
+    contract settings: max_deliver 10, ack_wait 60 s) instead of guessing.
+    """
+
+    try:
+        from nats.js.api import ConsumerConfig
+
+        return ConsumerConfig(
+            durable_name=None,  # attach; the durable name is passed separately
+            filter_subject=INTEL_SHOCK_FILTER,
+            max_deliver=max_deliver,
+            ack_wait=ack_wait_s,
+        )
+    except ModuleNotFoundError:  # pragma: no cover - exercised only without nats-py
+        return None
+
+
+#: fetch timeouts that mean "no message right now", not "broker broken".
+_FETCH_TIMEOUTS: tuple[type[Exception], ...] = ()
+
+
+def _fetch_timeout_types() -> tuple[type[Exception], ...]:
+    global _FETCH_TIMEOUTS
+    if _FETCH_TIMEOUTS:
+        return _FETCH_TIMEOUTS
+    types: list[type[Exception]] = [TimeoutError]
+    try:
+        from nats.js.errors import FetchTimeoutError
+
+        types.append(FetchTimeoutError)
+    except ModuleNotFoundError:  # pragma: no cover
+        pass
+    try:
+        from nats.errors import TimeoutError as NatsTimeoutError
+
+        types.append(NatsTimeoutError)
+    except ModuleNotFoundError:  # pragma: no cover
+        pass
+    # dedupe while keeping order (nats.errors.TimeoutError may BE TimeoutError)
+    seen: set[type[Exception]] = set()
+    ordered: list[type[Exception]] = []
+    for item in types:
+        if item not in seen:
+            seen.add(item)
+            ordered.append(item)
+    _FETCH_TIMEOUTS = tuple(ordered)
+    return _FETCH_TIMEOUTS
+
+
 @dataclass
 class IntelShadowRunner:
     """Drive :class:`IntelSignalConsumer` from a live NATS connection."""
@@ -70,6 +129,10 @@ class IntelShadowRunner:
     #: message is acked; a log write failure degrades nothing but is counted
     #: in ``log_errors`` (the decision still lives in memory + redelivery).
     shadow_log_path: str | Path | None = None
+    #: mirror of the producer's quote reality (no production feed yet):
+    #: recorded on every shadow-log line so offline analysis can tell a
+    #: synthetic price_t0 from a market one without guessing.
+    quote_synthetic: bool = True
     subscribed: bool = False
     last_error: str | None = None
     log_errors: int = 0
@@ -89,6 +152,11 @@ class IntelShadowRunner:
             "verify_state": signal.verify_state,
             "verify_score": signal.verify_score,
             "novelty_score": signal.novelty_score,
+            "ts_published_ns": signal.ts_published_ns,
+            #: True while the producer quote feed is synthetic (soak default):
+            #: offline analysis MUST NOT read executables[].price_t0 as market
+            #: data; it re-anchors t0 from real PIT prices instead.
+            "quote_synthetic": self.quote_synthetic,
             "decision": decision.action.value,
             "confidence": decision.confidence,
             "advisory_multiplier": decision.advisory_multiplier,
@@ -141,11 +209,10 @@ class IntelShadowRunner:
         if self.connection is None:
             self._note_error("no connection")
             return False
+        config = _consumer_config(self.max_deliver, self.ack_wait_s)
         try:
             subscription = await self.connection.jetstream().pull_subscribe(
-                INTEL_SHOCK_FILTER,
-                durable=self.durable,
-                config={"max_deliver": self.max_deliver, "ack_wait": self.ack_wait_s},
+                INTEL_SHOCK_FILTER, durable=self.durable, config=config
             )
         except Exception as exc:  # nats-py raises bare Exception subclasses
             self._note_error(f"pull_subscribe failed: {exc}")
@@ -166,6 +233,10 @@ class IntelShadowRunner:
             return []
         try:
             messages = await self.subscription.fetch(batch=self.batch, timeout=5.0)
+        except _fetch_timeout_types():
+            # An empty poll is the NORMAL state of a quiet feed, not an
+            # outage: no watchdog degradation, no error accounting.
+            return []
         except Exception as exc:
             self._note_error(f"fetch failed: {exc}")
             if self.consumer.watchdog is not None:
@@ -196,9 +267,10 @@ class IntelShadowRunner:
         return results
 
     async def stop(self) -> None:
-        """Detach and mark disconnected; the watchdog degrades neutral."""
+        """Detach, close the shadow log and mark disconnected (degrade)."""
 
         self.subscribed = False
+        self.close()  # flush + close the JSONL decision sink
         if self.consumer.watchdog is not None:
             self.consumer.watchdog.set_connected(False, now_ns=clock_ns())
         with contextlib.suppress(Exception):
@@ -208,3 +280,103 @@ class IntelShadowRunner:
     def _note_error(self, message: str) -> None:
         self.last_error = message
         LOGGER.warning("intel_bridge_broker_error", extra={"detail": message})
+
+
+async def run_forever(
+    runner: IntelShadowRunner,
+    *,
+    poll_pause_s: float = 5.0,
+    reconnect_backoff_s: float = 5.0,
+    max_backoff_s: float = 60.0,
+) -> None:
+    """Soak loop: attach, poll, and reconnect with capped backoff.
+
+    Every broker failure degrades the watchdog and retries; the loop only
+    exits when the process is asked to stop (SIGINT/SIGTERM handled by
+    :func:`main`).  Timeout-empty polls are free (no backoff, no alert).
+    """
+
+    backoff = reconnect_backoff_s
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        with contextlib.suppress(NotImplementedError, ValueError):
+            loop.add_signal_handler(sig, stop.set)
+
+    try:
+        while not stop.is_set():
+            if not runner.subscribed:
+                if await runner.start():
+                    backoff = reconnect_backoff_s  # attached: reset
+                else:
+                    await asyncio.wait_for(stop.wait(), timeout=backoff)
+                    backoff = min(backoff * 2, max_backoff_s)
+                    continue
+            await runner.poll_once()
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(stop.wait(), timeout=poll_pause_s)
+    finally:
+        await runner.stop()
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="core.events.intel_shadow_runner",
+        description="Shadow consumer for intel.shock.* (Stage 1: log only)",
+    )
+    parser.add_argument("--nats-url", default="nats://127.0.0.1:4222")
+    parser.add_argument(
+        "--shadow-log",
+        default="logs/intel_shadow/decisions.jsonl",
+        help="append-only JSONL decision log (offline markout input)",
+    )
+    parser.add_argument("--pause", type=float, default=5.0, help="seconds between polls")
+    parser.add_argument("--backoff", type=float, default=5.0, help="initial reconnect backoff")
+    parser.add_argument("--max-backoff", type=float, default=60.0)
+    parser.add_argument("--durable", default="trading")
+    return parser
+
+
+async def _run(args: argparse.Namespace) -> int:
+    from core.config.settings import NATSSettings
+    from core.events.client import EventBusClient
+
+    settings = NATSSettings(url=args.nats_url)
+    client = EventBusClient(settings)
+    try:
+        await client.connect()
+        connection = client._nc
+    except Exception as exc:
+        LOGGER.error("intel_bridge_connect_failed", extra={"detail": str(exc)})
+        return 2  # EXIT_CONFIG-like: no broker, nothing to soak
+    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
+    runner = IntelShadowRunner(
+        connection=connection,
+        consumer=consumer,
+        durable=args.durable,
+        shadow_log_path=args.shadow_log,
+        quote_synthetic=True,  # no production quote feed during the soak
+    )
+    LOGGER.info(
+        "intel_bridge_soak_start", extra={"shadow_log": str(args.shadow_log), "nats": args.nats_url}
+    )
+    await run_forever(
+        runner,
+        poll_pause_s=args.pause,
+        reconnect_backoff_s=args.backoff,
+        max_backoff_s=args.max_backoff,
+    )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    args = build_parser().parse_args(argv)
+    try:
+        return asyncio.run(_run(args))
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

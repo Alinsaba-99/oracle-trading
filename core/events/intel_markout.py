@@ -155,6 +155,7 @@ def compute_markouts(
     *,
     cost_bps_by_venue: dict[str, float] | None = None,
     horizons: tuple[MarkoutHorizon, ...] = tuple(MarkoutHorizon),
+    reanchor_t0_from_prices: bool = False,
 ) -> list[MarkoutRow]:
     """Pre-registered markout rows for one signal (BL-748).
 
@@ -163,12 +164,18 @@ def compute_markouts(
     every decodable signal, deferred ones included, so the evidence base is
     never conditioned on the gate's verdict.
 
-    ``price_t0`` is taken from the signal's own frozen quote **only when
-    ``quote.executable`` is True**; rows for non-executable quotes are
-    emitted with ``measured=False`` so the report shows the gap instead of
-    silently dropping the lane.  Gross return is the quote mid-move signed
-    by the asset's ``expected_sign``; net subtracts round-trip costs in bps
-    (entry + exit) using the per-venue cost table (default 1.0 bps/side).
+    ``price_t0`` defaults to the signal's own frozen quote mid (only when
+    ``quote.executable`` is True; non-executable rows are emitted with
+    ``measured=False`` so the report shows the gap instead of silently
+    dropping the lane).
+
+    ``reanchor_t0_from_prices=True`` (the soak path: producer quotes are
+    synthetic) anchors ``price_t0`` from the SAME real PIT price feed used
+    for ``price_tn`` -- the first observation at or after
+    ``ts_published_ns`` -- instead of dividing a market price by a
+    synthetic one.  Missing PIT price at t0 -> ``measured=False``.  The
+    executability rule still applies: a non-executable quote is never
+    measured even with real prices around.
     """
 
     del decision_action  # measurement is gate-independent; see docstring
@@ -190,7 +197,11 @@ def compute_markouts(
             "cost_bps": cost_bps,
         }
         executable = asset.quote.executable and asset.quote.session_state != "CLOSED"
-        price_t0 = asset.quote.mid if executable else None
+        if reanchor_t0_from_prices and executable:
+            t0_point = _pick_price(prices, asset.ticker, published_ns)
+            price_t0 = t0_point.price if t0_point is not None else None
+        else:
+            price_t0 = asset.quote.mid if executable else None
         for horizon in horizons:
             if not executable or price_t0 is None:
                 rows.append(

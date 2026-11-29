@@ -80,7 +80,8 @@ class AdvisoryQuote(BaseModel, frozen=True):
     ticker: str
     venue_track: str
     session_state: str
-    quote_ts_ns: int
+    #: None on a CLOSED producer quote: a shut session has no quote instant.
+    quote_ts_ns: int | None = None
     bid: float | None = None
     ask: float | None = None
     mid: float | None = None
@@ -106,7 +107,9 @@ class AdvisoryQuote(BaseModel, frozen=True):
     @field_validator("session_state")
     @classmethod
     def _known_session(cls, value: str) -> str:
-        if value not in {"RTH", "ETH", "CLOSED", "AUCTION", "HALTED"}:
+        # Mirrors intel_contracts.vocab.SESSION_STATES exactly: a session the
+        # producer can emit but we reject here is a silent drop of live flow.
+        if value not in {"RTH", "PRE", "POST", "OVERNIGHT_FUTURES", "CRYPTO_24_7", "CLOSED"}:
             raise ValueError(f"unknown session_state: {value!r}")
         return value
 
@@ -249,8 +252,8 @@ class AdvisorySignal(BaseModel, frozen=True):
     @field_validator("assets")
     @classmethod
     def _assets_bounded(cls, value: list[AdvisoryAsset]) -> list[AdvisoryAsset]:
-        if not 1 <= len(value) <= 12:
-            raise ValueError("assets must hold 1..12 entries")
+        if not 1 <= len(value) <= 64:  # producer contract MAX_ASSETS = 64
+            raise ValueError("assets must hold 1..64 entries")
         return value
 
     @field_validator("ts_triaged_ns", "ts_published_ns")
@@ -261,15 +264,14 @@ class AdvisorySignal(BaseModel, frozen=True):
             raise ValueError("timestamps must satisfy ingest <= triaged <= published")
         return value
 
-    @property
-    def is_expired(self) -> bool:
-        """True when the evaluation instant reaches expiry.
+    def is_expired_at(self, now_ns: int) -> bool:
+        """True when ``now_ns`` has reached this signal's expiry instant.
 
-        Kept as an explicit helper because the gate must compare against the
-        *evaluation* instant, not decode-time ``datetime.now``.
+        The gate must evaluate expiry against the *evaluation* instant it was
+        handed (replayable), never against decode-time wall clock.
         """
 
-        return self.ts_published_ns + self.half_life_sec * 1_000_000_000 >= self.expires_at_ns
+        return now_ns >= self.expires_at_ns
 
 
 # ─────────────────────────────────────────────────────────────────────

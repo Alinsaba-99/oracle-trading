@@ -197,3 +197,72 @@ def test_consumer_to_markout_pipeline_end_to_end_one_event_per_signal_id(snapsho
     assert len({row.signal_id for row in rows}) == 1
     summary = summarize_markouts(rows)
     assert len(summary) == 5  # 3 assets collapse into per-lane buckets
+
+
+# ── STEP 2 B3: reanchor_t0_from_prices (soak with synthetic quotes) ──
+
+
+def _synthetic_quoted_signal(snapshots: dict) -> AdvisorySignal:
+    """Snapshot signal with a synthetic mid far from the market price."""
+
+    signal = _signal(snapshots, "institutional_executable")
+    object.__setattr__(signal.assets[0].quote, "mid", 999.0)  # frozen struct: test seam
+    return signal
+
+
+def test_reanchor_t0_uses_pit_prices_ignoring_synthetic_mid(snapshots: dict) -> None:
+    """Soak path: quoteSynthetic=true signals must be measured against the
+
+    real PIT feed at both t0 and tn -- never market-price / synthetic-mid.
+    """
+    signal = _synthetic_quoted_signal(snapshots)
+    quote = signal.assets[0].quote
+    published = signal.ts_published_ns
+    # real market: 100.0 at t0, 102.0 at 15m (bearish sign -> -2% gross)
+    prices = _prices(
+        (quote.ticker, 100.0, published - 60 * 10**9),  # before t0: ignored
+        (quote.ticker, 100.0, published),  # PIT at t0 -> reanchored base
+        (quote.ticker, 102.0, published + HORIZON_NS[MarkoutHorizon.M15]),
+    )
+    rows = compute_markouts(signal, "ACCEPTED_ENTRY", prices, reanchor_t0_from_prices=True)
+    m15 = next(row for row in rows if row.horizon == "15m")
+    assert m15.measured is True
+    assert m15.price_t0 == pytest.approx(100.0)  # PIT price, NOT 999.0 synthetic
+    assert m15.gross_return == pytest.approx(-0.02, abs=1e-9)
+
+
+def test_reanchor_without_any_pit_price_is_unmeasured(snapshots: dict) -> None:
+    """No PIT price for the ticker at all -> measured=False for every
+
+    horizon (never divide by the synthetic 999.0 mid)."""
+    signal = _synthetic_quoted_signal(snapshots)
+    other = _signal(snapshots, "institutional_executable").assets[0].ticker
+    published = signal.ts_published_ns
+    # prices exist only for a DIFFERENT ticker; ours has no feed coverage
+    prices = _prices(
+        ("ZZZZ", 102.0, published), ("ZZZZ", 103.0, published + HORIZON_NS[MarkoutHorizon.M15])
+    )
+    rows = compute_markouts(signal, "ACCEPTED_ENTRY", prices, reanchor_t0_from_prices=True)
+    assert rows
+    assert all(row.measured is False for row in rows)
+    assert all(row.price_tn is None and row.gross_return is None for row in rows)
+    _ = other
+
+
+def test_reanchor_off_by_default_and_respects_executability(snapshots: dict) -> None:
+    """Default stays quote-mid; a CLOSED quote stays unmeasured even with
+
+    real prices around (executability rule outranks data availability)."""
+    signal = _signal(snapshots, "institutional_executable")
+    quote = signal.assets[0].quote
+    published = signal.ts_published_ns
+    prices = _prices(
+        (quote.ticker, 100.0, published),
+        (quote.ticker, 101.0, published + HORIZON_NS[MarkoutHorizon.M15]),
+    )
+    default_rows = compute_markouts(signal, "ACCEPTED_ENTRY", prices)
+    assert next(r for r in default_rows if r.horizon == "15m").price_t0 == pytest.approx(quote.mid)
+
+    closed = _signal(snapshots, "market_closed")
+    rows = compute_markouts(closed, "DEFERRED_QUOTE", prices, reanchor_t0_from_prices=True)
+    assert all(row.measured is False for row in rows)

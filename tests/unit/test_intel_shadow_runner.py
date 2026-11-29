@@ -10,14 +10,22 @@ from __future__ import annotations
 
 import json
 import pathlib
+import sys
 from dataclasses import dataclass, field
 
 import pytest
 
-from core.events.intel_bridge import BridgeWatchdog, IntelSignalConsumer
+from core.events.intel_bridge import (
+    AdvisoryAction,
+    AdvisoryDecision,
+    AdvisorySignal,
+    BridgeWatchdog,
+    IntelSignalConsumer,
+)
 from core.events.intel_shadow_runner import IntelShadowRunner
 
 FIXTURE = pathlib.Path(__file__).resolve().parents[1] / "fixtures" / "bridge_snapshots.json"
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 @dataclass
@@ -215,7 +223,6 @@ async def test_shadow_log_records_post_dedup_decisions_for_offline_markout(
     from core.events.intel_bridge import AdvisorySignal
 
     signal = AdvisorySignal.model_validate(snapshots["cases"]["institutional_executable"]["signal"])
-    from core.events.intel_bridge import AdvisoryAction, AdvisoryDecision
 
     decision = AdvisoryDecision(
         action=AdvisoryAction.ACCEPTED_ENTRY,
@@ -271,3 +278,195 @@ async def test_shadow_log_shape_joins_with_compute_markouts(good_payload: bytes,
     m15 = next(row for row in rows if row.horizon == "15m")
     assert m15.measured is True
     assert m15.price_t0 == pytest.approx(record["executables"][0]["price_t0"])
+
+
+# ── STEP 2 B2: timeout/CLI/quote-synthetic regressions ──────────────
+
+
+class _TimeoutThenRealSubscription(FakePullSubscription):
+    """First fetch times out (empty feed), then delivers."""
+
+    async def fetch(self, *, batch: int, timeout: float):
+        self.fetch_calls += 1
+        if self.fetch_calls == 1:
+            raise TimeoutError("fetch timed out")
+        return await super().fetch(batch=batch, timeout=timeout)
+
+
+async def test_fetch_timeout_is_a_quiet_empty_poll_not_an_outage(good_payload: bytes) -> None:
+    """BL-750 regression: a JetStream fetch timeout is the NORMAL state of
+
+    a quiet feed.  It must return an empty batch WITHOUT degrading the
+    watchdog and WITHOUT touching last_error.
+    """
+    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
+    subscription = _TimeoutThenRealSubscription(
+        batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]]
+    )
+    runner = IntelShadowRunner(
+        connection=FakeConnection(subscription=subscription), consumer=consumer
+    )
+    assert await runner.start() is True
+    empty = await runner.poll_once(now_ns=1)
+    assert empty == []
+    assert consumer.watchdog is not None
+    health = consumer.watchdog.health(now_ns=2)
+    # the quiet poll must NOT add a degradation reason (no "fetch failed")
+    assert health.reasons == ("no signal ever decoded",)
+    assert not any("fetch" in reason for reason in health.reasons)
+    assert runner.last_error is None
+    real = await runner.poll_once(now_ns=3)
+    assert len(real) == 1 and real[0].outcome == "decoded"
+
+
+async def test_stop_flushes_and_closes_the_shadow_log(good_payload: bytes, tmp_path) -> None:
+    """``stop()`` must flush + close the JSONL sink (readable right after)."""
+    consumer = IntelSignalConsumer()
+    log_path = tmp_path / "decisions.jsonl"
+    subscription = FakePullSubscription(batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]])
+    runner = IntelShadowRunner(
+        connection=FakeConnection(subscription=subscription),
+        consumer=consumer,
+        shadow_log_path=log_path,
+    )
+    await runner.start()
+    await runner.poll_once(now_ns=1)
+    await runner.stop()
+    assert log_path.read_text().count("\n") == 1  # flushed and closed
+    assert runner.subscribed is False
+
+
+def test_shadow_log_carries_published_ts_and_synthetic_flag(good_payload, tmp_path) -> None:
+    """Offline analysis must be able to tell synthetic price_t0 from real."""
+    consumer = IntelSignalConsumer()
+    runner = IntelShadowRunner(
+        connection=None,
+        consumer=consumer,
+        shadow_log_path=tmp_path / "d.jsonl",
+        quote_synthetic=True,
+    )
+    signal = AdvisorySignal.model_validate(json.loads(good_payload))
+
+    decision = AdvisoryDecision(
+        action=AdvisoryAction.ACCEPTED_ENTRY,
+        reasons=(),
+        confidence=1.0,
+        advisory_multiplier=1.0,
+        assets=(),
+        signal_id=signal.signal_id,
+        cluster_id=signal.cluster_id,
+        event_type=signal.event_type,
+        verify_state=signal.verify_state,
+        now_ns=9,
+    )
+    record = runner.shadow_log(signal, decision)
+    assert record["ts_published_ns"] == signal.ts_published_ns
+    assert record["quote_synthetic"] is True
+    runner.quote_synthetic = False
+    assert runner.shadow_log(signal, decision)["quote_synthetic"] is False
+
+
+async def test_run_forever_reconnects_after_broker_death(good_payload: bytes) -> None:
+    """The soak loop survives a dead broker: degrade, back off, re-attach."""
+    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
+    subscription = FakePullSubscription(
+        batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]], fail_after=1
+    )
+    connection = FakeConnection(subscription=subscription)
+    runner = IntelShadowRunner(connection=connection, consumer=consumer)
+    assert await runner.start() is True
+    await runner.poll_once(now_ns=1)  # first batch OK
+    await runner.poll_once(now_ns=2)  # broker dies here -> degraded, no raise
+    assert consumer.watchdog is not None
+    assert consumer.watchdog.health(now_ns=3).degraded is True
+    # a fresh attach succeeds again (the loop's job in run_forever)
+    connection.fail_attach = False
+    connection.subscription = FakePullSubscription(batches=[])
+    assert await runner.start() is True
+
+
+# ── STEP 2 B3: offline PIT adapter smoke ─────────────────────────────
+
+
+def _make_ohlcv_parquet(directory, ticker: str, rows: list[tuple[str, float]]) -> None:
+    import datetime as dt
+
+    import duckdb
+
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{ticker}_1h.parquet"
+    connection = duckdb.connect()
+    try:
+        connection.execute(
+            "CREATE TABLE ticks (Date TIMESTAMP, Open DOUBLE, High DOUBLE, Low DOUBLE, "
+            "Close DOUBLE, Volume BIGINT)"
+        )
+        for iso, close in rows:
+            stamp = dt.datetime.fromisoformat(iso)
+            connection.execute(
+                "INSERT INTO ticks VALUES (?, ?, ?, ?, ?, ?)",
+                [stamp, close, close, close, close, 1000],
+            )
+        connection.execute(f"COPY ticks TO '{path}' (FORMAT PARQUET)")
+    finally:
+        connection.close()
+
+
+def test_eval_intel_shadow_markout_smoke(good_payload, tmp_path) -> None:
+    """End-to-end offline: JSONL log + OHLCV parquet -> deterministic JSON."""
+    import datetime as dt
+
+    from core.events.intel_bridge import AdvisorySignal
+    from core.events.intel_shadow_runner import IntelShadowRunner
+
+    signal = AdvisorySignal.model_validate(json.loads(good_payload))
+    log_path = tmp_path / "logs" / "decisions.jsonl"
+    runner = IntelShadowRunner(
+        connection=None,
+        consumer=IntelSignalConsumer(),
+        shadow_log_path=log_path,
+        quote_synthetic=True,
+    )
+    from core.events.intel_bridge import IntelAdvisoryGate
+
+    gate_decision = IntelAdvisoryGate().evaluate(signal, now_ns=signal.ts_published_ns + 1)
+    decision = runner.shadow_log(signal, gate_decision)
+    assert decision["executables"], "gate decision must carry the tradable asset view"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_path.write_text(json.dumps(decision, sort_keys=True) + "\n", encoding="utf-8")
+
+    # real PIT feed: parquet timestamps are second-granular while the signal
+    # instant carries sub-second precision, so anchor the t0 bar a full second
+    # AFTER published (first at-or-after = t0 bar), and the 15m+ bar after that.
+    published_utc = dt.datetime.fromtimestamp(signal.ts_published_ns / 1e9, tz=dt.UTC)
+    stamp = (published_utc + dt.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    after = (published_utc + dt.timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    ohlcv = tmp_path / "ohlcv"
+    _make_ohlcv_parquet(ohlcv, "NVDA", [(stamp, 160.0), (after, 156.8)])
+
+    sys.path.insert(0, str(REPO_ROOT))
+    import importlib
+
+    adapter = importlib.import_module("scripts.eval_intel_shadow_markout")
+    report_path = tmp_path / "report.json"
+    code = adapter.main(
+        ["--shadow-log", str(log_path), "--ohlcv-dir", str(ohlcv), "--report", str(report_path)]
+    )
+    assert code == 0
+    report = json.loads(report_path.read_text())
+    assert report["ok"] is True
+    assert report["measured_signals"] == 1
+    assert report["quote_synthetic_decisions"] == 1
+    assert report["price_points"] >= 2
+    key = f"{signal.event_type}|INSTITUTIONAL_CONFIRMED|15m"
+    assert key in report["summary"]
+    entry = report["summary"][key]
+    assert entry["measured"] == 1  # reanchored t0=160.0 -> tn=156.8
+    # bearish expectation (expected_sign=-1) on a -2% move: signed markout +2%
+    assert entry["gross_mean"] == pytest.approx(0.02, abs=1e-6)
+    assert entry["hit_rate"] == 1.0
+    # determinism: same inputs -> same report bytes
+    adapter.main(
+        ["--shadow-log", str(log_path), "--ohlcv-dir", str(ohlcv), "--report", str(report_path)]
+    )
+    assert json.loads(report_path.read_text()) == report
