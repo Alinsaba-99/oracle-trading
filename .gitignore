@@ -135,3 +135,5 @@ data/lane-b/
 trading-os/knowledge/moondev-repos/*/
 trading-os/video-library/transcripts/
 trading-os/video-library/edge_cookies.txt
+
+data/ohlcv_intraday/**/*.parquet
