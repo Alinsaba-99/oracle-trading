@@ -399,33 +399,46 @@ class IntelAdvisoryGate:
                 action=AdvisoryAction.REJECTED_EXPIRED, reasons=tuple(reasons), assets=(), **common
             )
 
+        # Per-asset quote hygiene: a basket of ES/CL (overnight futures) and
+        # XLE/TLT (closed equity session) is REALITY, not a defect.  Assets
+        # with a live book stay consumable; the signal defers only when NO
+        # tradable asset remains.  Untestable assets are named in reasons
+        # and marked non-executable in their views.
         stale_assets = [
             asset.ticker
             for asset in signal.assets
             if asset.quote.staleness_sec is None
             or asset.quote.staleness_sec > self._max_staleness_sec
         ]
-        if stale_assets:
-            reasons.append(
-                f"staleness_sec missing or > {self._max_staleness_sec:g}: {sorted(stale_assets)}"
-            )
-
         closed_assets = [
             asset.ticker
             for asset in signal.assets
             if asset.quote.session_state == "CLOSED" or not asset.quote.executable
         ]
+        untestable = set(stale_assets) | set(closed_assets)
+        tradable = [asset for asset in signal.assets if asset.ticker not in untestable]
+        if stale_assets:
+            reasons.append(
+                f"staleness_sec missing or > {self._max_staleness_sec:g}: {sorted(stale_assets)}"
+            )
         if closed_assets:
             reasons.append(f"quote not executable/CLOSED: {sorted(closed_assets)}")
 
-        if reasons:
+        if not tradable:
             # Deferral, not rejection: an open session / fresher quote can
             # still make this signal actionable within its half-life.
+            reasons.append("no tradable asset remains")
             return AdvisoryDecision(
                 action=AdvisoryAction.DEFERRED_QUOTE,
                 reasons=tuple(reasons),
                 assets=self._asset_views(signal),
                 **common,
+            )
+        if untestable:
+            reasons.append(
+                "per-asset hygiene: consuming "
+                f"{sorted(asset.ticker for asset in tradable)}, "
+                f"deferring {sorted(untestable)}"
             )
 
         if signal.novelty_score == 0.0:
@@ -436,17 +449,19 @@ class IntelAdvisoryGate:
                 **common,
             )
 
-        routable = [asset for asset in signal.assets if asset.venue_track in ROUTABLE_VENUE_TRACKS]
-        if not routable:
+        routable_tradable = [
+            asset for asset in tradable if asset.venue_track in ROUTABLE_VENUE_TRACKS
+        ]
+        if not routable_tradable:
             return AdvisoryDecision(
                 action=AdvisoryAction.IGNORED_DOMAIN,
-                reasons=("no asset on a routable venue_track for this book",),
+                reasons=("no tradable asset on a routable venue_track for this book",),
                 assets=self._asset_views(signal),
                 **common,
             )
         return AdvisoryDecision(
             action=AdvisoryAction.ACCEPTED_ENTRY,
-            reasons=(f"{signal.verify_state} at {signal.verify_score:g}",),
+            reasons=(*reasons, f"{signal.verify_state} at {signal.verify_score:g}"),
             assets=self._asset_views(signal),
             **common,
         )
@@ -624,12 +639,22 @@ class IntelSignalConsumer:
         LOGGER.warning("intel_bridge_poison", extra={"reason": reason})
         return HandleResult(outcome="poison", detail=reason)
 
-    def handle_payload(self, payload: bytes, *, now_ns: int, subject: str = "") -> HandleResult:
+    def handle_payload(
+        self,
+        payload: bytes,
+        *,
+        now_ns: int,
+        subject: str = "",
+        on_decision: Callable[[AdvisorySignal, AdvisoryDecision], None] | None = None,
+    ) -> HandleResult:
         """Decode, dedup, gate and log one ``intel.shock.*`` message.
 
         ``subject`` is kept in the signature (and logged on poison) because
         the per-asset fan-out subject is operationally meaningful when a
         human reads the poison ring; decoding itself never trusts it.
+        ``on_decision`` is an extra per-call sink (e.g. the shadow log) that
+        fires ONLY for post-dedup decisions -- duplicates never reach it --
+        and is invoked in addition to the instance-level ``self.on_decision``.
         """
 
         del subject  # advisory context only; see docstring
@@ -670,6 +695,8 @@ class IntelSignalConsumer:
                 "reasons": list(decision.reasons),
             },
         )
+        if on_decision is not None:
+            on_decision(signal, decision)
         if self.on_decision is not None:
             self.on_decision(signal, decision)
         return HandleResult(outcome="decoded", decision=decision)

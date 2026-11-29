@@ -254,6 +254,57 @@ def test_stale_executable_quote_defers(snapshots: dict) -> None:
     assert any("staleness" in reason for reason in decision.reasons)
 
 
+def test_mixed_session_basket_consumes_tradable_assets_and_defers_the_rest(snapshots: dict) -> None:
+    """Real-world mixed sessions: ES/CL overnight futures tradable while
+
+    XLE/TLT equity ETFs are closed.  Pre-fix the whole signal deferred on
+    the first closed asset; now the gate consumes the tradable subset,
+    names the deferred ones, and marks views per-asset.
+    """
+
+    gate = IntelAdvisoryGate()
+    mixed = json.loads(_payload(snapshots, "institutional_executable"))
+    template = json.loads(json.dumps(mixed["assets"][0]))  # RTH template, pre-mutation
+    # the equity leg is CLOSED (overnight session), the futures legs are live
+    mixed["assets"][0]["quote"]["session_state"] = "CLOSED"
+    mixed["assets"][0]["quote"]["executable"] = False
+    mixed["assets"][0]["quote"]["bid"] = None
+    mixed["assets"][0]["quote"]["ask"] = None
+    mixed["assets"][0]["quote"]["mid"] = None
+    mixed["assets"][0]["quote"]["spread_bps"] = None
+    mixed["assets"][0]["quote"]["staleness_sec"] = None
+    for ticker, venue in (("ES", "PROP_CME"), ("CL", "PROP_CME")):
+        extra = json.loads(json.dumps(template))
+        extra["ticker"] = ticker
+        extra["venue_track"] = venue
+        extra["quote"]["ticker"] = ticker
+        extra["quote"]["venue_track"] = venue
+        mixed["assets"].append(extra)
+    signal = AdvisorySignal.model_validate(mixed)
+    decision = gate.evaluate(signal, now_ns=signal.ts_published_ns + 1)
+    assert decision.action == AdvisoryAction.ACCEPTED_ENTRY
+    by_ticker = {view.ticker: view for view in decision.assets}
+    assert by_ticker["NVDA"].executable is False  # named, deferred, not fatal
+    assert by_ticker["ES"].executable is True and by_ticker["ES"].routable is True
+    assert by_ticker["CL"].executable is True and by_ticker["CL"].routable is True
+    assert any("deferring ['NVDA']" in reason for reason in decision.reasons)
+
+    # ...but with EVERY asset closed, nothing tradable remains: defer.
+    all_closed = json.loads(_payload(snapshots, "institutional_executable"))
+    for asset in all_closed["assets"]:
+        asset["quote"]["session_state"] = "CLOSED"
+        asset["quote"]["executable"] = False
+        asset["quote"]["bid"] = None
+        asset["quote"]["ask"] = None
+        asset["quote"]["mid"] = None
+        asset["quote"]["spread_bps"] = None
+        asset["quote"]["staleness_sec"] = None
+    signal_closed = AdvisorySignal.model_validate(all_closed)
+    decision_closed = gate.evaluate(signal_closed, now_ns=signal_closed.ts_published_ns + 1)
+    assert decision_closed.action == AdvisoryAction.DEFERRED_QUOTE
+    assert any("no tradable asset remains" in reason for reason in decision_closed.reasons)
+
+
 def test_prediction_market_assets_are_ignored_for_sizing(snapshots: dict) -> None:
     gate = IntelAdvisoryGate()
     poly_case = json.loads(_payload(snapshots, "institutional_executable"))

@@ -155,3 +155,119 @@ async def test_no_connection_poll_is_a_clean_noop() -> None:
     assert await runner.start() is False
     assert await runner.poll_once(now_ns=1) == []
     assert consumer.stats.decoded == 0
+
+
+async def test_shadow_log_records_post_dedup_decisions_for_offline_markout(
+    good_payload: bytes, tmp_path
+) -> None:
+    """BL-748 soak sink: every post-dedup decision lands on one JSONL line
+
+    with ts_received_ns, ids, state and executable price_t0 -- directly
+    joinable with intel_markout.compute_markouts.  Duplicates must NOT
+    produce extra lines; write failures are counted, never raised.
+    """
+    consumer = IntelSignalConsumer()
+    log_path = tmp_path / "shadow" / "decisions.jsonl"
+    messages = [
+        FakeMessage(data=good_payload, subject="intel.shock.NVDA"),
+        FakeMessage(data=good_payload, subject="intel.shock.NVDA"),  # duplicate copy
+        FakeMessage(data=b"{broken", subject="intel.shock.NVDA"),  # poison: no line
+    ]
+    subscription = FakePullSubscription(batches=[messages])
+    runner = IntelShadowRunner(
+        connection=FakeConnection(subscription=subscription),
+        consumer=consumer,
+        shadow_log_path=log_path,
+    )
+    assert await runner.start() is True
+    results = await runner.poll_once(now_ns=1_000)
+    assert [r.outcome for r in results] == ["decoded", "duplicate", "poison"]
+    runner.close()
+
+    lines = log_path.read_text().splitlines()
+    assert len(lines) == 1  # duplicates and poison never log
+    record = json.loads(lines[0])
+    assert record["ts_received_ns"] == 1_000
+    assert record["decision"] == "ACCEPTED_ENTRY"
+    assert record["verify_state"] == "INSTITUTIONAL_CONFIRMED"
+    assert record["advisory_multiplier"] == 1.0
+    executables = record["executables"]
+    assert len(executables) == 1
+    assert executables[0]["ticker"] == "NVDA"
+    assert executables[0]["price_t0"] == pytest.approx(161.85, abs=1e-6)
+    assert executables[0]["signed_edge"] == pytest.approx(-1.0)
+
+    # a second poll appends (append-only), never rewrites
+    subscription.batches.append([FakeMessage(data=good_payload, subject="intel.shock.NVDA")])
+    await runner.poll_once(now_ns=2_000)  # same signal after TTL window? no: dedup says duplicate
+    runner.close()
+    lines = log_path.read_text().splitlines()
+    assert len(lines) == 1  # duplicate within TTL still not logged
+
+    # write-failure path: counted, never raised
+    broken = IntelShadowRunner(
+        connection=FakeConnection(subscription=FakePullSubscription(batches=[])),
+        consumer=IntelSignalConsumer(),
+        shadow_log_path=tmp_path / "shadow",  # a directory: open() will fail
+    )
+    broken._append_decision.__wrapped__ if hasattr(broken._append_decision, "__wrapped__") else None
+    snapshots = json.loads(FIXTURE.read_text())
+    from core.events.intel_bridge import AdvisorySignal
+
+    signal = AdvisorySignal.model_validate(snapshots["cases"]["institutional_executable"]["signal"])
+    from core.events.intel_bridge import AdvisoryAction, AdvisoryDecision
+
+    decision = AdvisoryDecision(
+        action=AdvisoryAction.ACCEPTED_ENTRY,
+        reasons=(),
+        confidence=1.0,
+        advisory_multiplier=1.0,
+        assets=(),
+        signal_id=signal.signal_id,
+        cluster_id=signal.cluster_id,
+        event_type=signal.event_type,
+        verify_state=signal.verify_state,
+        now_ns=1,
+    )
+    broken._append_decision(signal, decision)  # must not raise
+    assert broken.log_errors == 1
+    assert broken.last_error is not None and "shadow log" in broken.last_error
+
+
+async def test_shadow_log_shape_joins_with_compute_markouts(good_payload: bytes, tmp_path) -> None:
+    """The JSONL record carries everything compute_markouts needs offline:
+
+    replay one logged decision through the harness without the broker.
+    """
+    from core.events.intel_bridge import AdvisorySignal
+    from core.events.intel_markout import HORIZON_NS, MarkoutHorizon, PricePoint, compute_markouts
+
+    consumer = IntelSignalConsumer()
+    runner = IntelShadowRunner(
+        connection=FakeConnection(subscription=FakePullSubscription(batches=[])),
+        consumer=consumer,
+        shadow_log_path=tmp_path / "decisions.jsonl",
+    )
+    subscription = FakePullSubscription(batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]])
+    runner.subscription = subscription
+    runner.subscribed = True
+    await runner.poll_once(now_ns=5_000)
+    runner.close()
+
+    record = json.loads((tmp_path / "decisions.jsonl").read_text().splitlines()[0])
+    signal = AdvisorySignal.model_validate(json.loads(good_payload))
+    # compute_markouts targets horizons from the signal's own ts_published_ns;
+    # ts_received_ns travels in the log for the soak timeline, the markout
+    # grid is anchored to producer time.
+    prices = [
+        PricePoint(
+            ticker=view["ticker"],
+            price=view["price_t0"] * 1.01,
+            ts_ns=signal.ts_published_ns + HORIZON_NS[MarkoutHorizon.M15],
+        )
+        for view in record["executables"]
+    ]
+    rows = compute_markouts(signal, record["decision"], prices)
+    m15 = next(row for row in rows if row.horizon == "15m")
+    assert m15.measured is True
+    assert m15.price_t0 == pytest.approx(record["executables"][0]["price_t0"])
