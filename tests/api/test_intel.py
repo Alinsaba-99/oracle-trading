@@ -32,12 +32,8 @@ def intel_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> FastAPI:
 def test_intel_requires_read_key(intel_app: FastAPI) -> None:
     with TestClient(intel_app) as client:
         assert client.get("/api/v1/intel/health").status_code == 401
-        assert client.get(
-            "/api/v1/intel/health", headers={"X-API-Key": "wrong"}
-        ).status_code == 401
-        response = client.get(
-            "/api/v1/intel/health", headers={"X-API-Key": "intel-fixture-key"}
-        )
+        assert client.get("/api/v1/intel/health", headers={"X-API-Key": "wrong"}).status_code == 401
+        response = client.get("/api/v1/intel/health", headers={"X-API-Key": "intel-fixture-key"})
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
 
