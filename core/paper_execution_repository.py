@@ -425,9 +425,10 @@ async def create_paper_account(*, dsn: str, account_id: str, initial_balance: De
         raise ValueError("initial_balance must be positive and fit NUMERIC(20,8)")
     conn = await asyncpg.connect(dsn=dsn, timeout=5, command_timeout=5)
     try:
-        if (
-            await conn.fetchval("SELECT max(version) FROM schema_migrations")
-            != PAPER_SCHEMA_VERSION
+        if not await conn.fetchval(
+            "SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version=$1 AND filename=$2)",
+            PAPER_SCHEMA_VERSION,
+            _PAPER_MIGRATION,
         ):
             raise PaperStateError("Apply the paper PostgreSQL migration before creating an account")
         await conn.execute(

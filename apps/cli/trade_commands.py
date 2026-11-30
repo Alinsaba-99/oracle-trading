@@ -12,7 +12,7 @@ async def handle_trade_submit(args: argparse.Namespace) -> int:
     from pydantic import ValidationError
 
     from core.domain.guard import ModeGuardError
-    from core.paper_execution_repository import PaperStateError
+    from core.paper_execution_repository import PaperOrderConflictError, PaperStateError
     from execution.application_service import (
         PaperExecutionApplicationService,
         open_paper_repository,
@@ -72,6 +72,9 @@ async def handle_trade_submit(args: argparse.Namespace) -> int:
         async with open_paper_repository(readonly=False) as repository:
             service = PaperExecutionApplicationService(PaperBroker(), repository=repository)
             receipt = await service.submit(req, reference_prices=prices)
+    except PaperOrderConflictError:
+        print("Paper order REJECTED: client order id already belongs to a different request.")
+        return 1
     except (ModeGuardError, PaperStateError) as exc:
         print(f"Paper submission blocked: {exc}")
         return 2

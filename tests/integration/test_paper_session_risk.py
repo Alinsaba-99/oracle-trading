@@ -23,6 +23,8 @@ from analytics.qualification.paper_sessions import _PropFirmAllow
 from execution.order_manager.types import OrderRequest
 from policy.prop_firm.fixtures import TOPSTEP_TC_50K
 
+pytestmark = pytest.mark.integration
+
 # ── helpers ──────────────────────────────────────────────────────────────
 
 

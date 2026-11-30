@@ -18,7 +18,6 @@ from core.paper_execution_repository import (
     PaperAccountState,
     PaperCashLimitError,
     PaperExecutionRepository,
-    PaperOrderConflictError,
     PaperRecordedExecution,
     PaperStateError,
 )
@@ -146,6 +145,7 @@ class PaperExecutionApplicationService:
         reference_prices: dict[str, Decimal],
         positions: dict[str, Decimal] | None = None,
     ) -> ExecutionReceipt:
+        """Submit or replay; a key reused for a different request raises PaperOrderConflictError."""
         async with self._lock:
             await self.start()
             if self._repository is not None:
@@ -237,7 +237,7 @@ class PaperExecutionApplicationService:
                     fill=fill,
                 )
                 return _restore_receipt(request.request_id, saved, replayed=False)
-        except (PaperOrderConflictError, PaperCashLimitError) as exc:
+        except PaperCashLimitError as exc:
             return _reject(request, str(exc))
 
     @staticmethod

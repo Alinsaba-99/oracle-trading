@@ -10,12 +10,19 @@ from __future__ import annotations
 import os
 
 from core.domain.mode import MODE_ENV_PREFIX, VALID_TRANSITIONS, OracleMode, can_transition
+from core.domain.promotion_manifest import PromotionApproval, PromotionContext, PromotionManifest
 
 # ── Error codes ──────────────────────────────────────────────────────
 
 MODE_MISMATCH = "MODE_MISMATCH"
 MISSING_CREDENTIALS = "MISSING_CREDENTIALS"
 INVALID_TRANSITION = "INVALID_TRANSITION"
+PROMOTION_MANIFEST_REQUIRED = "PROMOTION_MANIFEST_REQUIRED"
+PROMOTION_UNAPPROVED = "PROMOTION_UNAPPROVED"
+PROMOTION_MISMATCH = "PROMOTION_MISMATCH"
+PROMOTION_DISABLED = "PROMOTION_DISABLED"
+
+_FROZEN_MODES = frozenset({OracleMode.SHADOW, OracleMode.EVALUATION, OracleMode.FUNDED})
 
 
 class ModeGuardError(RuntimeError):
@@ -35,7 +42,13 @@ MODE_REQUIRED_ENV: dict[OracleMode, list[str]] = {
 
 
 def guard(
-    mode: OracleMode, *, env: dict[str, str] | None = None, previous_mode: OracleMode | None = None
+    mode: OracleMode,
+    *,
+    env: dict[str, str] | None = None,
+    previous_mode: OracleMode | None = None,
+    manifest: PromotionManifest | None = None,
+    observed: PromotionContext | None = None,
+    approval: PromotionApproval | None = None,
 ) -> None:
     """Startup guard for Oracle mode.
 
@@ -43,12 +56,15 @@ def guard(
         mode: The mode the process is trying to start in.
         env: Environment variables (defaults to ``os.environ``).
         previous_mode: If set, verifies that the mode transition is valid.
+        manifest: Claimed evidence and configuration of the promotion.
+        observed: Independently measured fingerprint of the current environment.
+        approval: Independently trusted review, never derived from the manifest.
 
     Raises:
         ModeGuardError: If the mode guard rejects startup.
             The error message includes details about what failed.
     """
-    env = env or dict(os.environ)
+    env = dict(os.environ) if env is None else env
 
     # 1. Verify the mode is explicitly set
     mode_str = env.get("ORACLE_MODE", "").lower()
@@ -57,8 +73,7 @@ def guard(
             configured_mode = OracleMode(mode_str)
         except ValueError as exc:
             raise ModeGuardError(
-                f"Invalid ORACLE_MODE={mode_str!r}. "
-                f"Valid modes: {', '.join(m.value for m in OracleMode)}",
+                f"Invalid ORACLE_MODE. Valid modes: {', '.join(m.value for m in OracleMode)}",
                 MODE_MISMATCH,
             ) from exc
         if configured_mode != mode:
@@ -81,8 +96,25 @@ def guard(
             INVALID_TRANSITION,
         )
 
-    # 3. Check required env vars
     prefix = MODE_ENV_PREFIX[mode]
+    if mode in _FROZEN_MODES:
+        if manifest is None:
+            raise ModeGuardError("A promotion manifest is required", PROMOTION_MANIFEST_REQUIRED)
+        if approval is None or not approval.approves(manifest):
+            raise ModeGuardError("No matching independent approval", PROMOTION_UNAPPROVED)
+        if (
+            observed is None
+            or observed.mode is not mode
+            or observed.account_id != env.get(f"{prefix}ACCOUNT_ID")
+            or not manifest.matches(observed)
+        ):
+            raise ModeGuardError(
+                "Manifest does not match the current environment", PROMOTION_MISMATCH
+            )
+        # Independent lockdown, not an environment option or a manifest attribute.
+        raise ModeGuardError("Trading promotion is disabled in Oracle Lean v2", PROMOTION_DISABLED)
+
+    # 3. Check required env vars
     missing: list[str] = []
     for var in MODE_REQUIRED_ENV.get(mode, []):
         prefixed = f"{prefix}{var}"
@@ -101,7 +133,7 @@ def current_mode(env: dict[str, str] | None = None) -> OracleMode:
 
     Falls back to ``RESEARCH`` if ``ORACLE_MODE`` is not set or empty.
     """
-    env = env or dict(os.environ)
+    env = dict(os.environ) if env is None else env
     mode_str = env.get("ORACLE_MODE", "").lower()
     if not mode_str:
         return OracleMode.RESEARCH
@@ -159,7 +191,7 @@ def check_credential_isolation(env: dict[str, str] | None = None) -> list[str]:
                 f"Found higher-mode credentials: {violations}",
             )
     """
-    env = env or dict(os.environ)
+    env = dict(os.environ) if env is None else env
     mode = current_mode(env)
     violations: list[str] = []
 

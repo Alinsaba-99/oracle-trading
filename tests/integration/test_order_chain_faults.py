@@ -33,6 +33,8 @@ from policy.prop_firm.fixtures import TOPSTEP_TC_50K
 from policy.prop_firm.governor import PropFirmRiskGovernor
 from policy.prop_firm.order_risk import PropFirmOrderRiskAdapter
 
+pytestmark = pytest.mark.integration
+
 INSTRUMENT = "MES"
 POINT_VALUE = Decimal("5")  # == MES.point_value
 ENTRY = Decimal("6000")

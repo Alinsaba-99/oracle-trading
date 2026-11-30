@@ -76,3 +76,29 @@ Historical JSONL observation output is not a backup of PostgreSQL and cannot be
 used to infer missing timestamps or a market session. Treat it as a labeled
 read-only diagnostic. Recheck the migration, reader privileges and producer
 contract parity before interpreting a new soak.
+
+
+## Service templates (not installed)
+
+- **Producer**: `oracle-intel/scripts/systemd/oracle-intel-runner.service`, for a user
+  manager, requires the sibling locked `bus` and `parquet` extras, reviewed source
+  configuration, writable `.ig0/live` for archive and state, and a provisioned NATS
+  JetStream account and QuestDB ILP endpoint (port 9009 by default). Its private
+  `~/.config/oracle/intel-runner.env` can set `INTEL_NATS_URL`, `INTEL_QUESTDB_HOST`,
+  `INTEL_QUESTDB_PORT` and appropriate collector settings. Never supply broker or
+  PAPER writer credentials. Continuous `--cycles 0 --pause 5` is a template only;
+  no soak was run. Do not run the old instance template in parallel.
+- **Observer**: `ops/systemd/oracle-intel-shadow.service` requires the pre-provisioned
+  pull durable above plus the private `~/.config/oracle/intel-shadow.env` with
+  `ORACLE_INTEL_SHADOW_DSN` and `ORACLE_NATS__URL`. Today the producer's quotes are
+  synthetic; the invocation explicitly tags them. `ORACLE_MODE=research` is distinct
+  from SHADOW trading and cannot be overridden to enable it.
+- **Audit/radar**: `ops/systemd/oracle-audit-radar.timer` is Sunday **03:00 UTC**.
+  It does nothing until both scripts exist; it requires a synced Trading venv and
+  reviewed reports directories and GitHub-only connectivity for the radar. Audit
+  itself makes no service connections. Review the unit and execute it manually in
+  an isolated dry run before considering a scheduled install.
+
+A reviewer can use `systemd-analyze --user verify` with the unit filenames and
+`systemd-analyze calendar` with the calendar texts. No setup in this runbook
+installs, enables, reloads or starts a service.

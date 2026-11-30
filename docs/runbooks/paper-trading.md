@@ -1,8 +1,8 @@
 # Runbook — Paper Trading Stack (BL-729..737)
 
 Canonical templates: `ops/systemd/oracle-paper.service` and
-`ops/systemd/oracle-backfill.{service,timer}`. The `systemd/` directory is
-reserved for the separately documented IBKR backfill template.
+`ops/systemd/oracle-ibkr-backfill.{service,timer}`. `ops/systemd/` is the only
+Trading unit directory; the former hourly timer and duplicate daily timer are superseded.
 
 **Scope: local/staging simulated USD cash only.** The command-line submit path supports
 full simulated market fills for SPY, QQQ, AAPL and MSFT. The worker entrypoint takes no
@@ -68,17 +68,12 @@ Run `bash -p ops/test_paper_postgres.sh` for isolated runtime tests and see the
 The smoke can read diagnostic prices from `data/lake/normalized`. The independent
 `backfill_1m_ibkr_paper.py` market-data job has historically used the IBKR paper gateway
 (port 4002, read-only). It is not part of the durable order path or required by the
-PostgreSQL tests. Its existing optional hourly timer templates are:
-
-```bash
-cp ops/systemd/oracle-backfill.service ops/systemd/oracle-backfill.timer ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now oracle-backfill.timer
-systemctl --user list-timers oracle-backfill.timer
-```
-
-`Persistent=true` catches up missed runs after downtime; the script's
-7-day window makes re-runs idempotent.
+PostgreSQL tests. The canonical timer is **21:30 UTC daily**. Before a separately
+approved manual install, check that no former backfill timer runs in parallel, the
+checkout and venv paths resolve, and the gateway uses a paper, read-only connection.
+Optional overrides belong in the private `~/.config/oracle/backfill.env` file; the
+service does not load `.env`. `Persistent=true` catches missed runs, and the script's
+seven-day lookback makes retries idempotent. No unit has been installed or started.
 
 ## Configuration
 

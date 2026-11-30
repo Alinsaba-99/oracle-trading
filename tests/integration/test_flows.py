@@ -15,6 +15,8 @@ import pytest
 
 from execution.replay_store import Fill, InMemoryLedger, InMemoryOMS, Order
 
+pytestmark = pytest.mark.integration
+
 
 class TestOrderToLedgerFlow:
     """Order submission → fill → ledger update integration."""

@@ -1,63 +1,80 @@
 #!/bin/bash -p
-# Exercise the canonical paper runtime without connecting to an existing DB.
+# Fresh fixtures only. Never reads a DSN, real .env, or Docker context from the caller.
 set -euo pipefail
 umask 077
-
-if (( $# != 0 || EUID == 0 )); then
-    printf 'Run without arguments as a non-root user.\n' >&2
-    exit 2
-fi
+case "${1:-marked}" in
+    marked) selection=(-m integration -rs);;
+    full) selection=(tests/integration/ -v -rs);;
+    *) printf 'Usage: bash -p ops/test_paper_postgres.sh [marked|full]\n' >&2; exit 2;;
+esac
+[[ $# -le 1 ]]
 root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-python="$root/.venv/bin/python"
-if [[ ! -x "$python" ]]; then
-    printf 'Set up the project .venv first (uv sync --frozen --all-extras --all-groups).\n' >&2
-    exit 2
-fi
-prefix=
-if command -v pg_config >/dev/null && bindir=$(pg_config --bindir) && [[ -x "$bindir/initdb" ]]; then
-    prefix="$bindir/"
-fi
-for tool in initdb pg_ctl; do
-    command -v "${prefix}${tool}" >/dev/null || { printf 'Missing PostgreSQL tool: %s\n' "$tool" >&2; exit 2; }
-done
-
-scratch=$(mktemp -d /tmp/oracle-paper-test.XXXXXXXX)
-port=55434 # Unix socket suffix, not a TCP port.
+cd "$root"
+[[ -x .venv/bin/python ]] || { printf 'First run uv sync --frozen --all-extras --all-groups\n' >&2; exit 2; }
+scratch=$(mktemp -d /tmp/oracle-integration.XXXXXXXX)
+pg= js=
+mkdir -m 700 "$scratch/home"
 isolated() {
-    env -i PATH="$PATH" HOME="$scratch/home" TMPDIR="$scratch" LC_ALL=C \
-        PGPASSFILE="$scratch/pgpass" PGCONNECT_TIMEOUT=5 "$@"
+    env -i PATH="$PATH" HOME="$scratch/home" LANG=C.UTF-8 TZ=UTC TMPDIR="$scratch" \
+        UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1 UV_OFFLINE=1 \
+        UV_CACHE_DIR="${UV_CACHE_DIR:-${HOME}/.cache/uv}" PYTHONHASHSEED=1 \
+        HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
+        POLARS_MAX_THREADS=4 "$@"
 }
+docker_local() { isolated docker --host unix:///var/run/docker.sock "$@"; }
 cleanup() {
     local status=$?
     trap - EXIT
-    trap '' HUP INT TERM
-    if [[ -f "$scratch/data/postmaster.pid" ]] &&
-        ! isolated "${prefix}pg_ctl" -s -w -t 15 -D "$scratch/data" -m fast stop &&
-        [[ -f "$scratch/data/postmaster.pid" ]] &&
-        ! isolated "${prefix}pg_ctl" -s -w -t 15 -D "$scratch/data" -m immediate stop; then
-        printf 'Could not stop disposable PostgreSQL; files left at %s.\n' "$scratch" >&2
-        exit 1
-    fi
+    if [[ -n $js ]]; then docker_local rm -fv "$js" >/dev/null || status=1; fi
+    if [[ -n $pg ]]; then docker_local rm -fv "$pg" >/dev/null || status=1; fi
     rm -rf -- "$scratch"
     exit "$status"
 }
 trap cleanup EXIT
-trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-mkdir -m 700 -- "$scratch/socket" "$scratch/home"
-: > "$scratch/pgpass"
-cd -- "$scratch"
 
-# Trust ON THIS PRIVATE SOCKET ONLY so tests can switch to a SELECT-only role.
-# The socket directory and socket are accessible only to the invoking local user.
-isolated "${prefix}initdb" -D "$scratch/data" --auth-local=trust --auth-host=reject \
-    --no-locale --encoding=UTF8 --no-instructions >/dev/null
-isolated "${prefix}pg_ctl" -s -w -t 20 -D "$scratch/data" -l "$scratch/postgres.log" \
-    -o "-h '' -k $scratch/socket -p $port -c unix_socket_permissions=0700" start
-[[ -S "$scratch/socket/.s.PGSQL.$port" ]]
+# No --network host, no bind mounts from the repo, no fixed host port.
+run_id=$(isolated .venv/bin/python -c 'import secrets; print(secrets.token_hex(12))')
+password="fixture-$run_id"
+db="oracle_test_$run_id"
+pg=$(docker_local run -d --pull=never --label oracle.test=lean-v2 \
+    --tmpfs /var/lib/postgresql/data -p 127.0.0.1::5432 \
+    -e POSTGRES_USER=bootstrap -e "POSTGRES_PASSWORD=$password" \
+    -e POSTGRES_HOST_AUTH_METHOD=scram-sha-256 postgres:17-alpine)
+js=$(docker_local run -d --pull=never --label oracle.test=lean-v2 \
+    --tmpfs /data -p 127.0.0.1::4222 nats:2.11-alpine -js -sd /data --auth "$password")
+for _ in {1..60}; do
+    if docker_local exec "$pg" pg_isready -qh 127.0.0.1 -U bootstrap -d postgres; then break; fi
+    sleep 1
+done
+docker_local exec "$pg" pg_isready -h 127.0.0.1 -U bootstrap -d postgres
+pg_binding=$(docker_local port "$pg" 5432/tcp)
+js_binding=$(docker_local port "$js" 4222/tcp)
+[[ $pg_binding =~ ^127\.0\.0\.1:([0-9]+)$ ]]; pg_port=${BASH_REMATCH[1]}
+[[ $js_binding =~ ^127\.0\.0\.1:([0-9]+)$ ]]; js_port=${BASH_REMATCH[1]}
+(( pg_port > 1024 && pg_port != 5432 && js_port > 1024 && js_port != 4222 ))
+dsn() { printf 'postgresql://%s:%s@127.0.0.1:%s/%s' "$1" "$password" "$pg_port" "$db"; }
+docker_local exec -i "$pg" psql -XU bootstrap -d postgres \
+    -v "password=$password" -v "dbname=$db" < ops/test_database_roles.sql
+docker_local exec "$pg" postgres --version
+docker_local exec "$js" nats-server --version
+migration_dsn=$(dsn oracle_migrator)
+printf '%s\n' '$ uv run --frozen python -m scripts.migrate_postgres [disposable migration identity]'
+isolated ORACLE_PAPER_POSTGRES_DSN="$migration_dsn" uv run --frozen python -m scripts.migrate_postgres
+isolated ORACLE_PAPER_POSTGRES_DSN="$migration_dsn" uv run --frozen python -m scripts.migrate_postgres --check
+docker_local exec -i "$pg" env "PGPASSWORD=$password" \
+    psql -Xh 127.0.0.1 -U oracle_migrator -d "$db" < ops/test_database_grants.sql
 
-cd -- "$root"
-isolated PYTHONPATH="$root" PYTHON_DOTENV_DISABLED=1 PGUSER="$(id -un)" \
-    ORACLE_TEST_PAPER_DSN="postgresql:///postgres?host=$scratch/socket&port=$port" \
-    "$python" -B -s -P -m pytest tests/integration/test_paper_execution_postgres.py -q --tb=short
+printf '$ ORACLE_TEST_PAPER_DSN=<disposable> uv run --frozen pytest '; printf '%q ' "${selection[@]}"; printf '\n'
+status=0
+isolated ORACLE_TEST_RUN_ID="$run_id" ORACLE_TEST_PAPER_DSN="$(dsn oracle_paper_writer)" \
+    ORACLE_TEST_MIGRATION_DSN="$migration_dsn" ORACLE_TEST_READER_DSN="$(dsn oracle_reader)" \
+    ORACLE_TEST_INTEL_DSN="$(dsn oracle_intel_writer)" \
+    ORACLE_TEST_NATS_URL="nats://$password@127.0.0.1:$js_port" \
+    uv run --frozen pytest "${selection[@]}" --junitxml "$scratch/results.xml" || status=$?
+if [[ -n ${ORACLE_TEST_JUNIT:-} && -f $scratch/results.xml ]]; then
+    cp -- "$scratch/results.xml" "$ORACLE_TEST_JUNIT"
+fi
+isolated .venv/bin/python ops/check_integration_results.py "$scratch/results.xml"
+exit "$status"

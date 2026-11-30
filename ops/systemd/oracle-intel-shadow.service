@@ -1,0 +1,19 @@
+[Unit]
+Description=Oracle Intel passive observer (not SHADOW trading)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/_repos/oracle-trading
+Environment=ORACLE_MODE=research UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1
+EnvironmentFile=%h/.config/oracle/intel-shadow.env
+ExecStart=%h/_repos/oracle-trading/.venv/bin/python -m intel_bridge.shadow_runner --durable trading --synthetic-quotes
+Restart=on-failure
+RestartSec=30s
+TimeoutStopSec=30s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
