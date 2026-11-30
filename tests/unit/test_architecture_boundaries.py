@@ -13,6 +13,7 @@ Rules frozen here:
 * ``market`` imports only ``core``.
 * ``execution`` imports only ``core`` and ``application`` (contracts).
 * ``application`` imports nothing first-party (pure contracts).
+* ``intel_bridge`` may read core configuration; it never reaches execution or policy.
 * ``research/orchestration/audit`` are leaf placeholders today.
 
 Remaining known exceptions (tracked, not silently allowed):
@@ -46,6 +47,7 @@ FIRST_PARTY = {
     "core",
     "execution",
     "genetics",
+    "intel_bridge",
     "market",
     "orchestration",
     "policy",
@@ -60,6 +62,7 @@ ALLOWED: dict[str, set[str]] = {
     "research": set(),
     "orchestration": set(),
     "alerting": {"core"},  # Lazy-imports core.logging for the structlog bridge.
+    "intel_bridge": {"core"},
     "market": {"core"},
     "execution": {"core", "application"},
     "policy": {"execution"},  # TODO(P2): OrderRequest port in application/contracts

@@ -6,7 +6,6 @@ from core.config.settings import (
     AnalyticsSettings,
     NATSSettings,
     OracleSettings,
-    PluginSettings,
     PostgresSettings,
     QuestDBSettings,
 )
@@ -16,7 +15,6 @@ __all__ = [
     "ConfigLoader",
     "NATSSettings",
     "OracleSettings",
-    "PluginSettings",
     "PostgresSettings",
     "QuestDBSettings",
     "SettingsSerializer",

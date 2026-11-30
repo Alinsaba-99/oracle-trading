@@ -16,9 +16,3 @@ questdb:
 postgres:
   pool_size: 10
   timeout: 5.0
-
-plugins:
-  enabled: true
-  paths:
-    - plugins
-  auto_discover: true

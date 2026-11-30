@@ -1,492 +1,774 @@
-"""BL-750 / BL-746 wiring: the shadow runner degrades, never blocks.
-
-Uses fake broker objects (no network): the adapter contract is what is
-under test -- poison term, decoded/duplicate ack, disconnect -> degraded
-watchdog, and the guarantee that broker failures never raise into the
-caller.
-"""
+"""JetStream and asyncpg doubles: transaction boundaries and redelivery behavior."""
 
 from __future__ import annotations
 
+import argparse
+import asyncio
 import json
-import pathlib
-import sys
+from collections.abc import AsyncIterator, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from hashlib import sha256
+from typing import cast
+from unittest.mock import AsyncMock
+from uuid import UUID
 
 import pytest
+from intel_contracts import SIGNALS_STREAM, ShockSignal, canonical_bytes
+from msgspec.structs import replace
+from nats.js.api import AckPolicy, ConsumerConfig, ConsumerInfo, DeliverPolicy
 
-from core.events.intel_bridge import (
-    AdvisoryAction,
-    AdvisoryDecision,
-    AdvisorySignal,
-    BridgeWatchdog,
-    IntelSignalConsumer,
-)
-from core.events.intel_shadow_runner import IntelShadowRunner
+from intel_bridge.contracts import INTEL_SHOCK_FILTER, decode_shock_signal
+from intel_bridge.gate import AdvisoryAction, ConfluenceStatus
+from intel_bridge.repository import PersistOutcome, PostgresShadowRepository
+from intel_bridge.shadow_runner import IntelShadowRunner, _run, run_forever
+from intel_bridge.watchdog import BridgeWatchdog
+from tests.unit.test_intel_bridge import fixture_payload, make_signal_at
 
-FIXTURE = pathlib.Path(__file__).resolve().parents[1] / "fixtures" / "bridge_snapshots.json"
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-
-
-@dataclass
-class FakePullSubscription:
-    batches: list[list[FakeMessage]]
-    fetch_calls: int = 0
-    fail_after: int | None = None
-
-    async def fetch(self, *, batch: int, timeout: float):  # noqa: ARG002
-        self.fetch_calls += 1
-        if self.fail_after is not None and self.fetch_calls > self.fail_after:
-            raise RuntimeError("broker gone")
-        if not self.batches:
-            return []
-        return self.batches.pop(0)
+SUBJECT = "intel.shock.NVDA"
+_GOOD_PAYLOAD = fixture_payload()
+_GOOD_SIGNAL = decode_shock_signal(_GOOD_PAYLOAD)
 
 
 @dataclass
 class FakeMessage:
-    data: bytes
-    subject: str
+    trace: list[str]
+    data: bytes = _GOOD_PAYLOAD
+    subject: str = SUBJECT
+    fail_settlement: bool = False
     acked: bool = False
     termed: bool = False
 
-    async def ack(self):
+    async def ack(self) -> None:
+        self.trace.append("ack")
+        if self.fail_settlement:
+            raise RuntimeError("simulated ack loss")
         self.acked = True
 
-    async def term(self):
+    async def term(self) -> None:
+        self.trace.append("term")
+        if self.fail_settlement:
+            raise RuntimeError("simulated term loss")
         self.termed = True
 
 
 @dataclass
-class FakeConnection:
-    subscription: FakePullSubscription | None = None
-    fail_attach: bool = False
-    closed: bool = False
-    attach_calls: int = 0
-    events: list[str] = field(default_factory=list)
+class FakeJetStream:
+    trace: list[str]
+    batches: list[list[FakeMessage]] = field(default_factory=list)
+    broken_attach: bool = False
+    broken_fetch: bool = False
+    config_overrides: dict[str, object] = field(default_factory=dict)
+    is_connected: bool = True
+    is_closed: bool = False
+    requested_batches: list[int] = field(default_factory=list, init=False)
 
-    def jetstream(self):
+    def jetstream(self) -> FakeJetStream:
         return self
 
-    async def pull_subscribe(self, subject: str, durable: str, config=None):  # noqa: ARG002
-        self.attach_calls += 1
-        self.events.append(f"attach:{subject}:{durable}")
-        if self.fail_attach:
-            raise RuntimeError("no stream")
-        assert self.subscription is not None
-        return self.subscription
+    async def consumer_info(self, stream: str, consumer: str) -> ConsumerInfo:
+        self.trace.append(f"info:{stream}:{consumer}")
+        if self.broken_attach:
+            raise RuntimeError("simulated NATS unavailable")
+        config = ConsumerConfig(
+            durable_name=consumer,
+            filter_subject=INTEL_SHOCK_FILTER,
+            ack_policy=AckPolicy.EXPLICIT,
+            deliver_policy=DeliverPolicy.ALL,
+            max_deliver=10,
+            ack_wait=60.0,
+            max_ack_pending=4096,
+        )
+        for key, value in self.config_overrides.items():
+            setattr(config, key, value)
+        return ConsumerInfo(consumer, stream, config, datetime(2026, 11, 30, tzinfo=UTC))
 
-    async def close(self):
-        self.closed = True
+    async def pull_subscribe_bind(self, *, stream: str, durable: str) -> FakeJetStream:
+        self.trace.append(f"bind:{stream}:{durable}")
+        return self
+
+    async def fetch(self, *, batch: int, timeout: float) -> list[FakeMessage]:
+        assert timeout == 5.0
+        self.requested_batches.append(batch)
+        self.trace.append("fetch")
+        if self.broken_fetch:
+            raise RuntimeError("simulated fetch failure")
+        if not self.batches:
+            raise TimeoutError
+        self.trace.append("deliver")
+        messages = self.batches.pop(0)
+        assert len(messages) <= batch
+        return messages
+
+    async def unsubscribe(self) -> None:
+        self.trace.append("unsubscribe")
 
 
-@pytest.fixture
-def good_payload() -> bytes:
-    snapshots = json.loads(FIXTURE.read_text())
-    return json.dumps(snapshots["cases"]["institutional_executable"]["signal"]).encode()
+_DECISION_COLUMNS = [
+    "signal_id",
+    "revision",
+    "ts_event_ns",
+    "ts_ingest_ns",
+    "ts_triaged_ns",
+    "ts_published_ns",
+    "ts_received_ns",
+    "decision_time_ns",
+    "expires_at_ns",
+    "action",
+    "confluence_status",
+    "confidence",
+    "advisory_multiplier",
+    "quote_synthetic",
+    "reasons_json",
+    "assets_json",
+    "raw_sha256",
+    "signal_json",
+]
+_QUARANTINE_COLUMNS = ["subject", "ts_received_ns", "reason", "payload_head", "payload_sha256"]
 
 
-async def test_runner_wires_durable_consumer_on_intel_shock_filter() -> None:
-    consumer = IntelSignalConsumer()
-    connection = FakeConnection(subscription=FakePullSubscription(batches=[]))
-    runner = IntelShadowRunner(connection=connection, consumer=consumer)
-    assert await runner.start() is True
-    assert runner.subscribed is True
-    assert connection.events == ["attach:intel.shock.*:trading"]
+@dataclass
+class FakePool:
+    """Attach transaction-aware SQL doubles to the real repository implementation."""
+
+    trace: list[str]
+    decisions: dict[tuple[UUID, int], dict[str, object]] = field(default_factory=dict)
+    poisons: dict[tuple[str, str], dict[str, object]] = field(default_factory=dict)
+    fail_at: str | None = None
+    writer_grants: object = True
+    locks: dict[str, asyncio.Lock] = field(default_factory=dict)
+    before_commit: Callable[[], None] | None = None
+
+    @asynccontextmanager
+    async def acquire(self, *, timeout: float) -> AsyncIterator[FakeConnection]:
+        assert timeout == 5
+        yield FakeConnection(self)
+
+    async def close(self) -> None:
+        self.trace.append("close_pool")
+
+    def terminate(self) -> None:
+        self.trace.append("terminate_pool")
 
 
-async def test_runner_degrades_when_attachment_fails() -> None:
-    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
-    connection = FakeConnection(fail_attach=True)
-    runner = IntelShadowRunner(connection=connection, consumer=consumer)
-    assert await runner.start() is False
-    assert runner.subscribed is False
-    assert consumer.watchdog is not None
-    health = consumer.watchdog.health(now_ns=1)
-    assert health.degraded is True
-    assert health.advisory_multiplier == 1.0
+@dataclass
+class FakeConnection:
+    pool: FakePool
+    pending_decisions: dict[tuple[UUID, int], dict[str, object]] = field(default_factory=dict)
+    pending_poisons: dict[tuple[str, str], dict[str, object]] = field(default_factory=dict)
+    lock: asyncio.Lock | None = None
+    active: bool = False
+
+    @asynccontextmanager
+    async def transaction(self, *, isolation: str) -> AsyncIterator[None]:
+        assert isolation == "read_committed"
+        self.active = True
+        self.pool.trace.append("begin")
+        try:
+            yield
+            if self.pool.fail_at == "commit":
+                raise RuntimeError("simulated commit failure")
+            if self.pool.before_commit is not None:
+                self.pool.before_commit()
+            self.pool.decisions.update(self.pending_decisions)
+            self.pool.poisons.update(self.pending_poisons)
+            self.pool.trace.append("commit")
+        except BaseException:
+            self.pool.trace.append("rollback")
+            raise
+        finally:
+            self.active = False
+            if self.lock is not None:
+                self.lock.release()
+
+    async def execute(self, query: str, *args: object) -> str:
+        assert self.active
+        if "synchronous_commit" in query:
+            assert "SET LOCAL" in query
+            self.pool.trace.append("sync_commit")
+        else:
+            assert "pg_advisory_xact_lock" in query
+            (key,) = args
+            assert isinstance(key, str) and key.startswith("oracle:intel_shadow:")
+            self.pool.trace.append("lock")
+            lock = self.pool.locks.setdefault(key, asyncio.Lock())
+            await lock.acquire()
+            self.lock = lock
+            # Let another coroutine attempt to handle a revision before commit.
+            await asyncio.sleep(0)
+        return "OK"
+
+    async def fetchrow(self, query: str, *args: object) -> Mapping[str, object] | None:
+        assert self.active and self.lock is not None and self.lock.locked()
+        assert "FROM intel_shadow.decisions" in query
+        assert "signal_json::text" in query
+        self.pool.trace.append("by_revision")
+        signal_id, revision = args
+        assert isinstance(signal_id, UUID) and isinstance(revision, int)
+        return self.pool.decisions.get((signal_id, revision))
+
+    async def fetchval(self, query: str, *args: object) -> object:
+        if "pg_catalog.pg_roles" in query:
+            assert "'account_snapshots'" in query and "'MEMBER'" in query
+            assert "r.oid = t.relowner" in query and "has_any_column_privilege" in query
+            assert "has_sequence_privilege" in query and "'quarantine_quarantine_id_seq'" in query
+            self.pool.trace.append("writer_role")
+            return self.pool.writer_grants
+        assert self.active
+        if "ORDER BY revision DESC" in query:
+            assert self.lock is not None and self.lock.locked()
+            self.pool.trace.append("latest_revision")
+            return max((rev for uid, rev in self.pool.decisions if uid == args[0]), default=None)
+        prefix = " ".join(query.split())
+        if prefix.startswith("INSERT INTO intel_shadow.decisions"):
+            assert self.lock is not None and self.lock.locked()
+            self.pool.trace.append("write_decision")
+            row = dict(zip(_DECISION_COLUMNS, args, strict=True))
+            signal_id, revision = row["signal_id"], row["revision"]
+            assert isinstance(signal_id, UUID) and isinstance(revision, int)
+            key = (signal_id, revision)
+            if key in self.pool.decisions:
+                return None
+            self.pending_decisions[key] = row
+            if self.pool.fail_at == "write":
+                raise RuntimeError("simulated write failure")
+            return revision
+        assert prefix.startswith("INSERT INTO intel_shadow.quarantine")
+        self.pool.trace.append("write_poison")
+        row = dict(zip(_QUARANTINE_COLUMNS, args, strict=True))
+        subject, digest = row["subject"], row["payload_sha256"]
+        assert isinstance(subject, str) and isinstance(digest, str)
+        poison_key = subject, digest
+        if poison_key in self.pool.poisons:
+            return None
+        self.pending_poisons[poison_key] = row
+        if self.pool.fail_at == "write":
+            raise RuntimeError("simulated quarantine write failure")
+        return 1
 
 
-async def test_decoded_and_duplicate_are_acked_poison_is_termed(good_payload: bytes) -> None:
-    consumer = IntelSignalConsumer()
-    messages = [
-        FakeMessage(data=good_payload, subject="intel.shock.NVDA"),
-        FakeMessage(data=good_payload, subject="intel.shock.NVDA"),  # duplicate copy
-        FakeMessage(data=b"{broken", subject="intel.shock.NVDA"),  # poison
-    ]
-    subscription = FakePullSubscription(batches=[messages])
+@dataclass
+class StepClock:
+    trace: list[str]
+    now_ns: int = _GOOD_SIGNAL.ts_published_ns + 10
+
+    def __call__(self) -> int:
+        self.now_ns += 1
+        self.trace.append(f"clock:{self.now_ns}")
+        return self.now_ns
+
+
+def make_runner(
+    stream: FakeJetStream,
+    pool: FakePool,
+    *,
+    synthetic: bool | None = None,
+    batch: int | None = None,
+) -> IntelShadowRunner:
     runner = IntelShadowRunner(
-        connection=FakeConnection(subscription=subscription), consumer=consumer
+        stream,
+        PostgresShadowRepository(pool),
+        clock=StepClock(pool.trace),
+        quote_synthetic=synthetic,
     )
-    assert await runner.start() is True
-    results = await runner.poll_once(now_ns=1)
-    assert [result.outcome for result in results] == ["decoded", "duplicate", "poison"]
-    assert messages[0].acked and messages[1].acked
-    assert messages[2].termed and not messages[2].acked
-    assert consumer.stats.decoded == 1 and consumer.stats.duplicates == 1
-    assert consumer.stats.poison == 1
+    if batch is not None:
+        runner.batch = batch
+    return runner
 
 
-async def test_fetch_failure_degrades_and_never_raises(good_payload: bytes) -> None:
-    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
-    subscription = FakePullSubscription(
-        batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]], fail_after=1
-    )
-    runner = IntelShadowRunner(
-        connection=FakeConnection(subscription=subscription), consumer=consumer
-    )
-    assert await runner.start() is True
-    first = await runner.poll_once(now_ns=1)
-    assert len(first) == 1
-    second = await runner.poll_once(now_ns=2)  # broker exploded here
-    assert second == []
-    assert runner.last_error is not None and "broker gone" in runner.last_error
-    assert consumer.watchdog is not None
-    assert consumer.watchdog.health(now_ns=3).degraded is True
-
-
-async def test_stop_closes_connection_and_degrades() -> None:
-    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
-    connection = FakeConnection(subscription=FakePullSubscription(batches=[]))
-    runner = IntelShadowRunner(connection=connection, consumer=consumer)
-    await runner.start()
+async def test_runner_binds_without_reconfiguring_producer_durable() -> None:
+    trace: list[str] = []
+    stream = FakeJetStream(trace)
+    runner = make_runner(stream, FakePool(trace))
+    assert await runner.start()
+    assert runner.subscribed
+    assert trace[:2] == [f"info:{SIGNALS_STREAM}:trading", f"bind:{SIGNALS_STREAM}:trading"]
     await runner.stop()
-    assert connection.closed is True
-    assert runner.subscribed is False
-    assert consumer.watchdog is not None
-    assert consumer.watchdog.health(now_ns=1).degraded is True
+    assert not runner.subscribed and trace[-1] == "unsubscribe"
 
 
-async def test_no_connection_poll_is_a_clean_noop() -> None:
-    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
-    runner = IntelShadowRunner(connection=None, consumer=consumer)
-    assert await runner.start() is False
-    assert await runner.poll_once(now_ns=1) == []
-    assert consumer.stats.decoded == 0
-
-
-async def test_shadow_log_records_post_dedup_decisions_for_offline_markout(
-    good_payload: bytes, tmp_path
+@pytest.mark.parametrize(
+    "drift",
+    [
+        None,
+        {"durable_name": "other"},
+        {"filter_subject": "intel.>"},
+        {"filter_subjects": [INTEL_SHOCK_FILTER]},
+        {"deliver_subject": "push"},
+        {"deliver_policy": DeliverPolicy.NEW},
+        {"ack_policy": AckPolicy.ALL},
+        {"ack_wait": 59.0},
+        {"max_deliver": -1},
+        {"max_ack_pending": 1024},
+        {"backoff": [60.0, 120.0]},
+        {"headers_only": True},
+    ],
+)
+async def test_runner_does_not_attach_to_missing_or_drifted_consumer(
+    drift: dict[str, object] | None,
 ) -> None:
-    """BL-748 soak sink: every post-dedup decision lands on one JSONL line
+    trace: list[str] = []
+    runner = make_runner(
+        FakeJetStream(trace, broken_attach=drift is None, config_overrides=drift or {}),
+        FakePool(trace),
+    )
+    assert not await runner.start()
+    assert not runner.subscribed
+    assert all(not event.startswith("bind:") for event in trace)
+    health = runner.watchdog.health(now_ns=_GOOD_SIGNAL.ts_published_ns)
+    assert health.degraded and health.advisory_multiplier == 1.0
 
-    with ts_received_ns, ids, state and executable price_t0 -- directly
-    joinable with intel_markout.compute_markouts.  Duplicates must NOT
-    produce extra lines; write failures are counted, never raised.
-    """
-    consumer = IntelSignalConsumer()
-    log_path = tmp_path / "shadow" / "decisions.jsonl"
+
+async def test_default_pull_requests_one_delivery_at_a_time() -> None:
+    trace: list[str] = []
+    first, second = FakeMessage(trace), FakeMessage(trace)
+    stream = FakeJetStream(trace, batches=[[first], [second]])
+    runner = make_runner(stream, FakePool(trace))
+    assert await runner.start()
+    assert [r.outcome for r in await runner.poll_once()] == [PersistOutcome.DECISION]
+    assert first.acked and not second.acked
+    assert [r.outcome for r in await runner.poll_once()] == [PersistOutcome.DUPLICATE]
+    assert second.acked and stream.requested_batches == [1, 1]
+
+
+@pytest.mark.parametrize("server_result", [True, False, None, 1])
+async def test_create_requires_a_dedicated_intel_writer_role(
+    server_result: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pool = FakePool([], writer_grants=server_result)
+    create_pool = AsyncMock(return_value=pool)
+    monkeypatch.setattr("intel_bridge.repository.asyncpg.create_pool", create_pool)
+    if server_result is True:
+        repository = await PostgresShadowRepository.create("mock Intel writer")
+        await repository.close()
+        assert pool.trace == ["writer_role", "close_pool"]
+    else:
+        with pytest.raises(RuntimeError, match="dedicated append-only"):
+            await PostgresShadowRepository.create("mock Intel writer")
+        assert pool.trace == ["writer_role", "terminate_pool"]
+
+
+@pytest.mark.parametrize("payload", [_GOOD_PAYLOAD, b"{poison"], ids=["valid", "malformed"])
+async def test_role_drift_prevents_writes_and_settlement(payload: bytes) -> None:
+    trace: list[str] = []
+    message = FakeMessage(trace, payload)
+    pool = FakePool(trace, writer_grants=False)
+    runner = make_runner(FakeJetStream(trace, batches=[[message]]), pool)
+    assert await runner.start()
+    assert not await runner.poll_once()
+    assert [event for event in trace if event in {"begin", "writer_role", "rollback"}] == [
+        "begin",
+        "writer_role",
+        "rollback",
+    ]
+    assert "sync_commit" not in trace and not pool.decisions and not pool.poisons
+    assert not message.acked and not message.termed and runner.database_failures == 1
+
+
+async def test_receipt_clock_per_message_after_fetch_before_any_db_wait() -> None:
+    trace: list[str] = []
     messages = [
-        FakeMessage(data=good_payload, subject="intel.shock.NVDA"),
-        FakeMessage(data=good_payload, subject="intel.shock.NVDA"),  # duplicate copy
-        FakeMessage(data=b"{broken", subject="intel.shock.NVDA"),  # poison: no line
+        FakeMessage(trace),
+        FakeMessage(trace, canonical_bytes(replace(_GOOD_SIGNAL, revision=2))),
     ]
-    subscription = FakePullSubscription(batches=[messages])
+    pool = FakePool(trace)
+    runner = make_runner(FakeJetStream(trace, batches=[messages]), pool, synthetic=True, batch=2)
+    assert await runner.start()
+    assert [result.outcome for result in await runner.poll_once()] == [PersistOutcome.DECISION] * 2
+    arrival = trace.index("deliver")
+    receipt = [int(item.removeprefix("clock:")) for item in trace[arrival + 1 : arrival + 3]]
+    assert receipt[0] < receipt[1] and trace[arrival + 3] == "begin"
+    rows = list(pool.decisions.values())
+    assert [row["ts_received_ns"] for row in rows] == receipt
+    for row, message in zip(rows, messages, strict=True):
+        signal = decode_shock_signal(message.data)
+        assert message.acked and not message.termed
+        assert cast(int, row["decision_time_ns"]) > receipt[1]
+        assert row["action"] == AdvisoryAction.ACCEPTED_ENTRY.value
+        assert row["confluence_status"] == ConfluenceStatus.CONFIRMED_PRIMARY.value
+        assert row["advisory_multiplier"] == 1.0
+        assert row["confidence"] == signal.source_credibility
+        assert row["quote_synthetic"] is True
+        assert row["ts_event_ns"] == signal.ts_event_ns
+        assert row["ts_ingest_ns"] == signal.ts_ingest_ns
+        assert row["ts_triaged_ns"] == signal.ts_triaged_ns
+        assert row["ts_published_ns"] == signal.ts_published_ns
+        assert row["expires_at_ns"] == signal.expires_at_ns
+        assert row["raw_sha256"] == sha256(message.data).hexdigest()
+        assert row["signal_json"] == canonical_bytes(signal).decode()
+        assert decode_shock_signal(row["signal_json"]) == signal
+        assert json.loads(cast(str, row["reasons_json"])) == ["producer_confirmed_primary"]
+        assert json.loads(cast(str, row["assets_json"]))[0]["ticker"] == "NVDA"
+    assert [event for event in trace if event in ("commit", "ack")] == ["commit", "ack"] * 2
+
+
+async def test_waiting_to_decide_does_not_inherit_receipts_eligibility() -> None:
+    trace: list[str] = []
+    message = FakeMessage(trace)
+    pool = FakePool(trace)
+    expiry = _GOOD_SIGNAL.expires_at_ns
+    samples = iter([expiry - 2, expiry - 1, expiry, expiry + 1])
     runner = IntelShadowRunner(
-        connection=FakeConnection(subscription=subscription),
-        consumer=consumer,
-        shadow_log_path=log_path,
+        FakeJetStream(trace, batches=[[message]]),
+        PostgresShadowRepository(pool),
+        clock=lambda: next(samples),
     )
-    assert await runner.start() is True
-    results = await runner.poll_once(now_ns=1_000)
-    assert [r.outcome for r in results] == ["decoded", "duplicate", "poison"]
-    runner.close()
+    assert await runner.start()
+    results = await runner.poll_once()
+    assert len(results) == 1 and results[0].decision is not None
+    assert results[0].decision.action is AdvisoryAction.REJECTED_EXPIRED
+    row = next(iter(pool.decisions.values()))
+    assert row["ts_received_ns"] == expiry - 1
+    assert row["decision_time_ns"] == expiry
+    assert trace.index("commit") < trace.index("ack") and not message.termed
 
-    lines = log_path.read_text().splitlines()
-    assert len(lines) == 1  # duplicates and poison never log
-    record = json.loads(lines[0])
-    assert record["ts_received_ns"] == 1_000
-    assert record["decision"] == "ACCEPTED_ENTRY"
-    assert record["verify_state"] == "INSTITUTIONAL_CONFIRMED"
-    assert record["advisory_multiplier"] == 1.0
-    executables = record["executables"]
-    assert len(executables) == 1
-    assert executables[0]["ticker"] == "NVDA"
-    assert executables[0]["price_t0"] == pytest.approx(161.85, abs=1e-6)
-    assert executables[0]["signed_edge"] == pytest.approx(-1.0)
 
-    # a second poll appends (append-only), never rewrites
-    subscription.batches.append([FakeMessage(data=good_payload, subject="intel.shock.NVDA")])
-    await runner.poll_once(now_ns=2_000)  # same signal after TTL window? no: dedup says duplicate
-    runner.close()
-    lines = log_path.read_text().splitlines()
-    assert len(lines) == 1  # duplicate within TTL still not logged
-
-    # write-failure path: counted, never raised
-    broken = IntelShadowRunner(
-        connection=FakeConnection(subscription=FakePullSubscription(batches=[])),
-        consumer=IntelSignalConsumer(),
-        shadow_log_path=tmp_path / "shadow",  # a directory: open() will fail
+@pytest.mark.parametrize("payload", [_GOOD_PAYLOAD, b"{poison"])
+@pytest.mark.parametrize("failure", ["write", "commit"])
+async def test_rollback_never_settles_failed_delivery_or_batch_tail(
+    payload: bytes, failure: str
+) -> None:
+    trace: list[str] = []
+    message, tail = FakeMessage(trace, payload), FakeMessage(trace)
+    pool = FakePool(trace, fail_at=failure)
+    runner = make_runner(FakeJetStream(trace, batches=[[message, tail]]), pool, batch=2)
+    assert await runner.start()
+    assert await runner.poll_once() == []
+    assert "rollback" in trace and "commit" not in trace
+    assert "ack" not in trace and "term" not in trace
+    assert not pool.decisions and not pool.poisons
+    assert not message.acked and not message.termed and not tail.acked
+    assert runner.database_failures == 1
+    assert (
+        "database_unavailable"
+        in runner.watchdog.health(now_ns=_GOOD_SIGNAL.ts_published_ns).reasons
     )
-    broken._append_decision.__wrapped__ if hasattr(broken._append_decision, "__wrapped__") else None
-    snapshots = json.loads(FIXTURE.read_text())
-    from core.events.intel_bridge import AdvisorySignal
-
-    signal = AdvisorySignal.model_validate(snapshots["cases"]["institutional_executable"]["signal"])
-
-    decision = AdvisoryDecision(
-        action=AdvisoryAction.ACCEPTED_ENTRY,
-        reasons=(),
-        confidence=1.0,
-        advisory_multiplier=1.0,
-        assets=(),
-        signal_id=signal.signal_id,
-        cluster_id=signal.cluster_id,
-        event_type=signal.event_type,
-        verify_state=signal.verify_state,
-        now_ns=1,
-    )
-    broken._append_decision(signal, decision)  # must not raise
-    assert broken.log_errors == 1
-    assert broken.last_error is not None and "shadow log" in broken.last_error
 
 
-async def test_shadow_log_shape_joins_with_compute_markouts(good_payload: bytes, tmp_path) -> None:
-    """The JSONL record carries everything compute_markouts needs offline:
+@pytest.mark.parametrize("poison", [False, True])
+async def test_restart_after_commit_before_settlement_keeps_exactly_one_record(
+    poison: bool,
+) -> None:
+    trace: list[str] = []
+    payload = b"{poison" if poison else _GOOD_PAYLOAD
+    first, second = FakeMessage(trace, payload, fail_settlement=True), FakeMessage(trace, payload)
+    pool = FakePool(trace)
+    one = make_runner(FakeJetStream(trace, batches=[[first]]), pool)
+    assert await one.start()
+    results = await one.poll_once()
+    assert len(results) == 1
+    assert not first.acked and not first.termed and not one.subscribed
+    committed = (dict(pool.decisions), dict(pool.poisons))
+    two = make_runner(FakeJetStream(trace, batches=[[second]]), pool)
+    assert await two.start()
+    results = await two.poll_once()
+    assert len(results) == 1
+    assert results[0].decision is None
+    assert (pool.decisions, pool.poisons) == committed
+    if poison:
+        assert results[0].outcome is PersistOutcome.DUPLICATE_POISON
+        assert second.termed and not second.acked and len(pool.poisons) == 1
+    else:
+        assert results[0].outcome is PersistOutcome.DUPLICATE
+        assert second.acked and not second.termed and len(pool.decisions) == 1
+    action = "term" if poison else "ack"
+    assert [event for event in trace if event in ("commit", action)] == ["commit", action] * 2
 
-    replay one logged decision through the harness without the broker.
-    """
-    from core.events.intel_bridge import AdvisorySignal
-    from core.events.intel_markout import HORIZON_NS, MarkoutHorizon, PricePoint, compute_markouts
 
-    consumer = IntelSignalConsumer()
-    runner = IntelShadowRunner(
-        connection=FakeConnection(subscription=FakePullSubscription(batches=[])),
-        consumer=consumer,
-        shadow_log_path=tmp_path / "decisions.jsonl",
-    )
-    subscription = FakePullSubscription(batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]])
-    runner.subscription = subscription
-    runner.subscribed = True
-    await runner.poll_once(now_ns=5_000)
-    runner.close()
-
-    record = json.loads((tmp_path / "decisions.jsonl").read_text().splitlines()[0])
-    signal = AdvisorySignal.model_validate(json.loads(good_payload))
-    # compute_markouts targets horizons from the signal's own ts_published_ns;
-    # ts_received_ns travels in the log for the soak timeline, the markout
-    # grid is anchored to producer time.
-    prices = [
-        PricePoint(
-            ticker=view["ticker"],
-            price=view["price_t0"] * 1.01,
-            ts_ns=signal.ts_published_ns + HORIZON_NS[MarkoutHorizon.M15],
-        )
-        for view in record["executables"]
+async def test_duplicate_default_and_conflict_are_distinct_and_do_not_overwrite() -> None:
+    trace: list[str] = []
+    explicit_default = dict(json.loads(_GOOD_PAYLOAD), revision=1)
+    conflicting_payload = canonical_bytes(replace(_GOOD_SIGNAL, novelty_score=0.0))
+    messages = [
+        FakeMessage(trace),
+        FakeMessage(trace, canonical_bytes(explicit_default)),
+        FakeMessage(trace, conflicting_payload),
+        FakeMessage(trace, conflicting_payload),
     ]
-    rows = compute_markouts(signal, record["decision"], prices)
-    m15 = next(row for row in rows if row.horizon == "15m")
-    assert m15.measured is True
-    assert m15.price_t0 == pytest.approx(record["executables"][0]["price_t0"])
+    pool = FakePool(trace)
+    runner = make_runner(FakeJetStream(trace, batches=[messages]), pool, batch=4)
+    assert await runner.start()
+    results = await runner.poll_once()
+    assert [r.outcome for r in results] == [
+        PersistOutcome.DECISION,
+        PersistOutcome.DUPLICATE_EQUIVALENT,
+        PersistOutcome.HASH_MISMATCH,
+        PersistOutcome.HASH_MISMATCH,
+    ]
+    assert [r.quarantine_inserted for r in results] == [False, False, True, False]
+    assert [(m.acked, m.termed) for m in messages] == [(True, False)] * 2 + [(False, True)] * 2
+    assert len(pool.decisions) == len(pool.poisons) == 1
+    decision = next(iter(pool.decisions.values()))
+    assert decision["raw_sha256"] == sha256(_GOOD_PAYLOAD).hexdigest()
+    quarantine = next(iter(pool.poisons.values()))
+    assert quarantine["reason"] == "same_revision_hash_mismatch"
+    assert quarantine["payload_head"] == conflicting_payload[:512]
+    assert quarantine["payload_sha256"] == sha256(conflicting_payload).hexdigest()
 
 
-# ── STEP 2 B2: timeout/CLI/quote-synthetic regressions ──────────────
+async def test_same_revision_conflict_is_not_termed_if_quarantine_commit_fails() -> None:
+    trace: list[str] = []
+    first = FakeMessage(trace)
+    conflict = FakeMessage(trace, canonical_bytes(replace(_GOOD_SIGNAL, novelty_score=0.0)))
+    pool = FakePool(trace)
+    runner = make_runner(FakeJetStream(trace, batches=[[first], [conflict]]), pool)
+    assert await runner.start()
+    assert len(await runner.poll_once()) == 1 and first.acked
+    pool.fail_at = "commit"
+    assert await runner.poll_once() == []
+    assert len(pool.decisions) == 1 and not pool.poisons
+    assert "rollback" in trace and "term" not in trace
+    assert not conflict.acked and not conflict.termed
 
 
-class _TimeoutThenRealSubscription(FakePullSubscription):
-    """First fetch times out (empty feed), then delivers."""
+async def test_fanout_live_assets_share_one_decision() -> None:
+    trace: list[str] = []
+    base = _GOOD_SIGNAL.assets[0]
+    amd = replace(base, ticker="AMD", quote=replace(base.quote, ticker="AMD"))
+    multi = make_signal_at(_GOOD_SIGNAL, [amd, base])
+    payload = canonical_bytes(multi)
+    messages = [FakeMessage(trace, payload, s) for s in ("intel.shock.AMD", SUBJECT)]
+    pool = FakePool(trace)
+    runner = make_runner(FakeJetStream(trace, batches=[messages]), pool, batch=2)
+    assert await runner.start()
+    assert [r.outcome for r in await runner.poll_once()] == [
+        PersistOutcome.DECISION,
+        PersistOutcome.DUPLICATE,
+    ]
+    assert len(pool.decisions) == 1 and all(message.acked for message in messages)
 
-    async def fetch(self, *, batch: int, timeout: float):
-        self.fetch_calls += 1
-        if self.fetch_calls == 1:
-            raise TimeoutError("fetch timed out")
-        return await super().fetch(batch=batch, timeout=timeout)
 
-
-async def test_fetch_timeout_is_a_quiet_empty_poll_not_an_outage(good_payload: bytes) -> None:
-    """BL-750 regression: a JetStream fetch timeout is the NORMAL state of
-
-    a quiet feed.  It must return an empty batch WITHOUT degrading the
-    watchdog and WITHOUT touching last_error.
-    """
-    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
-    subscription = _TimeoutThenRealSubscription(
-        batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]]
+async def test_concurrent_out_of_order_revisions_remain_auditable_and_non_effective() -> None:
+    trace: list[str] = []
+    pool = FakePool(trace)
+    rev3, rev2 = (
+        FakeMessage(trace, canonical_bytes(replace(_GOOD_SIGNAL, revision=number)))
+        for number in (3, 2)
     )
-    runner = IntelShadowRunner(
-        connection=FakeConnection(subscription=subscription), consumer=consumer
-    )
-    assert await runner.start() is True
-    empty = await runner.poll_once(now_ns=1)
-    assert empty == []
-    assert consumer.watchdog is not None
-    health = consumer.watchdog.health(now_ns=2)
-    # the quiet poll must NOT add a degradation reason (no "fetch failed")
-    assert health.reasons == ("no signal ever decoded",)
-    assert not any("fetch" in reason for reason in health.reasons)
+    third = make_runner(FakeJetStream(trace, batches=[[rev3]]), pool)
+    second = make_runner(FakeJetStream(trace, batches=[[rev2]]), pool)
+    assert await third.start() and await second.start()
+    results3, results2 = await asyncio.gather(third.poll_once(), second.poll_once())
+    assert results3[0].outcome is PersistOutcome.DECISION
+    assert results2[0].outcome is PersistOutcome.STALE_REVISION
+    assert results2[0].decision is not None
+    assert results2[0].decision.action is AdvisoryAction.IGNORED_STALE_REVISION
+    assert results2[0].decision.confluence_status is ConfluenceStatus.NOT_EVALUATED
+    assert results2[0].decision.advisory_multiplier == 1.0
+    assert rev3.acked and rev2.acked and not pool.poisons
+    assert [row["revision"] for row in pool.decisions.values()] == [3, 2]
+    assert next(iter(pool.decisions.values()))["action"] == "ACCEPTED_ENTRY"
+    assert trace.count("lock") == 2 and trace.count("commit") == 2
+
+
+def _unpersistable_signal() -> ShockSignal:
+    return make_signal_at(_GOOD_SIGNAL, _GOOD_SIGNAL.assets, ts_published_ns=2**63 - 1)
+
+
+@pytest.mark.parametrize(
+    ("payload", "subject", "reason"),
+    [
+        (b"{bad", SUBJECT, "invalid_shock_payload"),
+        (
+            _GOOD_PAYLOAD.replace(b'"lane":', b'"lane":"L1_STRUCT","lane":', 1),
+            SUBJECT,
+            "invalid_shock_payload",
+        ),
+        (b"\xff\xfe", SUBJECT, "invalid_shock_payload"),
+        (b"[" * 2000 + b"]" * 2000, SUBJECT, "invalid_shock_payload"),
+        (b"{" * 1024 * 1024 + b"}", SUBJECT, "shock_payload_too_large"),
+        (canonical_bytes(_unpersistable_signal()), SUBJECT, "shock_timestamp_out_of_range"),
+        (
+            canonical_bytes(dict(json.loads(_GOOD_PAYLOAD), revision=2**100)),
+            SUBJECT,
+            "invalid_shock_payload",
+        ),
+        (_GOOD_PAYLOAD, "intel.thesis.NVDA", "invalid_shock_delivery_subject"),
+        (_GOOD_PAYLOAD, "intel.shock.OTHER", "shock_subject_not_in_payload"),
+    ],
+)
+async def test_poison_quarantines_bounded_raw_preview_before_term(
+    payload: bytes, subject: str, reason: str
+) -> None:
+    trace: list[str] = []
+    message = FakeMessage(trace, payload, subject)
+    pool = FakePool(trace)
+    runner = make_runner(FakeJetStream(trace, batches=[[message]]), pool)
+    assert await runner.start()
+    assert [r.outcome for r in await runner.poll_once()] == [PersistOutcome.POISON]
+    assert trace.index("write_poison") < trace.index("commit") < trace.index("term")
+    assert message.termed and not message.acked and not pool.decisions
+    quarantine = next(iter(pool.poisons.values()))
+    assert quarantine["payload_sha256"] == sha256(payload).hexdigest()
+    assert quarantine["payload_head"] == payload[:512]
+    assert quarantine["reason"] == reason and quarantine["subject"] == subject
+    assert "poison_delivery" in runner.watchdog.health(now_ns=_GOOD_SIGNAL.ts_published_ns).reasons
+
+
+async def test_lossy_canonical_projection_quarantines_original_bytes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def lossy_encode(signal: ShockSignal) -> bytes:
+        return canonical_bytes(replace(signal, novelty_score=0.0))
+
+    monkeypatch.setattr("intel_bridge.contracts.canonical_bytes", lossy_encode)
+    trace: list[str] = []
+    message = FakeMessage(trace)
+    pool = FakePool(trace)
+    runner = make_runner(FakeJetStream(trace, batches=[[message]]), pool)
+    assert await runner.start()
+    assert [r.outcome for r in await runner.poll_once()] == [PersistOutcome.POISON]
+    poison = next(iter(pool.poisons.values()))
+    assert poison["reason"] == "invalid_shock_projection"
+    assert poison["payload_sha256"] == sha256(_GOOD_PAYLOAD).hexdigest()
+    assert message.termed and not pool.decisions
+    assert trace.index("commit") < trace.index("term")
+
+
+async def test_quiet_feed_is_not_disconnection_but_fetch_failure_is() -> None:
+    trace: list[str] = []
+    stream = FakeJetStream(trace, batches=[[FakeMessage(trace)]])
+    pool = FakePool(trace)
+    runner = make_runner(stream, pool)
+    runner.watchdog = BridgeWatchdog(stale_after_ns=1_000_000)
+    assert await runner.start()
+    assert len(await runner.poll_once()) == 1
+    assert await runner.poll_once() == [] and runner.subscribed
     assert runner.last_error is None
-    real = await runner.poll_once(now_ns=3)
-    assert len(real) == 1 and real[0].outcome == "decoded"
-
-
-async def test_stop_flushes_and_closes_the_shadow_log(good_payload: bytes, tmp_path) -> None:
-    """``stop()`` must flush + close the JSONL sink (readable right after)."""
-    consumer = IntelSignalConsumer()
-    log_path = tmp_path / "decisions.jsonl"
-    subscription = FakePullSubscription(batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]])
-    runner = IntelShadowRunner(
-        connection=FakeConnection(subscription=subscription),
-        consumer=consumer,
-        shadow_log_path=log_path,
+    assert not runner.watchdog.health(now_ns=_GOOD_SIGNAL.ts_published_ns + 100).degraded
+    stream.broken_fetch = True
+    assert await runner.poll_once() == [] and not runner.subscribed
+    assert runner.last_error == "nats_fetch_failed"
+    assert (
+        "nats_disconnected" in runner.watchdog.health(now_ns=_GOOD_SIGNAL.ts_published_ns).reasons
     )
-    await runner.start()
-    await runner.poll_once(now_ns=1)
-    await runner.stop()
-    assert log_path.read_text().count("\n") == 1  # flushed and closed
-    assert runner.subscribed is False
 
 
-def test_shadow_log_carries_published_ts_and_synthetic_flag(good_payload, tmp_path) -> None:
-    """Offline analysis must be able to tell synthetic price_t0 from real."""
-    consumer = IntelSignalConsumer()
-    runner = IntelShadowRunner(
-        connection=None,
-        consumer=consumer,
-        shadow_log_path=tmp_path / "d.jsonl",
-        quote_synthetic=True,
+async def test_loop_observes_stop_after_db_commit_and_detaches() -> None:
+    trace: list[str] = []
+    stop = asyncio.Event()
+    pool = FakePool(trace, before_commit=stop.set)
+    one = FakeMessage(trace)
+    runner = make_runner(FakeJetStream(trace, batches=[[one]]), pool)
+    await run_forever(runner, stop=stop)
+    assert one.acked and not runner.subscribed and trace[-1] == "unsubscribe"
+
+
+@pytest.mark.parametrize("failure", ["attach", "fetch", "persist"])
+async def test_loop_exits_after_bounded_retries(failure: str) -> None:
+    trace: list[str] = []
+    messages = [FakeMessage(trace) for _ in range(3)]
+    stream = FakeJetStream(
+        trace,
+        batches=[[message] for message in messages],
+        broken_attach=failure == "attach",
+        broken_fetch=failure == "fetch",
     )
-    signal = AdvisorySignal.model_validate(json.loads(good_payload))
-
-    decision = AdvisoryDecision(
-        action=AdvisoryAction.ACCEPTED_ENTRY,
-        reasons=(),
-        confidence=1.0,
-        advisory_multiplier=1.0,
-        assets=(),
-        signal_id=signal.signal_id,
-        cluster_id=signal.cluster_id,
-        event_type=signal.event_type,
-        verify_state=signal.verify_state,
-        now_ns=9,
-    )
-    record = runner.shadow_log(signal, decision)
-    assert record["ts_published_ns"] == signal.ts_published_ns
-    assert record["ts_event_ns"] == signal.ts_event_ns
-    assert record["quote_synthetic"] is True
-    runner.quote_synthetic = False
-    assert runner.shadow_log(signal, decision)["quote_synthetic"] is False
-
-
-async def test_run_forever_reconnects_after_broker_death(good_payload: bytes) -> None:
-    """The soak loop survives a dead broker: degrade, back off, re-attach."""
-    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
-    subscription = FakePullSubscription(
-        batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]], fail_after=1
-    )
-    connection = FakeConnection(subscription=subscription)
-    runner = IntelShadowRunner(connection=connection, consumer=consumer)
-    assert await runner.start() is True
-    await runner.poll_once(now_ns=1)  # first batch OK
-    await runner.poll_once(now_ns=2)  # broker dies here -> degraded, no raise
-    assert consumer.watchdog is not None
-    assert consumer.watchdog.health(now_ns=3).degraded is True
-    # a fresh attach succeeds again (the loop's job in run_forever)
-    connection.fail_attach = False
-    connection.subscription = FakePullSubscription(batches=[])
-    assert await runner.start() is True
-
-
-# ── STEP 2 B3: offline PIT adapter smoke ─────────────────────────────
-
-
-def _make_ohlcv_parquet(directory, ticker: str, rows: list[tuple[str, float]]) -> None:
-    import datetime as dt
-
-    import duckdb
-
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{ticker}_1h.parquet"
-    connection = duckdb.connect()
-    try:
-        connection.execute(
-            "CREATE TABLE ticks (Date TIMESTAMP, Open DOUBLE, High DOUBLE, Low DOUBLE, "
-            "Close DOUBLE, Volume BIGINT)"
-        )
-        for iso, close in rows:
-            stamp = dt.datetime.fromisoformat(iso)
-            connection.execute(
-                "INSERT INTO ticks VALUES (?, ?, ?, ?, ?, ?)",
-                [stamp, close, close, close, close, 1000],
+    pool = FakePool(trace, fail_at="write" if failure == "persist" else None)
+    runner = make_runner(stream, pool)
+    with pytest.raises(RuntimeError, match="retry budget exhausted"):
+        async with asyncio.timeout(1):
+            await run_forever(
+                runner, stop=asyncio.Event(), retry_min_s=0.001, retry_max_s=0.002, max_retries=2
             )
-        connection.execute(f"COPY ticks TO '{path}' (FORMAT PARQUET)")
-    finally:
-        connection.close()
+    marker = {"attach": f"info:{SIGNALS_STREAM}:trading", "fetch": "fetch", "persist": "rollback"}
+    assert trace.count(marker[failure]) == 3
+    assert not runner.subscribed and all(not m.acked and not m.termed for m in messages)
 
 
-def test_eval_intel_shadow_markout_smoke(good_payload, tmp_path) -> None:
-    """End-to-end offline: JSONL log + OHLCV parquet -> deterministic JSON."""
-    import datetime as dt
+async def test_quiet_pull_does_not_reset_the_database_failure_budget() -> None:
+    trace: list[str] = []
+    first, redelivery = FakeMessage(trace), FakeMessage(trace)
+    pool = FakePool(trace, fail_at="write")
+    runner = make_runner(FakeJetStream(trace, batches=[[first], [], [redelivery]]), pool)
+    with pytest.raises(RuntimeError, match="retry budget exhausted"):
+        async with asyncio.timeout(1):
+            await run_forever(runner, stop=asyncio.Event(), retry_min_s=0.001, max_retries=1)
+    assert trace.count("fetch") == 3 and trace.count("rollback") == 2
+    assert not first.acked and not redelivery.acked
 
-    from core.events.intel_bridge import AdvisorySignal
-    from core.events.intel_shadow_runner import IntelShadowRunner
 
-    signal = AdvisorySignal.model_validate(json.loads(good_payload))
-    log_path = tmp_path / "logs" / "decisions.jsonl"
-    runner = IntelShadowRunner(
-        connection=None,
-        consumer=IntelSignalConsumer(),
-        shadow_log_path=log_path,
-        quote_synthetic=True,
+async def test_committed_redelivery_resets_the_retry_budget() -> None:
+    trace: list[str] = []
+    stop = asyncio.Event()
+    pool = FakePool(trace)
+    next_revision = canonical_bytes(replace(_GOOD_SIGNAL, revision=2))
+    deliveries = [
+        FakeMessage(trace, payload)
+        for payload in (_GOOD_PAYLOAD, _GOOD_PAYLOAD, next_revision, next_revision)
+    ]
+
+    class RecoveringStream(FakeJetStream):
+        async def fetch(self, *, batch: int, timeout: float) -> list[FakeMessage]:
+            attempt = len(self.requested_batches)
+            pool.fail_at = "write" if attempt in (0, 2) else None
+            if attempt == 3:
+                pool.before_commit = stop.set
+            return await super().fetch(batch=batch, timeout=timeout)
+
+    runner = make_runner(RecoveringStream(trace, batches=[[m] for m in deliveries]), pool)
+    async with asyncio.timeout(1):
+        await run_forever(runner, stop=stop, retry_min_s=0.001, max_retries=1)
+    assert [message.acked for message in deliveries] == [False, True, False, True]
+    assert trace.count("rollback") == trace.count("commit") == 2
+    assert not runner.subscribed
+
+
+async def test_closed_nats_client_ends_the_loop_without_further_attach() -> None:
+    trace: list[str] = []
+    runner = make_runner(FakeJetStream(trace, is_connected=False, is_closed=True), FakePool(trace))
+    with pytest.raises(RuntimeError, match="NATS connection closed"):
+        await run_forever(runner, stop=asyncio.Event())
+    assert not runner.subscribed and len(trace) == 1 and trace[0].startswith("clock:")
+
+
+async def test_observer_uses_finite_nats_reconnect(monkeypatch: pytest.MonkeyPatch) -> None:
+    repository = AsyncMock()
+    client = AsyncMock()
+    monkeypatch.setenv("ORACLE_MODE", "research")
+    monkeypatch.setenv("ORACLE_INTEL_SHADOW_DSN", "mock Intel writer")
+    monkeypatch.setenv("ORACLE_NATS__URL", "mock NATS")
+    monkeypatch.setattr(
+        "intel_bridge.shadow_runner.PostgresShadowRepository.create",
+        AsyncMock(return_value=repository),
     )
-    from core.events.intel_bridge import IntelAdvisoryGate
+    monkeypatch.setattr("intel_bridge.shadow_runner.NatsClient", lambda: client)
+    monkeypatch.setattr("intel_bridge.shadow_runner.run_forever", AsyncMock())
 
-    gate_decision = IntelAdvisoryGate().evaluate(signal, now_ns=signal.ts_published_ns + 1)
-    decision = runner.shadow_log(signal, gate_decision)
-    assert decision["executables"], "gate decision must carry the tradable asset view"
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    log_path.write_text(json.dumps(decision, sort_keys=True) + "\n", encoding="utf-8")
-
-    # real PIT feed: parquet timestamps are second-granular while the signal
-    # instant carries sub-second precision, so anchor the t0 bar a full second
-    # AFTER published (first at-or-after = t0 bar), and the 15m+ bar after that.
-    published_utc = dt.datetime.fromtimestamp(signal.ts_published_ns / 1e9, tz=dt.UTC)
-    stamp = (published_utc + dt.timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
-    after = (published_utc + dt.timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
-    ohlcv = tmp_path / "ohlcv"
-    _make_ohlcv_parquet(ohlcv, "NVDA", [(stamp, 160.0), (after, 156.8)])
-
-    sys.path.insert(0, str(REPO_ROOT))
-    import importlib
-
-    adapter = importlib.import_module("scripts.eval_intel_shadow_markout")
-    report_path = tmp_path / "report.json"
-    code = adapter.main(
-        ["--shadow-log", str(log_path), "--ohlcv-dir", str(ohlcv), "--report", str(report_path)]
-    )
-    assert code == 0
-    report = json.loads(report_path.read_text())
-    assert report["ok"] is True
-    assert report["measured_signals"] == 1
-    assert report["quote_synthetic_decisions"] == 1
-    assert report["price_points"] >= 2
-    key = f"{signal.event_type}|INSTITUTIONAL_CONFIRMED|15m"
-    assert key in report["summary"]
-    entry = report["summary"][key]
-    assert entry["measured"] == 1  # reanchored t0=160.0 -> tn=156.8
-    # bearish expectation (expected_sign=-1) on a -2% move: signed markout +2%
-    assert entry["gross_mean"] == pytest.approx(0.02, abs=1e-6)
-    assert entry["hit_rate"] == 1.0
-    # determinism: same inputs -> same report bytes
-    adapter.main(
-        ["--shadow-log", str(log_path), "--ohlcv-dir", str(ohlcv), "--report", str(report_path)]
-    )
-    assert json.loads(report_path.read_text()) == report
+    args = argparse.Namespace(nats_url=None, durable="trading", synthetic_quotes=False)
+    assert await _run(args) == 0
+    assert client.connect.await_args.kwargs["max_reconnect_attempts"] == 5
+    client.close.assert_awaited_once()
+    repository.close.assert_awaited_once()
 
 
-async def test_fetch_failure_clears_subscription_for_reconnect(good_payload: bytes) -> None:
-    """A non-timeout fetch failure must make run_forever re-attach durable."""
-    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
-    subscription = FakePullSubscription(
-        batches=[[FakeMessage(good_payload, "intel.shock.NVDA")]], fail_after=1
-    )
-    connection = FakeConnection(subscription=subscription)
-    runner = IntelShadowRunner(connection=connection, consumer=consumer)
-    assert await runner.start() is True
-    await runner.poll_once(now_ns=1)
-    assert runner.subscribed is True
-    await runner.poll_once(now_ns=2)
-    assert runner.subscribed is False
-    assert runner.subscription is None
-    connection.subscription = FakePullSubscription(batches=[])
-    assert await runner.start() is True
-    assert runner.subscribed is True
+@pytest.mark.parametrize("mode", ["SHADOW", "EVALUATION", "FUNDED", "LIVE", "frozen"])
+async def test_observer_cannot_enable_frozen_trading_modes(
+    mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ORACLE_MODE", mode)
+    monkeypatch.setenv("ORACLE_INTEL_SHADOW_DSN", "mock writer")
+    monkeypatch.setenv("ORACLE_NATS__URL", "mock NATS")
+
+    def never_connect() -> None:
+        pytest.fail("frozen mode must be refused before I/O")
+
+    monkeypatch.setattr("intel_bridge.shadow_runner.PostgresShadowRepository.create", never_connect)
+    monkeypatch.setattr("intel_bridge.shadow_runner.NatsClient", never_connect)
+    assert await _run(argparse.Namespace(nats_url=None)) == 2
+
+
+async def test_observer_never_falls_back_to_a_paper_dsn(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ORACLE_MODE", "research")
+    monkeypatch.delenv("ORACLE_INTEL_SHADOW_DSN", raising=False)
+    monkeypatch.setenv("ORACLE_PAPER_POSTGRES_DSN", "mock paper writer")
+    monkeypatch.setenv("ORACLE_PAPER_READ_DSN", "mock paper reader")
+    monkeypatch.setenv("ORACLE_NATS__URL", "mock NATS")
+
+    def never_connect() -> None:
+        pytest.fail("an Intel writer identity must be explicitly configured")
+
+    monkeypatch.setattr("intel_bridge.shadow_runner.PostgresShadowRepository.create", never_connect)
+    monkeypatch.setattr("intel_bridge.shadow_runner.NatsClient", never_connect)
+    assert await _run(argparse.Namespace(nats_url=None)) == 2

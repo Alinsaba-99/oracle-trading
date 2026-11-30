@@ -25,12 +25,6 @@ class PostgresSettings(BaseModel):
     timeout: float = Field(default=5.0, ge=0)
 
 
-class PluginSettings(BaseModel):
-    enabled: bool = True
-    paths: list[str] = Field(default=["plugins"])
-    auto_discover: bool = True
-
-
 class AnalyticsSettings(BaseModel):
     """Configuration for analytics subsystem."""
 
@@ -71,6 +65,5 @@ class OracleSettings(BaseSettings):
     nats: NATSSettings = NATSSettings()
     questdb: QuestDBSettings = QuestDBSettings()
     postgres: PostgresSettings = PostgresSettings()
-    plugins: PluginSettings = PluginSettings()
     analytics: AnalyticsSettings = AnalyticsSettings()
     backtest: BacktestSettings = BacktestSettings()

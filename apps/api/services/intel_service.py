@@ -1,182 +1,425 @@
-"""Passive read models for the oracle-intel control plane."""
+"""Passive Intel control plane; PostgreSQL alone supplies shadow observations."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import pathlib
-import urllib.error
+import re
 import urllib.parse
 import urllib.request
-from collections import Counter
-from datetime import UTC, datetime, timedelta
+from dataclasses import asdict
+from http.client import HTTPException
+from time import time_ns
 from typing import Any
+
+from intel_bridge.markout import DEFAULT_REPORT_PATH, SURVIVORSHIP_BIAS_STATUS
+from intel_bridge.reader import (
+    DECISION_COLUMNS,
+    ReaderUnavailableError,
+    decode_decision_row,
+    reader_connection,
+)
+
+_NS_PER_SECOND = 1_000_000_000
+_WINDOWS_S = {"1h": 3600, "24h": 86400, "7d": 7 * 86400}
+_STALE_AFTER_S = 6 * 3600  # Same freshness threshold as the observation watchdog.
+_SHADOW_ERROR = "Intel PostgreSQL read unavailable"
+_SOURCE = "postgresql"
+_VIEW_ERRORS = (
+    ReaderUnavailableError,
+    KeyError,
+    ValueError,
+    TypeError,
+    RecursionError,
+    OverflowError,
+)
+
+# Freshness excludes revisions/decisions that cannot refresh the observer's watchdog.
+_DECISION_HEALTH_SQL = """
+SELECT count(*) AS decisions, max(ts_received_ns) AS latest_ts_received_ns,
+       max(decision_time_ns) AS latest_decision_time_ns,
+       max(ts_received_ns) FILTER (WHERE action IN (
+           'ACCEPTED_ENTRY', 'TREATED_AS_UPDATE', 'DEFERRED_QUOTE',
+           'REJECTED_CONFLUENCE', 'IGNORED_DOMAIN'
+       )) AS latest_current_ts_received_ns
+FROM intel_shadow.decisions
+"""
+_LATEST_DECISION_SQL = """
+SELECT d.signal_id::text AS signal_id, revision FROM intel_shadow.decisions AS d
+ORDER BY ts_received_ns DESC, d.signal_id, revision DESC LIMIT 1
+"""
+_QUARANTINE_HEALTH_SQL = """
+SELECT count(*) AS count, max(ts_received_ns) AS latest_ts_received_ns
+FROM intel_shadow.quarantine
+"""
+_FUNNEL_SQL = """
+SELECT action, count(*) AS count FROM intel_shadow.decisions
+WHERE ts_received_ns BETWEEN $1 AND $2 GROUP BY action ORDER BY action
+"""
+_QUARANTINE_WINDOW_SQL = """
+SELECT count(*) FROM intel_shadow.quarantine WHERE ts_received_ns BETWEEN $1 AND $2
+"""
+_SIGNALS_SQL = f"""
+SELECT {DECISION_COLUMNS}
+FROM intel_shadow.decisions AS d
+ORDER BY ts_received_ns DESC, d.signal_id, revision DESC LIMIT $1
+"""
+
+
+def _age_s(now_ns: int, stamp_ns: int | None) -> float | None:
+    if stamp_ns is None or stamp_ns > now_ns:
+        return None
+    return (now_ns - stamp_ns) / _NS_PER_SECOND
+
+
+def _count(value: object) -> int | None:
+    return value if type(value) is int and value >= 0 else None
+
+
+def _signal_item(row: dict[str, Any]) -> dict[str, Any]:
+    stored = decode_decision_row(row)
+    signal = stored.signal
+    return {
+        "signal_id": signal.signal_id,
+        "revision": signal.revision,
+        "ts_event_ns": signal.ts_event_ns,
+        "ts_ingest_ns": signal.ts_ingest_ns,
+        "ts_triaged_ns": signal.ts_triaged_ns,
+        "ts_published_ns": signal.ts_published_ns,
+        "ts_received_ns": stored.ts_received_ns,
+        "decision_time_ns": stored.decision_time_ns,
+        "expires_at_ns": signal.expires_at_ns,
+        "action": stored.action.value,
+        "confluence_status": stored.confluence_status.value,
+        "confidence": stored.confidence,
+        "advisory_multiplier": stored.advisory_multiplier,
+        "quote_synthetic": stored.quote_synthetic,
+        "cluster_id": signal.cluster_id,
+        "lane": signal.lane,
+        "vertical": signal.vertical,
+        "event_type": signal.event_type,
+        "verify_state": signal.verify_state,
+        "verify_score": signal.verify_score,
+        "source_credibility": signal.source_credibility,
+        "novelty_score": signal.novelty_score,
+        "direction": signal.direction,
+        "reasons": list(stored.reasons),
+        "decision_assets": [asdict(asset) for asset in stored.assets],
+        "asset_count": len(signal.assets),
+        "assets": [
+            {
+                "signal_id": signal.signal_id,
+                "ticker": asset.ticker,
+                "venue_track": asset.venue_track,
+                "session_state": asset.quote.session_state,
+                "expected_sign": asset.expected_sign,
+                "edge_weight": asset.edge_weight,
+                "executable": asset.quote.executable,
+                "quote_ts_ns": asset.quote.quote_ts_ns,
+            }
+            for asset in signal.assets
+        ],
+    }
 
 
 class IntelReadService:
-    """Read QuestDB, NATS monitoring and shadow JSONL without side effects."""
+    """Read dedicated PostgreSQL snapshots, QuestDB, and NATS HTTP monitoring."""
 
     def __init__(
         self,
         *,
+        paper_read_dsn: str = "",
         questdb_url: str = "http://127.0.0.1:9000",
         nats_monitor_url: str = "http://127.0.0.1:8222",
-        shadow_log_path: str | pathlib.Path = "logs/intel_shadow/decisions.jsonl",
         runner_state_path: str | pathlib.Path = "../oracle-intel/.ig0/live/runner-state.json",
+        markout_report_path: str | pathlib.Path = DEFAULT_REPORT_PATH,
         autopilot_status_path: str | pathlib.Path = "docs/ORACLE_AUTOPILOT_STATUS.md",
         timeout_s: float = 2.0,
     ) -> None:
+        self._paper_read_dsn = paper_read_dsn.strip()
         self.questdb_url = questdb_url.rstrip("/")
         self.nats_monitor_url = nats_monitor_url.rstrip("/")
-        self.shadow_log_path = pathlib.Path(shadow_log_path)
         self.runner_state_path = pathlib.Path(runner_state_path)
+        self.markout_report_path = pathlib.Path(markout_report_path)
         self.autopilot_status_path = pathlib.Path(autopilot_status_path)
         self.timeout_s = timeout_s
 
-    def _http_json(self, url: str) -> tuple[dict[str, Any] | None, str | None]:
+    def _http_json(self, url: str) -> dict[str, Any] | None:
         try:
             with urllib.request.urlopen(url, timeout=self.timeout_s) as response:
-                value = json.loads(response.read().decode("utf-8"))
-            return value if isinstance(value, dict) else None, None
-        except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
-            return None, str(exc)
+                value = json.loads(response.read())
+            return value if isinstance(value, dict) else None
+        except (OSError, HTTPException, ValueError, RecursionError):
+            return None  # Transport diagnostics can include configured endpoints/credentials.
 
-    def quest(self, query: str) -> tuple[list[dict[str, Any]], str | None]:
+    def _quest(self, query: str) -> list[dict[str, Any]] | None:
         url = f"{self.questdb_url}/exec?{urllib.parse.urlencode({'query': query})}"
-        document, error = self._http_json(url)
-        if error or document is None:
-            return [], error or "invalid QuestDB response"
-        columns = [item["name"] for item in document.get("columns", [])]
-        return [dict(zip(columns, row, strict=False)) for row in document.get("dataset", [])], None
+        document = self._http_json(url)
+        if document is None or "error" in document:
+            return None
+        columns = document.get("columns")
+        data = document.get("dataset")
+        if not isinstance(columns, list) or not isinstance(data, list) or not columns:
+            return None
+        names: list[str] = []
+        for column in columns:
+            if not isinstance(column, dict) or not isinstance(name := column.get("name"), str):
+                return None
+            names.append(name)
+        if len(set(names)) != len(names) or any(
+            not isinstance(row, list) or len(row) != len(names) for row in data
+        ):
+            return None
+        return [dict(zip(names, row, strict=True)) for row in data]
 
-    def _decisions(self) -> list[dict[str, Any]]:
-        if not self.shadow_log_path.is_file():
-            return []
-        decisions: list[dict[str, Any]] = []
-        for line in self.shadow_log_path.read_text(encoding="utf-8").splitlines():
-            try:
-                value = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(value, dict):
-                decisions.append(value)
-        return decisions
+    def _quest_count(self, table: str) -> int | None:
+        rows = self._quest(f"SELECT count() AS count FROM {table}")
+        return _count(rows[0].get("count")) if rows and len(rows) == 1 else None
 
-    def health(self) -> dict[str, Any]:
-        jsz, nats_error = self._http_json(f"{self.nats_monitor_url}/jsz")
-        raw, quest_error = self.quest("SELECT count() AS count FROM intel_raw_events")
-        signals, signals_error = self.quest("SELECT count() AS count FROM intel_signals")
-        triage, triage_error = self.quest("SELECT count() AS count FROM intel_triage_results")
-        runner: dict[str, Any] | None = None
-        runner_error: str | None = None
+    def _nats_metrics(self) -> dict[str, int | None]:
+        jsz = self._http_json(f"{self.nats_monitor_url}/jsz") or {}
+        return {key: _count(jsz.get(key)) for key in ("streams", "consumers", "messages")}
+
+    def _runner_state(self) -> dict[str, int | None] | None:
         try:
-            runner = json.loads(self.runner_state_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            runner_error = str(exc)
-        decisions = self._decisions()
-        latest_shadow_ns = max(
-            (int(item.get("ts_received_ns", 0)) for item in decisions), default=None
+            state = json.loads(self.runner_state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            return None
+        if not isinstance(state, dict):
+            return None
+        sources = state.get("sources")
+        if isinstance(sources, list):
+            return {"source_count": len(sources)}
+        if state.get("schema_version") == "intel.runner-state.v1" and isinstance(
+            state.get("state"), dict
+        ):
+            # This producer file persists dedup state, not the configured source population.
+            return {"source_count": None}
+        return None
+
+    async def _shadow_health(self) -> tuple[dict[str, Any], str, str | None]:
+        decisions: dict[str, Any] = dict.fromkeys(
+            (
+                "decisions",
+                "latest_ts_received_ns",
+                "latest_decision_time_ns",
+                "latest_current_ts_received_ns",
+            )
         )
-        components = {
-            "nats_monitor": "ok" if jsz is not None else "unreachable",
-            "questdb_raw": "ok" if quest_error is None else "unreachable",
-            "questdb_signals": "ok" if signals_error is None else "unreachable",
-            "questdb_triage": "ok" if triage_error is None else "unreachable",
-            "runner_state": "ok" if runner is not None else "unreachable",
-            "shadow_log": "ok" if self.shadow_log_path.is_file() else "unreachable",
+        quarantine: dict[str, Any] = {"count": None, "latest_ts_received_ns": None}
+        latest = None
+        error = None
+        try:
+            async with reader_connection(self._paper_read_dsn, timeout_s=self.timeout_s) as conn:
+                sums = await conn.fetchrow(_DECISION_HEALTH_SQL)
+                recent = await conn.fetchrow(_LATEST_DECISION_SQL)
+                quarantined = await conn.fetchrow(_QUARANTINE_HEALTH_SQL)
+                if sums is None or quarantined is None:
+                    raise ReaderUnavailableError(_SHADOW_ERROR)
+            decisions.update(dict(sums))
+            quarantine.update(dict(quarantined))
+            latest = recent
+        except ReaderUnavailableError:
+            error = _SHADOW_ERROR
+
+        as_of_ns = time_ns()
+        current_ns = decisions["latest_current_ts_received_ns"]
+        current_age_s = _age_s(as_of_ns, current_ns)
+        quarantine["age_s"] = _age_s(as_of_ns, quarantine["latest_ts_received_ns"])
+        if error:
+            feed_status = "unavailable"
+        elif any(
+            stamp is not None and stamp > as_of_ns
+            for stamp in (
+                decisions["latest_ts_received_ns"],
+                decisions["latest_decision_time_ns"],
+                quarantine["latest_ts_received_ns"],
+            )
+        ):
+            feed_status = "clock_skew"
+        elif quarantine["latest_ts_received_ns"] is not None and (
+            current_ns is None or quarantine["latest_ts_received_ns"] >= current_ns
+        ):
+            feed_status = "quarantined"
+        elif current_age_s is None:
+            feed_status = "no_current_signal"
+        elif current_age_s >= _STALE_AFTER_S:
+            feed_status = "stale"
+        else:
+            feed_status = "ok"
+        return (
+            {
+                **decisions,
+                "source": _SOURCE,
+                "as_of_ns": as_of_ns,
+                "latest_signal_id": latest["signal_id"] if latest is not None else None,
+                "latest_revision": latest["revision"] if latest is not None else None,
+                "latest_age_s": _age_s(as_of_ns, decisions["latest_ts_received_ns"]),
+                "latest_current_age_s": current_age_s,
+                "stale_after_s": _STALE_AFTER_S,
+                "quarantine": quarantine,
+            },
+            feed_status,
+            error,
+        )
+
+    async def health(self) -> dict[str, Any]:
+        nats, raw, signals, triage, runner, shadow = await asyncio.gather(
+            asyncio.to_thread(self._nats_metrics),
+            asyncio.to_thread(self._quest_count, "intel_raw_events"),
+            asyncio.to_thread(self._quest_count, "intel_signals"),
+            asyncio.to_thread(self._quest_count, "intel_triage_results"),
+            asyncio.to_thread(self._runner_state),
+            self._shadow_health(),
+        )
+        shadow_metrics, feed_status, shadow_error = shadow
+        errors = {
+            "nats_monitor": "NATS monitoring unavailable" if None in nats.values() else None,
+            "questdb_raw": "QuestDB raw count unavailable" if raw is None else None,
+            "questdb_signals": "QuestDB signal count unavailable" if signals is None else None,
+            "questdb_triage": "QuestDB triage count unavailable" if triage is None else None,
+            "runner_state": "Runner state unavailable" if runner is None else None,
+            "intel_shadow": shadow_error,
         }
+        components = {name: "unreachable" if error else "ok" for name, error in errors.items()}
+        components["shadow_feed"] = feed_status
         return {
             "status": "ok" if all(value == "ok" for value in components.values()) else "degraded",
             "components": components,
-            "nats": {
-                "streams": jsz.get("streams") if jsz else None,
-                "consumers": jsz.get("consumers") if jsz else None,
-                "messages": jsz.get("messages") if jsz else None,
-            },
-            "questdb": {
-                "raw_events": raw[0].get("count", 0) if raw else None,
-                "signals": signals[0].get("count", 0) if signals else None,
-                "triage_results": triage[0].get("count", 0) if triage else None,
-            },
+            "nats": nats,
+            "questdb": {"raw_events": raw, "signals": signals, "triage_results": triage},
             "runner_state": runner,
-            "shadow_log": {
-                "path": str(self.shadow_log_path),
-                "decisions": len(decisions),
-                "latest_ts_received_ns": latest_shadow_ns,
-            },
+            "intel_shadow": shadow_metrics,
             "collector_health": {
-                "available": quest_error is None,
-                "source_count": len((runner or {}).get("sources", [])) if runner else None,
+                "available": raw is not None,
+                "source_count": runner["source_count"] if runner is not None else None,
             },
-            "errors": {
-                "nats": nats_error,
-                "questdb_signals": signals_error,
-                "questdb_triage": triage_error,
-                "runner_state": runner_error,
-            },
+            "errors": errors,
         }
 
-    def funnel(self, window: str = "24h") -> dict[str, Any]:
-        seconds = {"1h": 3600, "24h": 86400, "7d": 7 * 86400}.get(window, 86400)
-        since = int((datetime.now(UTC) - timedelta(seconds=seconds)).timestamp() * 1_000_000_000)
-        rows, error = self.quest(
+    def _quest_funnel(self, since_ns: int, as_of_ns: int) -> list[dict[str, Any]] | None:
+        rows = self._quest(
             "SELECT source_id, decision, count() AS count FROM intel_triage_results "
-            f"WHERE ts_triaged_ns >= {since} GROUP BY source_id, decision"
+            f"WHERE ts_triaged_ns >= {since_ns} AND ts_triaged_ns <= {as_of_ns} "
+            "GROUP BY source_id, decision"
         )
-        decisions = self._decisions()
-        counts = Counter(item.get("decision", "UNKNOWN") for item in decisions)
+        if rows is None or any(
+            not isinstance(row.get("source_id"), str)
+            or not isinstance(row.get("decision"), str)
+            or _count(row.get("count")) is None
+            for row in rows
+        ):
+            return None
+        return rows
+
+    async def _shadow_funnel(
+        self, since_ns: int, as_of_ns: int
+    ) -> tuple[dict[str, int] | None, int | None]:
+        try:
+            async with reader_connection(self._paper_read_dsn, timeout_s=self.timeout_s) as conn:
+                rows = await conn.fetch(_FUNNEL_SQL, since_ns, as_of_ns)
+                count = await conn.fetchval(_QUARANTINE_WINDOW_SQL, since_ns, as_of_ns)
+            return {row["action"]: row["count"] for row in rows}, count
+        except ReaderUnavailableError:
+            return None, None
+
+    async def funnel(self, window: str = "24h") -> dict[str, Any]:
+        window = window if window in _WINDOWS_S else "24h"
+        as_of_ns = time_ns()
+        since_ns = as_of_ns - _WINDOWS_S[window] * _NS_PER_SECOND
+        rows, (counts, quarantine_count) = await asyncio.gather(
+            asyncio.to_thread(self._quest_funnel, since_ns, as_of_ns),
+            self._shadow_funnel(since_ns, as_of_ns),
+        )
+        producer_attention = {row["decision"] for row in rows or [] if row["count"] > 0}
+        attention = [
+            name
+            for name in ("NO_ENTITY", "REJECTED_FAKE", "ARCHIVED_ONLY")
+            if name in producer_attention
+        ]
+        if quarantine_count:
+            attention.append("QUARANTINE")
+        errors = {
+            "questdb": "QuestDB triage funnel unavailable" if rows is None else None,
+            "intel_shadow": _SHADOW_ERROR if counts is None else None,
+        }
+        error = errors["intel_shadow"] or errors["questdb"]
         return {
-            "window": window if window in {"1h", "24h", "7d"} else "24h",
+            "status": "degraded" if error else "ok",
+            "window": window,
+            "since_ns": since_ns,
+            "as_of_ns": as_of_ns,
+            "source": _SOURCE,
             "questdb": rows,
-            "post_dedup": dict(sorted(counts.items())),
-            "attention": [
-                name for name in ("NO_ENTITY", "REJECTED_FAKE", "ARCHIVED_ONLY") if counts[name]
-            ],
+            "post_dedup": counts,
+            "quarantine_count": quarantine_count,
+            "attention": attention if attention or error is None else None,
             "error": error,
+            "errors": errors,
         }
 
-    def signals(self, limit: int = 50) -> dict[str, Any]:
+    async def signals(self, limit: int = 50) -> dict[str, Any]:
         limit = max(1, min(limit, 200))
-        rows, error = self.quest(
-            "SELECT signal_id, cluster_id, event_type, verify_state, verify_score, "
-            "source_credibility, novelty_score, direction, asset_count, ts_published_ns "
-            f"FROM intel_signals ORDER BY ts_published_ns DESC LIMIT {limit}"
-        )
-        assets, asset_error = self.quest(
-            "SELECT signal_id, ticker, venue_track, session_state, expected_sign, "
-            "edge_weight, executable "
-            f"FROM intel_signal_assets ORDER BY signal_id LIMIT {limit * 64}"
-        )
-        grouped: dict[str, list[dict[str, Any]]] = {}
-        for asset in assets:
-            grouped.setdefault(str(asset.get("signal_id")), []).append(asset)
-        for row in rows:
-            row["assets"] = grouped.get(str(row.get("signal_id")), [])
-            row["quote_synthetic"] = any(
-                item.get("quote_synthetic") is True
-                for item in self._decisions()
-                if item.get("signal_id") == row.get("signal_id")
-            )
-        return {"limit": limit, "items": rows, "error": error or asset_error}
+        try:
+            async with reader_connection(self._paper_read_dsn, timeout_s=self.timeout_s) as conn:
+                rows = await conn.fetch(_SIGNALS_SQL, limit)
+            items = [_signal_item(dict(row)) for row in rows]
+        except _VIEW_ERRORS:
+            return {
+                "limit": limit,
+                "source": _SOURCE,
+                "status": "unavailable",
+                "items": [],
+                "error": _SHADOW_ERROR,
+            }
+        return {"limit": limit, "source": _SOURCE, "status": "ok", "items": items, "error": None}
 
     def markout(self) -> dict[str, Any]:
-        path = self.shadow_log_path.parent / "markout-report.json"
-        status_path = pathlib.Path("docs/ORACLE_AUTOPILOT_STATUS.md")
+        """Read a labeled, precomputed report; never infer live state from it."""
         gates: dict[str, str] = {}
-        if status_path.is_file():
-            import re
-
-            for match in re.finditer(
-                r"\|\s*(G[0-9]+)[^|]*\|\s*([^|]+)", status_path.read_text(encoding="utf-8")
-            ):
-                gates[match.group(1)] = " ".join(match.group(2).split())
-        if not path.is_file():
-            return {"status": "unavailable", "path": str(path), "summary": {}, "gates": gates}
         try:
-            return {
-                "status": "ok",
-                "path": str(path),
-                "report": json.loads(path.read_text()),
-                "gates": gates,
-            }
-        except (OSError, json.JSONDecodeError) as exc:
-            return {"status": "degraded", "path": str(path), "error": str(exc), "gates": gates}
+            status = self.autopilot_status_path.read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            pass
+        else:
+            for match in re.finditer(r"\|\s*(G[0-9]+)[^|]*\|\s*([^|]+)", status):
+                gates[match.group(1)] = " ".join(match.group(2).split())
+        result: dict[str, Any] = {"source": "precomputed_report", "gates": gates, "report": None}
+        try:
+            report = json.loads(self.markout_report_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {**result, "status": "unavailable"}
+        except (OSError, ValueError, RecursionError):
+            return {**result, "status": "degraded", "error": "Markout report unreadable"}
+        if isinstance(report, dict) and isinstance(report.get("summary"), dict):
+            if report.get("schema_version") == "intel-markout-v2":
+                measurement = report.get("status")
+                expected_ok = measurement in ("measured", "study_only")
+                scope = report.get("scope")
+                total = _count(report.get("total_measured"))
+                if measurement in ("measured", "study_only", "unmeasured") and (
+                    report.get("ok") is expected_ok
+                ):
+                    if "total_measured" not in report or (
+                        isinstance(scope, dict) and scope.get("received_scope") == "unknown_legacy"
+                    ):
+                        return {**result, "status": "historical", "report": report}
+                    study, executable = report.get("study"), report.get("executable")
+                    if isinstance(study, dict) and isinstance(executable, dict):
+                        a = _count(study.get("measured_rows"))
+                        b = _count(executable.get("measured_rows"))
+                        if (
+                            a is not None
+                            and b is not None
+                            and total == a + b
+                            and measurement
+                            == ("measured" if b else "study_only" if a else "unmeasured")
+                            and isinstance(report.get("absence_reasons"), dict)
+                            and report.get("survivorship_bias_status") == SURVIVORSHIP_BIAS_STATUS
+                        ):
+                            status = "ok" if measurement == "measured" else measurement
+                            return {**result, "status": status, "report": report}
+            elif "schema_version" not in report and report.get("ok") is True:
+                return {**result, "status": "historical", "report": report}
+        return {**result, "status": "degraded", "error": "Invalid markout report"}

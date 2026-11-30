@@ -30,6 +30,7 @@ COPY audit/ audit/
 COPY core/ core/
 COPY execution/ execution/
 COPY genetics/ genetics/
+COPY intel_bridge/ intel_bridge/
 COPY market/ market/
 COPY orchestration/ orchestration/
 COPY policy/ policy/

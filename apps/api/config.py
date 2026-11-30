@@ -6,6 +6,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from core.config.storage import PostgresDsn
+from intel_bridge.markout import DEFAULT_REPORT_PATH
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "0:0:0:0:0:0:0:1"}
 
@@ -27,7 +28,7 @@ class APISettings(BaseSettings):
     checkpoint_dir: str = "checkpoints/"
     intel_questdb_url: str = "http://127.0.0.1:9000"
     intel_nats_monitor_url: str = "http://127.0.0.1:8222"
-    intel_shadow_log_path: str = "logs/intel_shadow/decisions.jsonl"
+    intel_markout_report_path: str = DEFAULT_REPORT_PATH
     intel_runner_state_path: str = "../oracle-intel/.ig0/live/runner-state.json"
     intel_autopilot_status_path: str = "docs/ORACLE_AUTOPILOT_STATUS.md"
     # Explicit opt-in for running WITHOUT an API key on a non-loopback

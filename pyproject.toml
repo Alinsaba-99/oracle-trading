@@ -171,7 +171,7 @@ split-on-trailing-comma = false
 "market/sessions.py" = ["ARG001", "ARG002"]
 "market/realtime.py" = ["ARG001"]
 "tests/policy/test_risk_property.py" = ["ARG001", "ARG002", "SIM103"]
-"tests/unit/test_ledger_oms.py" = ["RUF043"]
+"tests/unit/test_replay_store.py" = ["RUF043"]
 "market/macro.py" = ["E501"]
 "scripts/run_paper_session.py" = ["E501"]
 # BL-301: sources/pipeline use a UTC alias pattern (UP017, E402) and class-level
@@ -282,7 +282,7 @@ exclude_also = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["application*", "core*", "market*", "analytics*", "execution*", "genetics*", "research*", "agents*", "audit*", "policy*", "orchestration*", "alerting*", "apps*"]
+include = ["application*", "core*", "market*", "analytics*", "execution*", "genetics*", "research*", "agents*", "audit*", "policy*", "orchestration*", "alerting*", "apps*", "intel_bridge*"]
 exclude = ["tests*", "archive*"]
 
 [tool.uv.sources]
@@ -320,7 +320,8 @@ dev = [
 #   market, execution           (market -> core only; execution -> core/application)
 #   policy                      (TODO(P2): OrderRequest port in application)
 #   analytics, genetics         (TODO(P2): parity port, SearchStrategy port)
-#   agents                      (intelligence plane)
+#   agents                      (desk, transitional)
+#   intel_bridge                (one-way, observation-only Intel consumer)
 #   apps                        (composition root — unrestricted)
 
 [tool.importlinter]
@@ -334,6 +335,7 @@ root_packages = [
     "genetics",
     "agents",
     "apps",
+    "intel_bridge",
 ]
 
 # core is the kernel: it must not import any other first-party package.
@@ -350,6 +352,7 @@ forbidden_modules = [
     "genetics",
     "agents",
     "apps",
+    "intel_bridge",
 ]
 
 # application/contracts are inward-facing types owned by nobody else.
@@ -366,6 +369,7 @@ forbidden_modules = [
     "genetics",
     "agents",
     "apps",
+    "intel_bridge",
 ]
 
 # market data is below research: it may depend on core only.
@@ -381,6 +385,7 @@ forbidden_modules = [
     "genetics",
     "agents",
     "apps",
+    "intel_bridge",
 ]
 
 # execution may depend on core and application contracts only.
@@ -396,3 +401,15 @@ forbidden_modules = [
     "agents",
     "apps",
 ]
+
+[[tool.importlinter.contracts]]
+name = "execution and policy cannot consume Intel advice"
+type = "forbidden"
+source_modules = ["execution", "policy"]
+forbidden_modules = ["intel_bridge"]
+
+[[tool.importlinter.contracts]]
+name = "Intel observation cannot import financial execution"
+type = "forbidden"
+source_modules = ["intel_bridge"]
+forbidden_modules = ["execution", "policy", "agents", "apps"]

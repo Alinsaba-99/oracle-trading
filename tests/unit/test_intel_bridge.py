@@ -1,445 +1,326 @@
-"""BL-746/747/750: intel shadow bridge consumer, gate and watchdog.
-
-The frozen payloads come from ``oracle-intel`` (repo sibling) and are
-committed verbatim under ``tests/fixtures/``; a copy drift is a build
-failure on both sides (see ``test_consumer_snapshot_matches_intel_fixture``).
-"""
+"""Contract parity, the observation-only gate and the fail-closed watchdog."""
 
 from __future__ import annotations
 
 import json
-import pathlib
-import shutil
+from dataclasses import FrozenInstanceError
+from hashlib import sha256
+from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
-
-from core.events.intel_bridge import (
-    CONFIDENCE_CAP_BY_VERIFY_STATE,
-    IGNORED_VENUE_TRACKS,
-    ROUTABLE_VENUE_TRACKS,
-    AdvisoryAction,
-    AdvisorySignal,
-    BridgeWatchdog,
-    IntelAdvisoryGate,
-    IntelSignalConsumer,
-    SignalDedup,
+from intel_contracts import (
+    SESSION_STATES,
+    ContractError,
+    ImpactedAsset,
+    QuoteSnapshot,
+    ShockSignal,
+    canonical_bytes,
+    closed_quote,
+    make_shock_signal,
+    quote_from_book,
 )
+from intel_contracts.vocab import NS_PER_SEC
+from msgspec.structs import replace
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-LOCAL_FIXTURE = pathlib.Path(__file__).resolve().parents[1] / "fixtures" / "bridge_snapshots.json"
-INTEL_FIXTURE = REPO_ROOT.parent / "oracle-intel" / "tests" / "fixtures" / "bridge_snapshots.json"
+from intel_bridge.contracts import ReceivedSignal, decode_shock_signal
+from intel_bridge.gate import AdvisoryAction, ConfluenceStatus, IntelAdvisoryGate
+from intel_bridge.reader import ReaderRoleError, verify_reader
+from intel_bridge.watchdog import BridgeHealth, BridgeWatchdog
+
+_ROOT = Path(__file__).resolve().parents[2]
+_FIXTURE = _ROOT / "tests/fixtures/bridge_snapshots.json"
 
 
-def _load_snapshots() -> dict:
-    """Load the committed copy; sync from the intel repo when both exist."""
+def fixture_payload(case: str = "institutional_executable") -> bytes:
+    return canonical_bytes(json.loads(_FIXTURE.read_bytes())["cases"][case]["signal"])
 
-    if LOCAL_FIXTURE.is_file():
-        return json.loads(LOCAL_FIXTURE.read_text())
-    assert INTEL_FIXTURE.is_file(), (
-        "tests/fixtures/bridge_snapshots.json missing; run "
-        "`uv run python -m tests.bridge_snapshots` in ../oracle-intel and copy it"
+
+@pytest.fixture
+def signal() -> ShockSignal:
+    return decode_shock_signal(fixture_payload())
+
+
+def make_signal_at(
+    source: ShockSignal,
+    assets: list[ImpactedAsset],
+    *,
+    ts_published_ns: int | None = None,
+    half_life_sec: int | None = None,
+) -> ShockSignal:
+    # Use the actual factory for re-deriving the immutable signal identity.
+    return make_shock_signal(
+        cluster_id=source.cluster_id,
+        ts_event_ns=source.ts_event_ns,
+        ts_ingest_ns=source.ts_ingest_ns,
+        ts_triaged_ns=source.ts_triaged_ns,
+        ts_published_ns=source.ts_published_ns if ts_published_ns is None else ts_published_ns,
+        lane=source.lane,
+        vertical=source.vertical,
+        event_type=source.event_type,
+        verify_state=source.verify_state,
+        verify_score=source.verify_score,
+        source_credibility=source.source_credibility,
+        novelty_score=source.novelty_score,
+        direction=source.direction,
+        half_life_sec=source.half_life_sec if half_life_sec is None else half_life_sec,
+        assets=assets,
+        analog_summary=source.analog_summary,
+        revision=source.revision,
     )
-    return json.loads(INTEL_FIXTURE.read_text())
 
 
-def _payload(snapshots: dict, case: str) -> bytes:
-    return json.dumps(snapshots["cases"][case]["signal"]).encode("utf-8")
-
-
-@pytest.fixture(scope="module")
-def snapshots() -> dict:
-    return _load_snapshots()
-
-
-@pytest.fixture(scope="module")
-def sync_fixture(snapshots: dict) -> None:  # noqa: ARG001
-    """Keep the committed copy byte-identical to the intel repo's fixture."""
-
-    if INTEL_FIXTURE.is_file():
-        LOCAL_FIXTURE.parent.mkdir(parents=True, exist_ok=True)
-        if LOCAL_FIXTURE.is_file():
-            assert LOCAL_FIXTURE.read_bytes() == INTEL_FIXTURE.read_bytes(), (
-                "bridge_snapshots.json drifted from ../oracle-intel; re-copy it"
-            )
-        else:
-            shutil.copyfile(INTEL_FIXTURE, LOCAL_FIXTURE)
-
-
-# ── BL-746: decoding & tripwire ───────────────────────────────────────
-
-
-def test_field_set_is_the_frozen_bridge_contract(snapshots: dict) -> None:
-    signal = AdvisorySignal.model_validate(snapshots["cases"]["institutional_executable"]["signal"])
-    assert set(signal.model_dump()) == {
-        "schema_version",
-        "signal_id",
-        "cluster_id",
-        "ts_event_ns",
-        "ts_ingest_ns",
-        "ts_triaged_ns",
-        "ts_published_ns",
-        "lane",
-        "vertical",
-        "event_type",
-        "verify_state",
-        "verify_score",
-        "source_credibility",
-        "novelty_score",
-        "direction",
-        "half_life_sec",
-        "expires_at_ns",
-        "assets",
-        "analog_summary",
-    }
-    asset = signal.assets[0]
-    assert set(asset.model_dump()) == {
-        "ticker",
-        "venue_track",
-        "hop",
-        "expected_sign",
-        "edge_weight",
-        "quote",
-    }
-    assert set(asset.quote.model_dump()) == {
-        "ticker",
-        "venue_track",
-        "session_state",
-        "quote_ts_ns",
-        "bid",
-        "ask",
-        "mid",
-        "spread_bps",
-        "staleness_sec",
-        "return_since_event_z",
-        "executable",
-    }
-
-
-def test_all_snapshot_cases_decode(snapshots: dict, sync_fixture: None) -> None:  # noqa: ARG001
-    """sync_fixture pins the local copy to the intel repo's fixture bytes."""
-
-    for name, case in snapshots["cases"].items():
-        signal = AdvisorySignal.model_validate(case["signal"])
-        assert signal.signal_id == case["signal"]["signal_id"], name
-
-
-def test_unsupported_schema_version_is_poison_not_silent(snapshots: dict) -> None:
-    consumer = IntelSignalConsumer()
-    poisoned = dict(snapshots["cases"]["institutional_executable"]["signal"])
-    poisoned["schema_version"] = "v2"
-    result = consumer.handle_payload(
-        json.dumps(poisoned).encode(), now_ns=1, subject="intel.shock.NVDA"
+def test_frozen_fixture_matches_companion_if_available() -> None:
+    # Wheel CI need not have a sibling checkout, so always verify the frozen hash.
+    fixture = _FIXTURE.read_bytes()
+    assert sha256(fixture).hexdigest() == (
+        "1448f6a9116e7d20d9851daf6674b70b414bf62814d8aa81d09a592b0d2d378f"
     )
-    assert result.outcome == "poison"
-    assert "schema_version" in result.detail
-    assert consumer.stats.poison == 1
-    assert consumer.poison_ring[0]["reason"].startswith("unsupported schema_version")
+    sibling_fixture = _ROOT.parent / "oracle-intel/tests/fixtures/bridge_snapshots.json"
+    if sibling_fixture.is_file():
+        assert fixture == sibling_fixture.read_bytes()
 
 
-def test_malformed_payload_is_poison() -> None:
-    consumer = IntelSignalConsumer()
-    result = consumer.handle_payload(b"{not json", now_ns=1)
-    assert result.outcome == "poison"
-
-
-def test_expired_signal_is_poison_at_decode_and_rejected_at_gate(snapshots: dict) -> None:
-    expired = snapshots["expired_case"]
-    payload = snapshots["cases"][expired["of"]]["signal"]
-    consumer = IntelSignalConsumer()
-    result = consumer.handle_payload(_payload(snapshots, expired["of"]), now_ns=expired["now_ns"])
-    assert result.outcome == "decoded"  # structurally valid, time-expired
-    assert result.decision is not None
-    assert result.decision.action == AdvisoryAction.REJECTED_EXPIRED
-    assert consumer.stats.rejected_expired == 1
-    assert payload["expires_at_ns"] <= expired["now_ns"]
-
-
-# ── fan-out: N copies -> exactly one decision ────────────────────────
-
-
-def test_multi_asset_fanout_yields_one_decision_then_duplicates(snapshots: dict) -> None:
-    """A multi-asset signal published per-asset (producer fan-out) produces
-
-    exactly one decision; every further copy is a counted duplicate.
-    The multi-asset case is built by widening the snapshot's assets list.
-    """
-
-    consumer = IntelSignalConsumer()
-    multi = json.loads(_payload(snapshots, "institutional_executable"))
-    template = dict(multi["assets"][0])
-    for ticker in ("AMD", "MU"):
-        extra = json.loads(json.dumps(template))
-        extra["ticker"] = ticker
-        extra["venue_track"] = "DIRECT_EQUITY_ETF"
-        extra["quote"]["ticker"] = ticker
-        extra["quote"]["venue_track"] = "DIRECT_EQUITY_ETF"
-        multi["assets"].append(extra)
-    payload = json.dumps(multi).encode("utf-8")
-    signal = AdvisorySignal.model_validate(multi)
-    subjects = [f"intel.shock.{asset.ticker}" for asset in signal.assets]
-    assert len(subjects) == 3
-    outcomes = [consumer.handle_payload(payload, now_ns=1, subject=subject) for subject in subjects]
-    assert outcomes[0].outcome == "decoded"
-    assert outcomes[0].decision is not None
-    assert all(item.outcome == "duplicate" for item in outcomes[1:])
-    assert consumer.stats.decoded == 1
-    assert consumer.stats.duplicates == len(subjects) - 1
-
-
-def test_dedup_is_bounded_and_ttl_expired() -> None:
-    dedup = SignalDedup(capacity=2, ttl_ns=10_000)
-    assert dedup.first_contact("a", now_ns=1) is True
-    assert dedup.first_contact("b", now_ns=2) is True
-    assert dedup.first_contact("a", now_ns=3) is False
-    assert dedup.first_contact("c", now_ns=4) is True  # evicts "b" (LRU tail)
-    assert len(dedup) == 2
-    # TTL expiry frees ids even without capacity pressure
-    assert dedup.first_contact("a", now_ns=20_000) is True  # a expired
-    assert len(dedup) == 1  # c expired too (ts=4 < horizon 10_000)
-
-
-# ── BL-747: hygiene & confluence gate ────────────────────────────────
-
-
-def test_institutional_executable_case_is_entry_eligible(snapshots: dict) -> None:
-    gate = IntelAdvisoryGate()
-    signal = AdvisorySignal.model_validate(snapshots["cases"]["institutional_executable"]["signal"])
-    decision = gate.evaluate(signal, now_ns=signal.ts_published_ns + 1)
-    assert decision.action == AdvisoryAction.ACCEPTED_ENTRY
-    assert decision.confidence == pytest.approx(signal.source_credibility)
-    assert decision.advisory_multiplier == 1.0  # shadow-neutral always
-
-
-def test_corroborated_case_is_capped_but_entry_eligible(snapshots: dict) -> None:
-    gate = IntelAdvisoryGate()
-    first = AdvisorySignal.model_validate(
-        snapshots["cases"]["corroborated_first_emission"]["signal"]
-    )
-    decision = gate.evaluate(first, now_ns=first.ts_published_ns + 1)
-    assert decision.action == AdvisoryAction.ACCEPTED_ENTRY
-    assert decision.confidence == pytest.approx(
-        min(first.source_credibility, CONFIDENCE_CAP_BY_VERIFY_STATE["CORROBORATED"])
-    )
-    assert decision.confidence < first.source_credibility  # the cap binds
+@pytest.mark.parametrize(
+    ("case", "action", "status", "confidence"),
+    [
+        (
+            "institutional_executable",
+            AdvisoryAction.ACCEPTED_ENTRY,
+            ConfluenceStatus.CONFIRMED_PRIMARY,
+            0.95,
+        ),
+        (
+            "corroborated_first_emission",
+            AdvisoryAction.REJECTED_CONFLUENCE,
+            ConfluenceStatus.UNVERIFIED_CORROBORATION,
+            0.5,
+        ),
+        (
+            "corroborated_update",
+            AdvisoryAction.TREATED_AS_UPDATE,
+            ConfluenceStatus.UNVERIFIED_CORROBORATION,
+            0.5,
+        ),
+        ("market_closed", AdvisoryAction.DEFERRED_QUOTE, ConfluenceStatus.CONFIRMED_PRIMARY, 0.95),
+    ],
+)
+def test_shared_fixture_is_decoded_and_classified(
+    case: str, action: AdvisoryAction, status: ConfluenceStatus, confidence: float
+) -> None:
+    payload = fixture_payload(case)
+    signal = decode_shock_signal(payload)
+    assert type(signal) is ShockSignal
+    assert type(signal.assets[0]) is ImpactedAsset
+    assert type(signal.assets[0].quote) is QuoteSnapshot
+    assert signal.revision == 1
+    assert canonical_bytes(signal) == payload
+    now_ns = signal.ts_published_ns + 1
+    decision = IntelAdvisoryGate().evaluate(signal, decision_time_ns=now_ns)
+    assert decision.action == action
+    assert decision.confluence_status == status
+    assert decision.confidence == pytest.approx(confidence)
+    assert decision.decision_time_ns == now_ns
     assert decision.advisory_multiplier == 1.0
+    with pytest.raises(FrozenInstanceError):
+        decision.advisory_multiplier = 0.5  # type: ignore[misc]  # Deliberate mutation attempt.
+    if case == "market_closed":
+        assert all(view.reason == "closed_session" for view in decision.assets)
 
 
-def test_update_case_is_never_a_new_entry(snapshots: dict) -> None:
+def test_rumor_has_no_confluence_even_with_a_fresh_price(signal: ShockSignal) -> None:
+    rumor = replace(signal, verify_state="UNVERIFIED_RUMOR", verify_score=50.0)
+    decision = IntelAdvisoryGate().evaluate(rumor, decision_time_ns=signal.ts_published_ns)
+    assert decision.action is AdvisoryAction.REJECTED_CONFLUENCE
+    assert decision.confluence_status is ConfluenceStatus.UNVERIFIED_RUMOR
+    assert decision.confidence == 0.0
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("schema_version", "v2"),
+        ("signal_id", "019a5332-91a0-7333-8000-100000000000"),
+        ("ts_triaged_ns", 2**62),
+        ("ts_ingest_ns", -1),
+        ("expires_at_ns", 2**100),
+        ("revision", 2**63),
+        ("unknown_field", "future_schema"),
+    ],
+)
+def test_bridge_uses_the_producer_invariants(field: str, value: object) -> None:
+    payload = fixture_payload()
+    document = json.loads(payload)
+    document[field] = value
+    with pytest.raises(ContractError):
+        decode_shock_signal(canonical_bytes(document))
+
+
+@pytest.mark.parametrize(
+    ("original", "duplicate"),
+    [
+        (b'"lane":', b'"lane":"L1_STRUCT","lane":'),
+        (b'"novelty_score":', rb'"novelty_\u0073core":0,"novelty_score":'),
+        (b'"quote":{"ask":', b'"quote":{"ask":0,"ask":'),
+        (b'"analog_summary":null', b'"analog_summary":{"count":2,"count":3}'),
+    ],
+    ids=["same-value", "escaped-key", "nested-quote", "nested-map"],
+)
+@pytest.mark.parametrize("as_text", [False, True])
+def test_bridge_rejects_duplicate_json_keys(
+    original: bytes, duplicate: bytes, as_text: bool
+) -> None:
+    payload = fixture_payload().replace(original, duplicate, 1)
+    assert duplicate in payload
+    with pytest.raises(ContractError, match="duplicate JSON object key"):
+        decode_shock_signal(payload.decode() if as_text else payload)
+
+
+def test_future_publication_rejected_and_expiry_is_exclusive(signal: ShockSignal) -> None:
+    published = signal.ts_published_ns
+    asset = signal.assets[0]
+    quote = quote_from_book(
+        ticker=asset.ticker,
+        venue_track=asset.venue_track,
+        session_state="RTH",
+        quote_ts_ns=published,
+        bid=100.0,
+        ask=101.0,
+        now_ns=published,
+    )
+    signal = make_signal_at(signal, [replace(asset, quote=quote)], half_life_sec=60)
     gate = IntelAdvisoryGate()
-    update = AdvisorySignal.model_validate(snapshots["cases"]["corroborated_update"]["signal"])
-    decision = gate.evaluate(update, now_ns=update.ts_published_ns + 1)
-    assert decision.action == AdvisoryAction.TREATED_AS_UPDATE
-    assert update.novelty_score == 0.0
+    for when, expected in [
+        (published - 1, AdvisoryAction.REJECTED_FUTURE_TIMESTAMP),
+        (published, AdvisoryAction.ACCEPTED_ENTRY),
+        (signal.expires_at_ns - 1, AdvisoryAction.ACCEPTED_ENTRY),
+        (signal.expires_at_ns, AdvisoryAction.REJECTED_EXPIRED),
+        (signal.expires_at_ns + 1, AdvisoryAction.REJECTED_EXPIRED),
+    ]:
+        assert gate.evaluate(signal, decision_time_ns=when).action is expected
 
 
-def test_market_closed_case_defers_on_quote_hygiene_only(snapshots: dict) -> None:
+def test_future_source_time_is_not_usable_even_if_publication_is_past(signal: ShockSignal) -> None:
+    when = signal.ts_published_ns + 1
+    # The producer contract allows a bounded source-clock lead over ingest.
+    future = replace(signal, ts_event_ns=when + 1)
+    assert decode_shock_signal(canonical_bytes(future)) == future
+    decision = IntelAdvisoryGate().evaluate(future, decision_time_ns=when)
+    assert decision.action is AdvisoryAction.REJECTED_FUTURE_TIMESTAMP
+    assert decision.reasons == ("source_event_after_decision",)
+
+
+def test_valid_wire_signal_outside_postgres_range_is_quarantinable(signal: ShockSignal) -> None:
+    # UUIDv7 times can be larger than a signed BIGINT while still valid on wire.
+    too_late = make_signal_at(signal, signal.assets, ts_published_ns=2**63 - 1)
+    payload = canonical_bytes(too_late)
+    assert decode_shock_signal(payload).expires_at_ns > 2**63 - 1
+    with pytest.raises(ContractError, match="shock_timestamp_out_of_range"):
+        ReceivedSignal.decode(payload, ts_received_ns=1, quote_synthetic=None)
+
+
+def test_mixed_session_and_signed_asset_edges(signal: ShockSignal) -> None:
+    main = signal.assets[0]
+    closed = closed_quote(ticker=main.ticker, venue_track=main.venue_track)
+    futures = quote_from_book(
+        ticker="ES",
+        venue_track="PROP_CME",
+        session_state="OVERNIGHT_FUTURES",
+        quote_ts_ns=signal.ts_published_ns,
+        bid=100.0,
+        ask=101.0,
+        now_ns=signal.ts_published_ns,
+    )
+    secondary = ImpactedAsset(
+        ticker="ES", venue_track="PROP_CME", hop=1, expected_sign=1, edge_weight=0.5, quote=futures
+    )
+    mixed = make_signal_at(signal, [replace(main, quote=closed), secondary])
     gate = IntelAdvisoryGate()
-    closed = AdvisorySignal.model_validate(snapshots["cases"]["market_closed"]["signal"])
-    decision = gate.evaluate(closed, now_ns=closed.ts_published_ns + 1)
-    assert decision.action == AdvisoryAction.DEFERRED_QUOTE
-    assert any("CLOSED" in reason or "not executable" in reason for reason in decision.reasons)
-    # novelty is 1.0 here: quote hygiene must be the ONLY cause
-    assert closed.novelty_score == 1.0
+    decision = gate.evaluate(mixed, decision_time_ns=mixed.ts_published_ns + 1)
+    assert decision.action is AdvisoryAction.ACCEPTED_ENTRY
+    stale, executable = decision.assets
+    assert (stale.ticker, stale.executable, stale.reason) == (main.ticker, False, "closed_session")
+    assert executable.routable and executable.executable
+    assert executable.signed_edge == 0.5 and executable.signed_edge != mixed.direction
 
 
-def test_stale_executable_quote_defers(snapshots: dict) -> None:
+def test_quote_ages_in_transit_and_prediction_asset_does_not_rescue_it(signal: ShockSignal) -> None:
+    main = signal.assets[0]
+    prediction = quote_from_book(
+        ticker="ODDS",
+        venue_track="PREDICTION_MKT",
+        session_state="CRYPTO_24_7",
+        quote_ts_ns=signal.ts_published_ns,
+        bid=0.55,
+        ask=0.56,
+        now_ns=signal.ts_published_ns,
+    )
+    secondary = replace(main, ticker="ODDS", venue_track="PREDICTION_MKT", quote=prediction)
+    mixed = make_signal_at(signal, [main, secondary])
+    when = signal.ts_published_ns + 60 * NS_PER_SEC
     gate = IntelAdvisoryGate()
-    stale_case = json.loads(_payload(snapshots, "institutional_executable"))
-    for asset in stale_case["assets"]:
-        asset["quote"]["staleness_sec"] = 61.0
-        asset["quote"]["executable"] = False
-    signal = AdvisorySignal.model_validate(stale_case)
-    decision = gate.evaluate(signal, now_ns=signal.ts_published_ns + 1)
-    assert decision.action == AdvisoryAction.DEFERRED_QUOTE
-    assert any("staleness" in reason for reason in decision.reasons)
-
-
-def test_mixed_session_basket_consumes_tradable_assets_and_defers_the_rest(snapshots: dict) -> None:
-    """Real-world mixed sessions: ES/CL overnight futures tradable while
-
-    XLE/TLT equity ETFs are closed.  Pre-fix the whole signal deferred on
-    the first closed asset; now the gate consumes the tradable subset,
-    names the deferred ones, and marks views per-asset.
-    """
-
-    gate = IntelAdvisoryGate()
-    mixed = json.loads(_payload(snapshots, "institutional_executable"))
-    template = json.loads(json.dumps(mixed["assets"][0]))  # RTH template, pre-mutation
-    # the equity leg is CLOSED (overnight session), the futures legs are live
-    mixed["assets"][0]["quote"]["session_state"] = "CLOSED"
-    mixed["assets"][0]["quote"]["executable"] = False
-    mixed["assets"][0]["quote"]["bid"] = None
-    mixed["assets"][0]["quote"]["ask"] = None
-    mixed["assets"][0]["quote"]["mid"] = None
-    mixed["assets"][0]["quote"]["spread_bps"] = None
-    mixed["assets"][0]["quote"]["staleness_sec"] = None
-    for ticker, venue in (("ES", "PROP_CME"), ("CL", "PROP_CME")):
-        extra = json.loads(json.dumps(template))
-        extra["ticker"] = ticker
-        extra["venue_track"] = venue
-        extra["quote"]["ticker"] = ticker
-        extra["quote"]["venue_track"] = venue
-        mixed["assets"].append(extra)
-    signal = AdvisorySignal.model_validate(mixed)
-    decision = gate.evaluate(signal, now_ns=signal.ts_published_ns + 1)
-    assert decision.action == AdvisoryAction.ACCEPTED_ENTRY
-    by_ticker = {view.ticker: view for view in decision.assets}
-    assert by_ticker["NVDA"].executable is False  # named, deferred, not fatal
-    assert by_ticker["ES"].executable is True and by_ticker["ES"].routable is True
-    assert by_ticker["CL"].executable is True and by_ticker["CL"].routable is True
-    assert any("deferring ['NVDA']" in reason for reason in decision.reasons)
-
-    # ...but with EVERY asset closed, nothing tradable remains: defer.
-    all_closed = json.loads(_payload(snapshots, "institutional_executable"))
-    for asset in all_closed["assets"]:
-        asset["quote"]["session_state"] = "CLOSED"
-        asset["quote"]["executable"] = False
-        asset["quote"]["bid"] = None
-        asset["quote"]["ask"] = None
-        asset["quote"]["mid"] = None
-        asset["quote"]["spread_bps"] = None
-        asset["quote"]["staleness_sec"] = None
-    signal_closed = AdvisorySignal.model_validate(all_closed)
-    decision_closed = gate.evaluate(signal_closed, now_ns=signal_closed.ts_published_ns + 1)
-    assert decision_closed.action == AdvisoryAction.DEFERRED_QUOTE
-    assert any("no tradable asset remains" in reason for reason in decision_closed.reasons)
-
-
-def test_prediction_market_assets_are_ignored_for_sizing(snapshots: dict) -> None:
-    gate = IntelAdvisoryGate()
-    poly_case = json.loads(_payload(snapshots, "institutional_executable"))
-    for asset in poly_case["assets"]:
-        asset["venue_track"] = "PREDICTION_MKT"
-        asset["quote"]["venue_track"] = "PREDICTION_MKT"
-    signal = AdvisorySignal.model_validate(poly_case)
-    decision = gate.evaluate(signal, now_ns=signal.ts_published_ns + 1)
-    assert decision.action == AdvisoryAction.IGNORED_DOMAIN
-    assert set(IGNORED_VENUE_TRACKS) == {"PREDICTION_MKT"}
-    assert "PREDICTION_MKT" not in ROUTABLE_VENUE_TRACKS
-
-
-def test_signed_edges_come_from_assets_never_from_direction(snapshots: dict) -> None:
-    gate = IntelAdvisoryGate()
-    signal = AdvisorySignal.model_validate(snapshots["cases"]["institutional_executable"]["signal"])
-    decision = gate.evaluate(signal, now_ns=signal.ts_published_ns + 1)
-    for view, asset in zip(decision.assets, signal.assets, strict=True):
-        assert view.signed_edge == pytest.approx(asset.expected_sign * asset.edge_weight)
-    # direction is the basket aggregate; it must not appear anywhere in the views
-    assert all(
-        abs(view.signed_edge - signal.direction) > 1e-12 or asset.expected_sign != 0
-        for view, asset in zip(decision.assets, signal.assets, strict=True)
+    decision = gate.evaluate(mixed, decision_time_ns=when)
+    assert decision.action is AdvisoryAction.DEFERRED_QUOTE
+    views = {view.ticker: view for view in decision.assets}
+    assert main.quote.executable  # At the producer's different instant.
+    assert not views[main.ticker].executable and views[main.ticker].reason == "stale_quote"
+    assert views["ODDS"].executable and not views["ODDS"].routable
+    only_prediction = make_signal_at(signal, [secondary])
+    assert (
+        gate.evaluate(only_prediction, decision_time_ns=when).action
+        is AdvisoryAction.IGNORED_DOMAIN
     )
 
 
-# ── BL-750: fail-closed watchdog ─────────────────────────────────────
-
-
-def test_watchdog_degrades_neutral_on_disconnect_and_staleness() -> None:
-    alerts: list[tuple[str, dict]] = []
-    watchdog = BridgeWatchdog(
-        stale_after_ns=1_000, on_alert=lambda name, data: alerts.append((name, data))
+@pytest.mark.parametrize("session", SESSION_STATES)
+def test_consumer_decodes_all_canonical_sessions(signal: ShockSignal, session: str) -> None:
+    asset = signal.assets[0]
+    quote = (
+        closed_quote(ticker=asset.ticker, venue_track=asset.venue_track)
+        if session == "CLOSED"
+        else replace(asset.quote, session_state=session)
     )
-    watchdog.set_connected(False, now_ns=10)
-    health = watchdog.health(now_ns=10)
-    assert health.degraded is True
-    assert "nats disconnected" in health.reasons
-    assert health.advisory_multiplier == 1.0  # neutral, never negative influence
-    watchdog.set_connected(True, now_ns=20)
-    assert watchdog.health(now_ns=20).degraded is True  # never decoded anything
-    watchdog.on_signal(now_ns=100)
-    assert watchdog.health(now_ns=150).degraded is False
-    assert watchdog.health(now_ns=5_000).degraded is True  # stale feed
-    # alert fired only on transitions into a degraded state
-    assert len(alerts) >= 1
-    assert alerts[0][0] == "intel_bridge_degraded"
+    signal = make_signal_at(signal, [replace(asset, quote=quote)])
+    assert decode_shock_signal(canonical_bytes(signal)) == signal
 
 
-def test_watchdog_marks_poison_but_consumer_keeps_working(snapshots: dict) -> None:
-    consumer = IntelSignalConsumer(watchdog=BridgeWatchdog())
-    assert consumer.handle_payload(b"garbage", now_ns=1).outcome == "poison"
-    good = consumer.handle_payload(_payload(snapshots, "institutional_executable"), now_ns=2)
-    assert good.outcome == "decoded"  # engine unaffected by earlier poison
+def test_watchdog_emits_transitions_and_remains_neutral() -> None:
+    alerts: list[BridgeHealth] = []
+    watchdog = BridgeWatchdog(stale_after_ns=10, on_alert=alerts.append)
+    watchdog.set_connected(True, now_ns=0)
+    watchdog.on_signal(ts_received_ns=1, now_ns=2)
+    assert not watchdog.health(now_ns=9).degraded
+    watchdog.tick(now_ns=11)
+    watchdog.tick(now_ns=12)
+    watchdog.on_database_failure(now_ns=13)
+    watchdog.on_poison(now_ns=14)
+    watchdog.on_database_recovery(now_ns=15)
+    watchdog.set_connected(False, now_ns=16)
+    assert [alert.reasons for alert in alerts] == [
+        ("no_durable_signal",),
+        ("feed_stale",),
+        ("feed_stale", "database_unavailable"),
+        ("feed_stale", "poison_delivery"),
+        ("nats_disconnected", "feed_stale", "poison_delivery"),
+    ]
+    assert all(health.advisory_multiplier == 1.0 and health.degraded for health in alerts)
+    watchdog.set_connected(True, now_ns=17)
+    watchdog.on_signal(ts_received_ns=17, now_ns=18)
+    assert not watchdog.health(now_ns=18).degraded
 
 
-def test_consumer_shadow_contract_no_order_surface() -> None:
-    """The consumer must expose no execution surface at all (Stage 1)."""
+@pytest.mark.parametrize("server_result", [False, None, 1, True])
+async def test_reader_role_check_fails_closed(server_result: object) -> None:
+    class StubConnection:
+        async def fetchval(self, query: str) -> object:
+            assert "'CONNECT'" in query and "'SELECT'" in query
+            assert "r.oid = t.relowner" in query and "'MEMBER'" in query
+            assert "'account_snapshots'" in query
+            assert "has_table_privilege(r.oid, t.oid, 'INSERT')" in query
+            assert "has_any_column_privilege" in query and "transaction_read_only" in query
+            return server_result
 
-    surface = {name for name in dir(IntelSignalConsumer) if not name.startswith("_")}
-    forbidden = {"publish", "submit_order", "place_order", "execute", "trade", "size"}
-    assert surface & forbidden == set()
-
-
-# ── STEP 2 B1: producer vocab alignment regressions ─────────────────
-
-
-def test_producer_session_vocabulary_is_accepted() -> None:
-    """Every session the producer can emit must decode consumer-side.
-
-    Regression: the mirror accepted {"RTH","ETH","CLOSED","AUCTION","HALTED"}
-    but the producer emits {"RTH","PRE","POST","OVERNIGHT_FUTURES",
-    "CRYPTO_24_7","CLOSED"} -- an overnight-futures shock would have been
-    silently poisoned at decode.
-    """
-
-    from core.events.intel_bridge import AdvisoryQuote
-
-    for session in ("RTH", "PRE", "POST", "OVERNIGHT_FUTURES", "CRYPTO_24_7", "CLOSED"):
-        quote = AdvisoryQuote.model_validate(
-            {
-                "ticker": "ES",
-                "venue_track": "PROP_CME",
-                "session_state": session,
-                "quote_ts_ns": None,  # legal: CLOSED carries no quote instant
-                "bid": None,
-                "ask": None,
-                "mid": None,
-                "spread_bps": None,
-                "staleness_sec": None,
-                "executable": False,
-            }
-        )
-        assert quote.session_state == session
-        assert quote.quote_ts_ns is None
-
-    for session in ("ETH", "AUCTION", "HALTED"):  # not in the producer vocab
-        with pytest.raises(ValidationError, match="unknown session_state"):
-            AdvisoryQuote.model_validate(
-                {
-                    "ticker": "ES",
-                    "venue_track": "PROP_CME",
-                    "session_state": session,
-                    "quote_ts_ns": 1,
-                    "bid": 1.0,
-                    "ask": 1.01,
-                    "mid": 1.005,
-                    "spread_bps": 5.0,
-                    "staleness_sec": 1.0,
-                    "executable": True,
-                }
-            )
-
-
-def test_is_expired_at_evaluates_the_handed_instant(snapshots: dict) -> None:
-    """Regression: the old ``is_expired`` property compared two identical
-
-    expressions (published + half_life >= expires) and was constant True.
-    """
-    signal = AdvisorySignal.model_validate(snapshots["cases"]["institutional_executable"]["signal"])
-    assert signal.is_expired_at(signal.expires_at_ns) is True
-    assert signal.is_expired_at(signal.expires_at_ns - 1) is False
-    assert signal.is_expired_at(signal.ts_published_ns) is False
-
-
-def test_assets_bounded_to_the_producer_max(snapshots: dict) -> None:
-    multi = json.loads(_payload(snapshots, "institutional_executable"))
-    template = json.loads(json.dumps(multi["assets"][0]))
-    multi["assets"] = [json.loads(json.dumps(template)) for _ in range(64)]
-    for index, asset in enumerate(multi["assets"]):
-        asset["ticker"] = f"T{index:03d}X"
-        asset["quote"]["ticker"] = asset["ticker"]
-    signal = AdvisorySignal.model_validate(multi)  # 64 accepted (MAX_ASSETS)
-    assert len(signal.assets) == 64
-    multi["assets"] = multi["assets"] + [json.loads(json.dumps(template))]
-    with pytest.raises(ValidationError, match=r"1\.\.64"):
-        AdvisorySignal.model_validate(multi)  # 65 rejected
+    if server_result is True:
+        await verify_reader(StubConnection())
+    else:
+        with pytest.raises(ReaderRoleError, match="SELECT-only"):
+            await verify_reader(StubConnection())

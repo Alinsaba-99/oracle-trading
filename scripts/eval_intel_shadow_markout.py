@@ -1,241 +1,335 @@
-"""Offline markout evaluation for the intel shadow soak (BL-748).
+"""Generate the read-only Intel markout report; no producer or broker connections.
 
-Reads the append-only JSONL decision log written by
-``core.events.intel_shadow_runner`` (one line per post-dedup decision),
-loads real PIT prices from the project OHLCV parquet store
-(``data/ohlcv/*.parquet``, schema: ``Date TIMESTAMP, Open, High, Low, Close,
-Volume``), and measures pre-registered markouts per lane with
-``reanchor_t0_from_prices=True`` -- synthetic producer quotes are never
-divided into market prices.
-
-Usage (from the repository root)::
-
-    uv run python scripts/eval_intel_shadow_markout.py \
-        --shadow-log logs/intel_shadow/decisions.jsonl \
-        --ohlcv-dir data/ohlcv \
-        --report docs/reports/intel-markout-soak.json
-
-The report is deterministic JSON (sorted keys): the future /intel UI can
-render it verbatim, and a re-run over the same inputs must produce the same
-bytes.  Exit code 0 with ``{"ok": true, ...}`` even when zero rows are
-measured (an empty soak is a valid early report, not a failure).
+The default cohort is the PostgreSQL decision table, read using only
+ORACLE_PAPER_READ_DSN. Supply independent price observations with
+--prices-parquet. The old OHLCV and --shadow-log inputs are diagnostic only:
+legacy bar labels do not establish effective time or bar provenance, and a
+legacy decision line is not a complete ShockSignal or a durable gate decision.
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
-import pathlib
+import math
 import sys
+from collections.abc import Iterable, Mapping
+from contextlib import suppress
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import Literal, TypedDict
+from uuid import UUID
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+import msgspec
+from intel_contracts.vocab import TICKER_PATTERN, VENUE_TRACKS
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from core.events.intel_markout import PricePoint, compute_markouts, summarize_markouts  # noqa: E402
+from core.config.storage import PostgresDsn, find_dsn  # noqa: E402
+from intel_bridge import reader  # noqa: E402
+from intel_bridge.gate import AdvisoryAction  # noqa: E402
+from intel_bridge.markout import (  # noqa: E402
+    DEFAULT_REPORT_PATH,
+    AssetKey,
+    MarkoutDecision,
+    MarkoutPolicy,
+    MarkoutReport,
+    PricePoint,
+    SignalIdentity,
+    evaluate_markouts,
+)
+
+_MAX_BIGINT = 2**63 - 1
+_LEGACY_RESOLUTIONS = ("1m", "5m", "15m", "1h", "4h", "1d")
+_DECISIONS_SQL = f"""
+SELECT {reader.DECISION_COLUMNS}
+FROM intel_shadow.decisions
+WHERE ($1::bigint IS NULL OR ts_received_ns >= $1)
+  AND ($2::bigint IS NULL OR ts_received_ns <= $2)
+ORDER BY signal_id, revision
+"""
+_QUARANTINE_SQL = """
+SELECT reason, count(*) AS n FROM intel_shadow.quarantine
+WHERE ($1::bigint IS NULL OR ts_received_ns >= $1)
+  AND ($2::bigint IS NULL OR ts_received_ns <= $2)
+GROUP BY reason ORDER BY reason
+"""
 
 
-def load_decisions(path: pathlib.Path) -> list[dict[str, object]]:
-    """Parse the shadow JSONL; skip malformed lines with a visible count."""
-
-    decisions: list[dict[str, object]] = []
-    skipped = 0
-    if not path.is_file():
-        return decisions
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        try:
-            document = json.loads(line)
-        except json.JSONDecodeError:
-            skipped += 1
-            continue
-        if isinstance(document, dict):
-            decisions.append(document)
-    if skipped:
-        print(json.dumps({"warn": "malformed shadow lines skipped", "count": skipped}))
-    return decisions
+class InputReport(TypedDict):
+    decision_source: Literal["postgresql", "untrusted_legacy_jsonl"]
+    receipt_since_ns: int | None
+    receipt_through_ns: int | None
+    price_source: Literal["independent_price_parquet", "legacy_ohlcv_labels"]
+    invalid_legacy_lines: int | None
+    repeated_legacy_identities: int | None
+    duplicate_deliveries: None  # Not recorded by the decision table.
+    quarantine_records_by_reason: dict[str, int] | None  # Not a population of signal IDs.
 
 
-def load_price_points(
-    ohlcv_dir: pathlib.Path, tickers: set[str], *, min_ts_ns: int, max_ts_ns: int
-) -> list[PricePoint]:
-    """Map ticker -> parquet rows -> PricePoint list (ns epoch, Close).
+class RenderedMarkoutReport(MarkoutReport):
+    input: InputReport
 
-    Ticker conventions: ``<SYM>_<tf>.parquet`` with uppercase symbols and
-    underscores (e.g. ``ES_1d.parquet``, ``BTC_USDT_1h.parquet``).  The
-    closest filename prefix wins: the 1h file is preferred over 1d for
-    horizon coverage; missing tickers simply produce no points (their rows
-    will report ``measured=False``).
-    """
+
+def decode_persisted_decision(row: Mapping[str, object]) -> MarkoutDecision:
+    """Use the exact wire signal and the separately stored gate view, never re-gate."""
+    stored = reader.decode_decision_row(row)
+    signal = stored.signal
+    return MarkoutDecision(
+        signal_id=signal.signal_id,
+        revision=signal.revision,
+        action=stored.action,
+        signal=signal,
+        ts_received_ns=stored.ts_received_ns,
+        decision_time_ns=stored.decision_time_ns,
+        quote_synthetic=stored.quote_synthetic,
+        gate_assets=stored.assets,
+        persisted=True,
+        raw_sha256=stored.raw_sha256,
+        confidence=stored.confidence,
+        confluence_status=stored.confluence_status,
+        reasons=stored.reasons,
+    )
+
+
+async def load_persisted_decisions(
+    *, since_ns: int | None, as_of_ns: int | None
+) -> tuple[list[MarkoutDecision], dict[str, int]]:
+    async with reader.reader_connection(find_dsn(PostgresDsn.PAPER_READER)) as conn:
+        rows = await conn.fetch(_DECISIONS_SQL, since_ns, as_of_ns)
+        quarantine = await conn.fetch(_QUARANTINE_SQL, since_ns, as_of_ns)
+    try:
+        return (
+            [decode_persisted_decision(dict(row)) for row in rows],
+            {row["reason"]: row["n"] for row in quarantine},
+        )
+    except (ValueError, TypeError, RecursionError, OverflowError):
+        raise reader.ReaderUnavailableError("Invalid persisted Intel decision evidence") from None
+
+
+def _nonnegative_ns(value: object) -> int | None:
+    return value if type(value) is int and 0 <= value <= _MAX_BIGINT else None
+
+
+def _legacy_decision(document: object) -> MarkoutDecision:
+    if not isinstance(document, dict) or not isinstance(sig_id := document.get("signal_id"), str):
+        raise ValueError("Not a legacy decision")
+    if str(UUID(sig_id)) != sig_id:
+        raise ValueError("Not a normalized signal identity")
+    action = None
+    if isinstance(value := document.get("decision"), str):
+        with suppress(ValueError):
+            action = AdvisoryAction(value)
+    revision = _nonnegative_ns(document.get("revision")) or None
+    synthetic = document.get("quote_synthetic")
+    assets: set[AssetKey] = set()
+    if isinstance(views := document.get("executables"), list):
+        for view in views:
+            if not isinstance(view, dict):
+                continue
+            ticker, track = view.get("ticker"), view.get("venue_track")
+            if not isinstance(ticker, str) or not TICKER_PATTERN.fullmatch(ticker):
+                continue
+            hop = view.get("hop")
+            assets.add(
+                AssetKey(
+                    ticker,
+                    track if isinstance(track, str) and track in VENUE_TRACKS else None,
+                    hop if type(hop) is int and 0 <= hop <= 2 else None,
+                )
+            )
+    return MarkoutDecision(
+        sig_id,
+        revision,
+        action,
+        ts_published_ns=_nonnegative_ns(document.get("ts_published_ns")),
+        quote_synthetic=synthetic if type(synthetic) is bool else None,
+        legacy_assets=tuple(sorted(assets, key=str)),
+        input_reason="untrusted_legacy_projection",
+    )
+
+
+def load_legacy_decisions(path: Path) -> tuple[list[MarkoutDecision], int, int]:
+    decisions: dict[SignalIdentity, MarkoutDecision] = {}
+    invalid = repeated = 0
+    with path.open("rb") as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            try:
+                decision = _legacy_decision(json.loads(line))
+            except (ValueError, RecursionError):
+                invalid += 1
+                continue
+            if decision.identity in decisions:
+                repeated += 1
+            else:
+                decisions[decision.identity] = decision
+    return list(decisions.values()), invalid, repeated
+
+
+def load_price_points(path: Path, tickers: set[str]) -> list[PricePoint]:
+    """Read local typed observations; filenames and old Date columns are not clocks."""
+    from pyarrow.parquet import ParquetFile
 
     points: list[PricePoint] = []
-    if not ohlcv_dir.is_dir():
-        return points
-    for ticker in sorted(tickers):
-        needle = ticker.upper().replace("-", "_")
-        candidates = sorted(
-            path
-            for path in ohlcv_dir.glob(f"{needle}_*.parquet")
-            if path.stem.split("_", 1)[1] in {"1m", "5m", "15m", "1h", "4h", "1d"}
-        )
-        # prefer the finest timeframe that exists for horizon coverage
-        order = {"1m": 0, "5m": 1, "15m": 2, "1h": 3, "4h": 4, "1d": 5}
-        candidates.sort(key=lambda path: order.get(path.stem.split("_", 1)[1], 9))
-        if not candidates:
-            continue
-        path = candidates[0]
-        rows = _read_parquet(path)
-        for ts_ns, price in rows:
-            if min_ts_ns <= ts_ns <= max_ts_ns:
-                points.append(PricePoint(ticker=ticker, price=price, ts_ns=ts_ns))
+    with path.open("rb") as handle:
+        parquet = ParquetFile(handle)
+        if not {"ticker", "ts_ns", "price"} <= set(parquet.schema_arrow.names):
+            raise ValueError("Independent prices require ticker, ts_ns, and price columns")
+        for batch in parquet.iter_batches():
+            for row in batch.to_pylist():
+                ticker = row["ticker"]
+                if isinstance(ticker, str) and ticker in tickers:
+                    points.append(msgspec.convert(row, type=PricePoint, strict=True))
     return points
 
 
-def _read_parquet(path: pathlib.Path) -> list[tuple[int, float]]:
-    """Read (ts_ns, Close) pairs; avoids importing duckdb unless present."""
+def load_legacy_ohlcv(ohlcv_dir: Path, tickers: Iterable[str]) -> list[PricePoint]:
+    """Keep at most one unclocked diagnostic observation per matched legacy ticker."""
+    points: list[PricePoint] = []
+    for ticker in sorted(tickers):
+        stem = ticker.replace("-", "_")
+        for resolution in _LEGACY_RESOLUTIONS:
+            path = ohlcv_dir / f"{stem}_{resolution}.parquet"
+            if not path.is_file():
+                continue
+            from pyarrow.parquet import ParquetFile
 
-    import duckdb  # local: the eval is still importable without duckdb
+            with path.open("rb") as handle:
+                for batch in ParquetFile(handle).iter_batches(columns=["Close"]):
+                    price = (
+                        next(
+                            (
+                                value
+                                for value in batch.column(0).to_pylist()
+                                if type(value) in (float, int)
+                                and math.isfinite(value)
+                                and value > 0
+                            ),
+                            None,
+                        )
+                        if batch.num_columns
+                        else None
+                    )
+                    if price is not None:
+                        points.append(PricePoint(ticker, None, float(price)))
+                        break
+                else:
+                    continue
+            break
+    return points
 
-    connection = duckdb.connect()
-    try:
-        relation = connection.execute(
-            f"SELECT Date, Close FROM read_parquet('{path}') ORDER BY Date"
-        ).fetchall()
-    finally:
-        connection.close()
-    pairs: list[tuple[int, float]] = []
-    for date_value, close_value in relation:
-        if close_value is None or date_value is None:
-            continue
-        seconds = date_value.timestamp() if hasattr(date_value, "timestamp") else float(date_value)
-        pairs.append((int(seconds * 1_000_000_000), float(close_value)))
-    return pairs
+
+def _ns_arg(value: str) -> int:
+    ns = _nonnegative_ns(int(value))
+    if ns is None:
+        raise argparse.ArgumentTypeError("expected nonnegative epoch ns in PostgreSQL BIGINT range")
+    return ns
 
 
-def evaluate(decisions: list[dict[str, object]], prices: list[PricePoint]) -> dict[str, object]:
-    """Rebuild signals from the log payloads and measure markouts.
-
-    The JSONL lines carry the decision, not the full signal payload, so the
-    adapter reads the signal-level identity fields it logged (signal_id,
-    event_type, verify_state, novelty, ts_published_ns) and the per-asset
-    ``executables`` views.  Markouts are computed per logged decision with
-    real PIT prices; ``quote_synthetic`` rows are the ones this adapter
-    exists for (reanchored t0).
-    """
-
-    from core.events.intel_bridge import AdvisoryAsset, AdvisoryQuote, AdvisorySignal
-
-    synthetic = sum(1 for item in decisions if item.get("quote_synthetic") is True)
-    rows = []
-    measured_signals = 0
-    for decision in decisions:
-        if decision.get("decision") not in {"ACCEPTED_ENTRY", "TREATED_AS_UPDATE"}:
-            continue  # deferred/expired/ignored decisions have no markout lane
-        executables = decision.get("executables") or []
-        if not executables:
-            continue
-        published_ns = int(decision["ts_published_ns"])  # type: ignore[arg-type]
-        assets = []
-        for view in executables:
-            quote = AdvisoryQuote(
-                ticker=str(view["ticker"]),
-                venue_track=str(view["venue_track"]),
-                session_state="RTH",
-                quote_ts_ns=published_ns,
-                bid=float(view["price_t0"]),  # type: ignore[arg-type]
-                ask=float(view["price_t0"]),  # type: ignore[arg-type]
-                mid=float(view["price_t0"]),  # type: ignore[arg-type]
-                spread_bps=0.0,
-                staleness_sec=0.0,
-                executable=True,
-            )
-            assets.append(
-                AdvisoryAsset(
-                    ticker=str(view["ticker"]),
-                    venue_track=str(view["venue_track"]),
-                    hop=0,
-                    expected_sign=1 if float(view["signed_edge"]) >= 0 else -1,
-                    edge_weight=abs(float(view["signed_edge"])) or 1.0,
-                    quote=quote,
-                )
-            )
-        # Rebuild the minimal signal the harness needs; ids come from the log.
-        signal = AdvisorySignal.model_construct(
-            schema_version="v1",
-            signal_id=str(decision["signal_id"]),
-            cluster_id=str(decision["cluster_id"]),
-            ts_event_ns=(
-                int(decision["ts_event_ns"]) if decision.get("ts_event_ns") is not None else None
-            ),
-            ts_ingest_ns=published_ns,
-            ts_triaged_ns=published_ns,
-            ts_published_ns=published_ns,
-            lane="L1_STRUCT",
-            vertical=str(decision.get("vertical", "UNKNOWN")),
-            event_type=str(decision["event_type"]),
-            verify_state=str(decision["verify_state"]),
-            verify_score=float(decision.get("verify_score", 0.0)),
-            source_credibility=float(decision.get("confidence", 0.0)),
-            novelty_score=float(decision.get("novelty_score", 0.0)),
-            direction=0.0,
-            half_life_sec=3600,
-            expires_at_ns=published_ns + 3600 * 10**9,
-            assets=assets,
-            analog_summary=None,
-        )
-        measured_signals += 1
-        rows.extend(
-            compute_markouts(
-                signal, str(decision["decision"]), prices, reanchor_t0_from_prices=True
-            )
-        )
-    return {
-        "ok": True,
-        "decisions": len(decisions),
-        "measured_signals": measured_signals,
-        "quote_synthetic_decisions": synthetic,
-        "price_points": len(prices),
-        "summary": summarize_markouts(rows),
-    }
+def _write_report(path: Path, contents: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+        temp = Path(handle.name)
+        try:
+            handle.write(contents)
+            handle.close()
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="eval_intel_shadow_markout",
-        description="Pre-registered markout report from the shadow soak JSONL",
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--since-ns", type=_ns_arg, help="inclusive durable receipt lower bound")
+    parser.add_argument("--as-of-ns", type=_ns_arg, help="inclusive receipt and price cutoff")
+    parser.add_argument(
+        "--shadow-log", type=Path, help="untrusted legacy JSONL instead of PostgreSQL"
     )
-    parser.add_argument("--shadow-log", default="logs/intel_shadow/decisions.jsonl")
-    parser.add_argument("--ohlcv-dir", default="data/ohlcv")
-    parser.add_argument("--report", default=None, help="write the JSON report here")
+    price_input = parser.add_mutually_exclusive_group()
+    price_input.add_argument("--prices-parquet", type=Path, help="typed independent observations")
+    price_input.add_argument(
+        "--ohlcv-dir", type=Path, default=Path("data/ohlcv"), help="legacy only"
+    )
+    parser.add_argument(
+        "--report", default=DEFAULT_REPORT_PATH, help="output file; '-' is stdout only"
+    )
     args = parser.parse_args(argv)
+    if args.since_ns is not None and args.as_of_ns is not None and args.since_ns > args.as_of_ns:
+        parser.error("--since-ns must not follow --as-of-ns")
+    if args.shadow_log is not None and args.since_ns is not None:
+        parser.error("a durable receipt window cannot be applied to legacy JSONL")
+    report_path = None if args.report == "-" else Path(args.report)
+    if report_path is not None and any(
+        report_path.resolve() == path.resolve()
+        for path in (args.shadow_log, args.prices_parquet)
+        if path is not None
+    ):
+        parser.error("the report cannot overwrite an input")
 
-    decisions = load_decisions(pathlib.Path(args.shadow_log))
-    tickers = {
-        str(view["ticker"])
-        for decision in decisions
-        for view in (decision.get("executables") or [])
-    }
-    stamps = [int(item["ts_published_ns"]) for item in decisions if "ts_published_ns" in item]  # type: ignore[arg-type]
-    if stamps:
-        margin_ns = 7 * 24 * 3600 * 10**9
-        prices = load_price_points(
-            pathlib.Path(args.ohlcv_dir),
-            tickers,
-            min_ts_ns=min(stamps) - margin_ns,
-            max_ts_ns=max(stamps) + margin_ns,
+    durable = args.shadow_log is None
+    quarantine = invalid = repeated = None
+    try:
+        if durable:
+            decisions, quarantine = asyncio.run(
+                load_persisted_decisions(since_ns=args.since_ns, as_of_ns=args.as_of_ns)
+            )
+        else:
+            decisions, invalid, repeated = load_legacy_decisions(args.shadow_log)
+    except reader.ReaderUnavailableError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    except (OSError, ValueError):
+        print("Intel legacy decisions unavailable", file=sys.stderr)
+        return 2
+
+    tickers = {asset.ticker for decision in decisions for asset in decision.assets}
+    if (
+        report_path is not None
+        and args.prices_parquet is None
+        and any(
+            report_path.resolve()
+            == (args.ohlcv_dir / f"{ticker.replace('-', '_')}_{resolution}.parquet").resolve()
+            for ticker in tickers
+            for resolution in _LEGACY_RESOLUTIONS
         )
-    else:
-        prices = []
-    report = evaluate(decisions, prices)
-    rendered = json.dumps(report, indent=2, sort_keys=True) + "\n"
-    if args.report:
-        out = pathlib.Path(args.report)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(rendered, encoding="utf-8")
+    ):
+        parser.error("the report cannot overwrite a legacy price input")
+    try:
+        prices = (
+            load_price_points(args.prices_parquet, tickers)
+            if args.prices_parquet is not None
+            else load_legacy_ohlcv(args.ohlcv_dir, tickers)
+        )
+        policy = MarkoutPolicy(as_of_ns=args.as_of_ns)
+        report: RenderedMarkoutReport = {
+            **evaluate_markouts(decisions, prices, durable_input=durable, policy=policy),
+            "input": {
+                "decision_source": "postgresql" if durable else "untrusted_legacy_jsonl",
+                "receipt_since_ns": args.since_ns,
+                "receipt_through_ns": args.as_of_ns if durable else None,
+                "price_source": (
+                    "independent_price_parquet" if args.prices_parquet else "legacy_ohlcv_labels"
+                ),
+                "invalid_legacy_lines": invalid,
+                "repeated_legacy_identities": repeated,
+                "duplicate_deliveries": None,
+                "quarantine_records_by_reason": quarantine,
+            },
+        }
+        rendered = json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n"
+        if report_path is not None:
+            _write_report(report_path, rendered)
+    except (OSError, ValueError, TypeError, ImportError, OverflowError):
+        print("Intel price input or report unavailable", file=sys.stderr)
+        return 2
     print(rendered, end="")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

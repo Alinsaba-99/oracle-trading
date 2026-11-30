@@ -17,7 +17,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
-      ...(intelApiKey ? { 'X-API-Key': intelApiKey } : {}),
+      ...(path.startsWith('/intel/') && intelApiKey ? { 'X-API-Key': intelApiKey } : {}),
       ...init?.headers,
     },
   })

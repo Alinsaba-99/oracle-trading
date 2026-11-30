@@ -1,0 +1,78 @@
+# Intel passive observation
+
+`intel_bridge` observes contract-validated signals from `oracle-intel`. It is not
+Oracle's `SHADOW` trading mode. It cannot create orders or influence risk, sizing,
+or account state. The stored advisory multiplier is always `1.0`. A green
+technical test is not promotion evidence; see
+[AC-02–AC-06](../ACCEPTANCE_CRITERIA_LIVE_PROMOTION.md).
+
+## Storage and configuration
+
+- `ORACLE_INTEL_SHADOW_DSN`: an Intel-only writer identity. Provision it on an
+  explicitly approved database after applying `003_intel_shadow_state.sql` as a
+  migration owner. It needs schema `USAGE`, `SELECT`/`INSERT` on
+  `intel_shadow.decisions` and `intel_shadow.quarantine`, and `USAGE` on the
+  quarantine identity sequence. The observer checks the role at startup and
+  before each write transaction persists anything. It rejects ownership,
+  broader reachable roles, non-append Intel privileges, and writes to paper
+  tables in `public`, including `account_snapshots`. Revoke broader grants via
+  role membership or `PUBLIC`, including schema `CREATE` where inherited; do
+  not expose privileged write routines to these logins.
+- `ORACLE_PAPER_READ_DSN`: a dedicated `SELECT`-only identity. Grant schema
+  `USAGE` and table `SELECT` on the two Intel tables in addition to its required
+  paper projections. Use this identity for the API and the markout reader, never
+  the migration owner or a writer identity. The reader applies the same paper
+  table protection, including `account_snapshots`, in a read-only transaction.
+  A missing or unsafe reader is reported as unavailable, not as zero decisions.
+- `ORACLE_PAPER_POSTGRES_DSN`: reserved for the paper writer. The Intel consumer
+  and reader never fall back to it. Do not place a DSN on a command line or in
+  a report; use an explicit service environment.
+
+By default the observer binds the producer-provisioned `INTEL_SIGNALS/trading`
+pull consumer: `intel.shock.*`, deliver `ALL`, explicit ACKs, a 60-second ACK
+wait, 10 maximum deliveries, and 4096 maximum pending ACKs. An alternate
+durable must be provisioned with the same settings. The observer pulls one
+delivery at a time by default. Client reconnects are bounded, and the observer
+allows five retries on consecutive failures, with backoff capped at 30 seconds.
+Investigate exhausted retries before restarting; the observer never
+reconfigures the broker or manually requeues deliveries.
+
+The consumer commits a decision or quarantine record before acknowledging or
+terminating the delivery. Duplicate JSON keys, including nested keys, are
+quarantined rather than normalized. Retrying a committed `(signal_id, revision)`
+does not produce another decision. Missing revision means `1`; out-of-order
+revisions remain identifiable without acquiring authority. The current producer
+emits revision 1; enabling publisher-side revisions would also require a
+reviewed JetStream message-ID change (the old key can deduplicate two revisions).
+A database failure is not an acknowledgement. Quarantine previews are
+operational input, not verified facts; restrict access to the database and do
+not feed previews to the desk.
+
+## Interpreting markouts
+
+The study clock starts at publication. The executable clock starts at the first
+independently evidenced opportunity strictly after the recorded decision, not an
+ordinary bar close, the original quote or the receipt time. Neither view is a fill
+or a return from a trade. A synthetic producer quote cannot enable the executable
+view; the study can still use **independent real prices**. Unknown price provenance,
+non-final bars and excessive effective-time or availability lag are not measured.
+
+Run `uv run --frozen python scripts/eval_intel_shadow_markout.py --prices-parquet <file>`
+with the `research` extra and the reader identity. Use explicit receipt bounds with
+`--since-ns` / `--as-of-ns` for a frozen cohort. The Parquet price input includes
+independent ticker, effective epoch ns (`ts_ns`), price, feed, venue, venue track,
+calendar, session, availability epoch ns, finality, and synthetic/executable flags.
+Legacy Yahoo `Date`/`Close` labels alone cannot supply those facts. The default output
+is `logs/intel_shadow/markout-report.json`; the API and dashboard consume that
+precomputed report. The row's scalar provenance is for t0; the `t0` and `tn` objects
+retain the exact provenance at each endpoint. `total_measured` counts rows across
+both views, not distinct signals or trades.
+For a zero-observation cell, the mean and hit rate are `null`. A missing producer
+population leaves upstream funnel counts unknown. The observed basket is not proof
+of point-in-time membership, corporate-action coverage or absence of survivorship
+bias.
+
+Historical JSONL observation output is not a backup of PostgreSQL and cannot be
+used to infer missing timestamps or a market session. Treat it as a labeled
+read-only diagnostic. Recheck the migration, reader privileges and producer
+contract parity before interpreting a new soak.

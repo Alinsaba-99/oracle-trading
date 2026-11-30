@@ -4,6 +4,8 @@
 **Revisione:** 1 (registrazione iniziale)
 **Natura:** contratto di accettazione del piano. **Non** è un report di verifica, **non** è evidenza,
 **non** è una matrice gate/stato, **non** propone un gate e **non** autorizza alcun passaggio di modo.
+I blocchi «Rilievo nel tree attuale» fotografano la baseline `cb36b4fb6a93` prima del refactor:
+percorsi e comportamenti lì descritti possono essere cambiati. I criteri e il §0 restano invariati.
 
 > **Verdetti correnti, invariati:** G5 research truth = **REJECTED**; G6 paper = **REJECTED**;
 > Lane B = **REJECTED_TREE_INTEGRITY** (BL-726/BL-727); G7-G9 = **NOT_STARTED**.

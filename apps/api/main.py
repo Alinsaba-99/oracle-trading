@@ -64,17 +64,12 @@ def create_app(settings: APISettings | None = None) -> FastAPI:
 
     reader = PaperReader(settings.paper_read_dsn.strip(), settings.paper_account_id.strip())
     intel_service = IntelReadService(
-        questdb_url=getattr(settings, "intel_questdb_url", "http://127.0.0.1:9000"),
-        nats_monitor_url=getattr(settings, "intel_nats_monitor_url", "http://127.0.0.1:8222"),
-        shadow_log_path=getattr(
-            settings, "intel_shadow_log_path", "logs/intel_shadow/decisions.jsonl"
-        ),
-        runner_state_path=getattr(
-            settings, "intel_runner_state_path", "../oracle-intel/.ig0/live/runner-state.json"
-        ),
-        autopilot_status_path=getattr(
-            settings, "intel_autopilot_status_path", "docs/ORACLE_AUTOPILOT_STATUS.md"
-        ),
+        paper_read_dsn=settings.paper_read_dsn,
+        questdb_url=settings.intel_questdb_url,
+        nats_monitor_url=settings.intel_nats_monitor_url,
+        markout_report_path=settings.intel_markout_report_path,
+        runner_state_path=settings.intel_runner_state_path,
+        autopilot_status_path=settings.intel_autopilot_status_path,
     )
     interactive_docs = not roles and not settings.is_production and mode is not OracleMode.PAPER
     app = FastAPI(
