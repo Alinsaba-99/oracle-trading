@@ -95,6 +95,9 @@ aggiornati), non `failed`.
 | **Stooq** | Futures | 1d | 1990+ | nessuna |
 | **HistData** | FX | 1m..1d | 2003+ | nessuna |
 
+`uv run --frozen python -m market.ingestion status` is the read-only
+entry point for checking the lake inventory.
+
 ## Continuous Contracts
 
 - Le serie yfinance (`ES=F`) sono **continuous proxy**: roll e adjustment

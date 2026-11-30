@@ -3,20 +3,26 @@
 from __future__ import annotations
 
 import ast
+import importlib.metadata as metadata
 import json
 import re
 import subprocess
+import sys
 import tomllib
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from hashlib import sha256
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 BUDGET = ROOT / "config/architecture_orphans.json"
+ENTRYPOINTS = Path("config/architecture_entrypoints.json")
 MAX_CORE_DEPS = 10
 MAX_SCRIPTS = 15
+MAX_ORPHANS = 33
 FORBIDDEN = frozenset({"intel_bridge", "desk_analysts"})
 _EXCLUDED = frozenset({"tests", "archive", "trading-os", "__pycache__", "__pypackages__"})
 _KERNEL = frozenset({"core", "application", "market", "execution", "policy", "alerting"})
@@ -137,7 +143,9 @@ def _imports(tree: ast.AST, name: str, package: bool) -> list[tuple[str, int, bo
     return out
 
 
-def inspect_sources(root: Path) -> tuple[list[Module], list[Edge]]:
+def inspect_sources(
+    root: Path, *, include_imported_members: bool = False
+) -> tuple[list[Module], list[Edge]]:
     modules: list[Module] = []
     edges: set[Edge] = set()
     parsed = []
@@ -160,16 +168,21 @@ def inspect_sources(root: Path) -> tuple[list[Module], list[Edge]]:
         edges.update(
             Edge(name, target, line)
             for target, line, exact in _imports(tree, name, package)
-            if exact or target in names
+            if exact or target in names or include_imported_members
         )
     return modules, sorted(edges, key=lambda e: (e.source, e.target, e.line))
 
 
 def script_count(root: Path) -> int:
-    return sum(len(p.parts) == 2 and p.parts[0] == "scripts" for p in active_paths(root))
+    return sum(
+        len(p.parts) == 2 and p.parts[0] == "scripts" and p.name != "__init__.py"
+        for p in active_paths(root)
+    )
 
 
-def orphan_paths(modules: list[Module], edges: list[Edge], project: dict[str, Any]) -> list[str]:
+def orphan_paths(
+    modules: list[Module], edges: list[Edge], project: dict[str, Any], entry_paths: set[str]
+) -> list[str]:
     # Scripts can make genuine runtime references. Tests and the archive never can.
     entries = {v.split(":", 1)[0] for v in project["project"].get("scripts", {}).values()}
     incoming = {edge.target for edge in edges if edge.source != edge.target} | entries
@@ -180,16 +193,94 @@ def orphan_paths(modules: list[Module], edges: list[Edge], project: dict[str, An
         m.path
         for m in modules
         if not m.marker
+        and m.path not in entry_paths
         and m.path.split("/")[0] != "scripts"
         and m.name not in incoming
         and (not m.package or m.name not in package_parents)
     )
 
 
+def _entrypoint_census(
+    root: Path, modules: list[Module], project: dict[str, Any]
+) -> tuple[dict[str, dict[str, str]], list[str]]:
+    manifest = root / ENTRYPOINTS
+    if not manifest.exists() and not manifest.is_symlink():
+        return {}, []
+    eligible = set(active_paths(root))
+    try:
+        if ENTRYPOINTS not in eligible:
+            raise ValueError("manifest must be an eligible file")
+        entries = json.loads(manifest.read_bytes())
+        if not isinstance(entries, dict):
+            raise ValueError("manifest must be an exact path map")
+    except (OSError, ValueError) as exc:
+        return {}, [f"invalid architecture entrypoints: {exc}"]
+    by_path = {m.path: m.name for m in modules}
+    kinds = {"asgi", "cli", "mcp", "daemon", "ops_tool"}
+    valid = {}
+    violations = []
+    for path, spec in sorted(entries.items()):
+        if (
+            path not in by_path
+            or not isinstance(spec, dict)
+            or spec.keys() != {"kind", "reference", "target"}
+            or any(not isinstance(v, str) or not v.strip() for v in spec.values())
+            or spec["kind"] not in kinds
+        ):
+            violations.append(f"invalid architecture entrypoint: {path}")
+            continue
+        reference = Path(spec["reference"])
+        target = spec["target"]
+        if (
+            reference not in eligible
+            or reference.as_posix() == path
+            or not (
+                reference.suffix in {".md", ".toml", ".sh", ".service", ".py"}
+                or reference.name == "Dockerfile"
+            )
+            or target not in (root / reference).read_text(encoding="utf-8")
+        ):
+            violations.append(f"missing launch reference for architecture entrypoint: {path}")
+            continue
+        module = by_path[path]
+        tree = ast.parse((root / path).read_bytes(), filename=path)
+        source_target, sep, attr = target.partition(":")
+        if sep and source_target == module and spec["kind"] == "asgi":
+            has_launch = any(
+                isinstance(node, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == attr for t in node.targets)
+                for node in tree.body
+            )
+        elif sep and source_target == module and spec["kind"] in {"cli", "mcp"}:
+            has_launch = target in project["project"].get("scripts", {}).values() and any(
+                isinstance(node, ast.FunctionDef) and node.name == attr for node in tree.body
+            )
+        else:
+            # The __main__ case is the package invocation rather than its filename.
+            aliases = {path, module.removesuffix(".__main__")}
+            has_launch = target in aliases and any(
+                isinstance(node, ast.If)
+                and ast.unparse(node.test) == "__name__ == '__main__'"
+                and any(
+                    isinstance(child, ast.Call) for stmt in node.body for child in ast.walk(stmt)
+                )
+                for node in tree.body
+            )
+        if has_launch:
+            valid[path] = spec
+        else:
+            violations.append(f"missing executable target for architecture entrypoint: {path}")
+    return valid, violations
+
+
+def _normalize_dist(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
 def _dependency_names(requirements: list[str]) -> list[str]:
     return sorted(
         {
-            re.sub(r"[-_.]+", "-", re.split(r"[<=>~!\[; @]", req, maxsplit=1)[0].lower())
+            _normalize_dist(re.split(r"[<=>~!\[; @]", req.strip(), maxsplit=1)[0])
             for req in requirements
         }
     )
@@ -200,19 +291,28 @@ def budget_findings(root: Path, *, baseline: Path | None = None) -> dict[str, An
     modules, edges = inspect_sources(root)
     core = project["project"]["dependencies"]
     scripts = script_count(root)
-    orphans = orphan_paths(modules, edges, project)
+    entrypoints, entry_violations = _entrypoint_census(root, modules, project)
+    orphans = orphan_paths(modules, edges, project, set(entrypoints))
     without_scripts = orphan_paths(
         modules,
         [edge for edge in edges if edge.source.split(".", 1)[0] not in {"scripts", "tests"}],
         project,
+        set(entrypoints),
     )
     policy = json.loads((baseline or (root / BUDGET.relative_to(ROOT))).read_bytes())
-    if not re.fullmatch(r"[a-f0-9]{40}", policy["baseline_commit"]) or not isinstance(
-        policy["paths"], list
+    paths = policy["paths"]
+    if (
+        not re.fullmatch(r"[a-f0-9]{40}", policy["baseline_commit"])
+        or not isinstance(paths, list)
+        or any(
+            not isinstance(p, str) or not re.fullmatch(r"(?:[\w-]+/)*[\w-]+\.py", p) for p in paths
+        )
+        or paths != sorted(set(paths))
     ):
-        raise ValueError("Invalid architecture orphan baseline")
-    baseline_paths = set(policy["paths"])
+        raise ValueError("Invalid architecture orphan baseline: use sorted, unique, exact paths")
+    baseline_paths = set(paths)
     new_orphans = sorted(set(orphans) - baseline_paths)
+    stale_paths = sorted(baseline_paths - set(orphans))
     boundaries = sorted(
         {
             f"{e.source}:{e.line} imports {e.target}"
@@ -221,7 +321,14 @@ def budget_findings(root: Path, *, baseline: Path | None = None) -> dict[str, An
             and e.target.split(".", 1)[0] in FORBIDDEN
         }
     )
-    violations = [f"new unreferenced module: {path}" for path in new_orphans] + boundaries
+    violations = (
+        [f"new unreferenced module: {path}" for path in new_orphans]
+        + [f"stale orphan pin: {path}" for path in stale_paths]
+        + boundaries
+        + entry_violations
+    )
+    if len(orphans) > MAX_ORPHANS:
+        violations.append(f"orphans: {len(orphans)} candidates > {MAX_ORPHANS}")
     if len(core) > MAX_CORE_DEPS:
         violations.append(f"core: {len(core)} dependencies > {MAX_CORE_DEPS}")
     if scripts > MAX_SCRIPTS:
@@ -230,8 +337,10 @@ def budget_findings(root: Path, *, baseline: Path | None = None) -> dict[str, An
         "core_dependencies": len(core),
         "scripts_top_level": scripts,
         "orphans": orphans,
+        "entrypoints": entrypoints,
         "unreferenced_outside_scripts_and_tests": without_scripts,
         "new_orphans": new_orphans,
+        "stale_orphan_pins": stale_paths,
         "violations": violations,
         "violation_count": len(violations),
         "orphan_baseline_commit": policy["baseline_commit"],
@@ -260,11 +369,67 @@ def import_graph(root: Path) -> dict[str, Any]:
     return {"modules": sorted(names), "edges": [{"from": a, "to": b} for a, b in internal]}
 
 
-def inventory(root: Path, *, sibling: bool = False) -> dict[str, Any]:
-    import sys
-    from importlib.metadata import packages_distributions
+def _external_imports(targets: set[str], declared: set[str]) -> dict[str, set[str]]:
+    """Resolve imports without executing packages; editables may omit top_level.txt."""
+    roots = {target.partition(".")[0] for target in targets}
+    metadata_map = metadata.packages_distributions()
+    candidates = {root: set(_dependency_names(metadata_map.get(root, []))) for root in roots}
+    missing = {root for root, owners in candidates.items() if not owners}
+    if missing:
+        editables = {}
+        for dist in sorted(declared):
+            try:
+                info = metadata.distribution(dist).read_text("direct_url.json")
+            except metadata.PackageNotFoundError:
+                continue
+            if info:
+                url = json.loads(info)
+                location = urlsplit(url["url"])
+                if url.get("dir_info", {}).get("editable") is True and location.scheme == "file":
+                    editables[dist] = Path(unquote(location.path)).resolve()
+        for root in missing:
+            spec = find_spec(root)
+            if spec and spec.origin and Path(spec.origin).is_absolute():
+                origin = Path(spec.origin).resolve()
+                # Most specific directory wins for a workspace nested in another editable.
+                editable_owners = [
+                    (len(p.parts), d) for d, p in editables.items() if origin.is_relative_to(p)
+                ]
+                if editable_owners:
+                    deepest = max(editable_owners)[0]
+                    candidates[root] = {d for depth, d in editable_owners if depth == deepest}
 
-    modules, edges = inspect_sources(root)
+    shared = {root: owners for root, owners in candidates.items() if len(owners) > 1}
+    prefixes: dict[str, set[str]] = defaultdict(set)
+    for root, owners in shared.items():
+        for owner in owners:
+            for file in metadata.files(owner) or ():
+                parts = file.parts
+                if not parts or parts[0] != root or file.suffix not in {".py", ".so", ".pyd"}:
+                    continue
+                stem = (*parts[:-1], parts[-1].split(".", 1)[0])
+                if stem[-1] == "__init__":
+                    stem = stem[:-1]
+                for i in range(2, len(stem) + 1):
+                    prefixes[".".join(stem[:i])].add(owner)
+    resolved = {
+        root: owners.copy() if root not in shared else set() for root, owners in candidates.items()
+    }
+    for target in targets:
+        segments = target.split(".")
+        if segments[0] not in shared:
+            continue
+        for i in range(len(segments), 1, -1):
+            matches = prefixes.get(".".join(segments[:i]), set())
+            if matches:
+                if len(matches) == 1:
+                    resolved[segments[0]].update(matches)
+                break
+    return resolved
+
+
+def inventory(root: Path, *, sibling: bool = False) -> dict[str, Any]:
+    modules, edges = inspect_sources(root, include_imported_members=True)
     groups: dict[str, Counter[str]] = defaultdict(Counter)
     for m in modules:
         counts = groups["oracle_intel" if sibling else _plane(Path(m.path))]
@@ -276,13 +441,30 @@ def inventory(root: Path, *, sibling: bool = False) -> dict[str, Any]:
         for group, deps in sorted(project["project"].get("optional-dependencies", {}).items())
     }
     declared = set(core).union(*extras.values())
-    first_party = {m.name.partition(".")[0] for m in modules}
-    imported_roots = (
-        {e.target.partition(".")[0] for e in edges} - first_party - sys.stdlib_module_names
+    # Inventory the whole workspace, but resolve the editable wire package as a
+    # dependency of oracle-intel, not as a module of the oracle_intel application.
+    workspace_deps = set()
+    workspace_contract = root / "packages/intel-contracts"
+    has_workspace_contract = sibling and (workspace_contract / "pyproject.toml").is_file()
+    if has_workspace_contract:
+        workspace_deps.update(
+            _dependency_names(read_project(workspace_contract)["project"]["dependencies"])
+        )
+    first_party = {
+        m.name.partition(".")[0]
+        for m in modules
+        if not (has_workspace_contract and m.path.startswith("packages/intel-contracts/"))
+    }
+    imports = _external_imports(
+        {
+            e.target
+            for e in edges
+            if e.target.partition(".")[0] not in first_party | sys.stdlib_module_names
+        },
+        declared | workspace_deps,
     )
-    mapping = packages_distributions()
-    imported = {x: _dependency_names(mapping.get(x, [])) for x in sorted(imported_roots)}
-    import_dists = set().union(*map(set, imported.values()))
+    imported = {name: sorted(owners) for name, owners in sorted(imports.items())}
+    import_dists = set().union(*imports.values())
     return {
         "identity": git_identity(root),
         "planes": dict(sorted(groups.items())),
@@ -294,7 +476,9 @@ def inventory(root: Path, *, sibling: bool = False) -> dict[str, Any]:
             "extras": extras,
             "external_import_roots": imported,
             "declared_not_seen_in_ast": sorted(declared - import_dists),
-            "mapped_imports_not_declared": sorted(import_dists - declared),
+            "mapped_imports_not_declared": sorted(import_dists - declared - workspace_deps),
+            "declared_by_workspace_packages": sorted(workspace_deps),
+            "unmapped_import_roots": [name for name, owners in imported.items() if not owners],
         },
         "import_contracts": len(
             project.get("tool", {}).get("importlinter", {}).get("contracts", [])

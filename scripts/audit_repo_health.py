@@ -31,11 +31,13 @@ def main() -> int:
         os.environ.get("ORACLE_AUDIT_SYSTEMD_USER_DIR", "") or Path.home() / ".config/systemd/user"
     )
     day = datetime.now(UTC).date().isoformat()
+    trading = inventory(ROOT)
+    intel = inventory(sibling, sibling=True)
     report = {
         "schema_version": "oracle.health.v1",
         "date_utc": day,
-        "trading": inventory(ROOT),
-        "intel": inventory(sibling, sibling=True),
+        "trading": trading,
+        "intel": intel,
         "architecture": budget,
         "architecture_violations": budget["violation_count"],
         "checks": checks,
@@ -48,9 +50,20 @@ def main() -> int:
     write_json(out / f"{day}.json", report)
     write_json(out / "latest.json", report)
     print(f"Architecture violations: {budget['violation_count']} · reports/health/latest.json")
+    print(f"Orphans: {len(budget['orphans'])} · verified entrypoints: {len(budget['entrypoints'])}")
+    for name, source in (("trading", trading), ("intel", intel)):
+        print(
+            f"{name} declared_not_seen_in_ast: {source['dependencies']['declared_not_seen_in_ast']}"
+        )
     return int(
         bool(budget["violation_count"])
         or parity["match"] is not True
+        or intel["dependencies"]["core_count"] != 2
+        or any(
+            source["dependencies"][key]
+            for source in (trading, intel)
+            for key in ("declared_not_seen_in_ast", "mapped_imports_not_declared")
+        )
         or any(result["exit_code"] != 0 for result in checks.values())
     )
 

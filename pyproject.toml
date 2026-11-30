@@ -14,8 +14,7 @@ dependencies = [
     "asyncpg>=0.31.0",
     "nats-py>=2.8",
     "intel-contracts==0.1.0",
-    "rich>=13.7",
-    "python-dotenv>=1.0",
+    "msgspec>=0.18.6,<1",  # wire decoding; also used by intel-contracts
     "opentelemetry-api>=1.24",
 ]
 
@@ -45,18 +44,17 @@ research = [
     "simfin>=1.0.2",
     "yfinance>=1.5.1",
     "httpx>=0.28.1",
-    "feedparser>=6.0.14",
     "vectorbt>=0.23.3",
     "nautilus-trader>=1.230.0",
     "torch",
     "transformers>=5.15.0",
-    "requests>=2.32",
     "websockets>=15.0.1",
 ]
 genetics = ["deap>=1.4.4"]
 brokers = ["ib-insync", "ccxt>=4.5.64", "metaapi-cloud-sdk"]
 desk = [
     "fastapi>=0.115",
+    "starlette>=0.46",
     "uvicorn[standard]>=0.32",
     "sse-starlette>=2.1",
     "httpx>=0.28.1",
@@ -99,36 +97,13 @@ split-on-trailing-comma = false
 "__init__.py" = ["F401"]
 # Research-lane modules (Opzione C 2026-08): long lines are inside LLM prompt
 # templates and literature citations — rewriting them alters prompt text.
-"analytics/research/trial_ledger_alerts.py" = ["E501", "ARG001", "SIM113"]
 "analytics/strategy/cta.py" = ["E501", "ARG002"]
 "analytics/strategy/dystopian_stress.py" = ["E501"]
 "analytics/strategy/catalog/value.py" = ["ARG004"]
-"analytics/strategy/lane_d_vrp_backtest.py" = ["N806", "F841"]
-"analytics/strategy/lane_d_vrp.py" = ["SIM105"]
-# Opzione C research scripts (2026-08): long lines in prompts/report text,
-# F401 imports are deliberate availability smoke checks.
-"scripts/run_lane_a_validation.py" = ["E501"]
-"scripts/run_ai_swarm.py" = ["E501"]
-"scripts/run_ai_swarm_historical.py" = ["E501"]
-"scripts/run_ai_swarm_batch.py" = ["E501"]
-"scripts/run_bl024_g6_qualifying.py" = ["E501"]
-"scripts/run_lane_b_backtest.py" = ["E501"]
-"scripts/run_lane_b_composite_compare.py" = ["E501"]
-"scripts/probe_long_prompt.py" = ["E501"]
-"scripts/generate_alert_report.py" = ["E501"]
-"scripts/register_thesis.py" = ["E501"]
-# BL-701/702: hypothesis text (mechanism/why) is Italian prose mined from the
-# KB — wrapping it would break diff-ability against the source documents.
-"scripts/build_edge_factory_registry.py" = ["E501"]
-"scripts/smoke_dsr_packages.py" = ["F401"]
-"scripts/smoke_ibkr.py" = ["SIM105", "SIM108", "F841", "E501"]
 "tests/unit/test_dystopian_stress.py" = ["ARG001"]
 "tests/unit/test_edge_ensemble_v2.py" = ["B007"]
 "tests/unit/test_ingestion_binance_vision.py" = ["ARG001", "ARG002"]
-"tests/unit/test_lane_d_vrp_backtest.py" = ["C408"]
-"tests/unit/test_trial_ledger.py" = ["RUF043"]
 "tests/unit/test_composite_lane_b.py" = ["RUF043"]
-"tests/unit/test_trial_ledger_alerts.py" = ["E501"]
 "execution/brokers/ccxt_broker.py" = ["ARG001", "ARG002"]
 "execution/brokers/ibkr.py" = ["ARG001", "ARG002"]
 "genetics/signal/heikin_ashi.py" = ["F821"]
@@ -146,18 +121,10 @@ split-on-trailing-comma = false
 "tests/unit/test_alerting_channels.py" = ["ARG001", "ARG002"]
 "tests/unit/test_alerting_events.py" = ["ARG001", "ARG002"]
 "tests/unit/test_multi_strategy_ensemble.py" = ["E402", "E501", "E741"]
-"tests/unit/test_alphalens_adapter.py" = ["E501"]
 "tests/unit/test_edgar_loader.py" = ["ARG001", "E501"]
 "tests/unit/test_moondev_kit_factors.py" = ["E501"]
 "tests/unit/test_monitor_prop_rules.py" = ["ARG001", "E501"]
 "tests/unit/test_factory_sprint1.py" = ["ARG001", "E501"]
-"scripts/monitor_prop_rules.py" = ["E501", "B904"]
-"scripts/run_factory_sprint1_qualification.py" = ["E402", "E501", "SIM105", "SIM108"]
-"scripts/run_overnight_drift_sprint.py" = ["E402", "E501", "SIM108"]
-"scripts/run_fx_carry_policy_rate.py" = ["E402", "E501"]
-"analytics/research/factory/alphalens_adapter.py" = ["E501"]
-"scripts/run_bl726_prereg_qualification.py" = ["E402", "E501"]
-"scripts/run_multi_strategy_ensemble.py" = ["E501"]
 # Audit-remediation-beta: these tests use many unused arguments on
 # helpers and fixture methods that follow pytest's contract.
 "tests/unit/test_realtime.py" = ["ARG001", "ARG002", "E501"]
@@ -170,8 +137,6 @@ split-on-trailing-comma = false
 "market/realtime.py" = ["ARG001"]
 "tests/policy/test_risk_property.py" = ["ARG001", "ARG002", "SIM103"]
 "tests/unit/test_replay_store.py" = ["RUF043"]
-"market/macro.py" = ["E501"]
-"scripts/run_paper_session.py" = ["E501"]
 # BL-301: sources/pipeline use a UTC alias pattern (UP017, E402) and class-level
 # dicts (RUF012) that pre-date the ruff config. Suppressed to avoid touching
 # unrelated pre-existing code.
@@ -200,13 +165,6 @@ exclude = ["^archive/", "trading-os/video-library/"]
 module = ["execution.brokers.ibkr"]
 disable_error_code = ["unused-ignore"]
 
-# lane_d_vrp.py has the same ib_insync constructor pattern (P0: full strict
-# path made clean on 2026-08-19); the ignore reads as unused to
-# single-file pre-commit runs.
-[[tool.mypy.overrides]]
-module = ["analytics.strategy.lane_d_vrp"]
-disable_error_code = ["unused-ignore"]
-
 # market/realtime.py uses ib_insync (no type stubs available).  Without
 # stubs mypy reports "IB has no attribute MarketDataType" and other
 # untyped-call errors.  The runtime code works; we acknowledge the
@@ -224,7 +182,6 @@ module = [
     "scripts.build_macro_calendar",
     "scripts.ui_extract_design_refs",
     "scripts.monitor_prop_rules",
-    "analytics.research.factory.alphalens_adapter",
     "analytics.fundamental.edgar_loader",
     "analytics.strategy.catalog.funding_rate",
     "analytics.research.factory.registry",
@@ -235,7 +192,6 @@ module = [
     "tests.unit.test_moondev_kit_factors",
     "tests.unit.test_edgar_loader",
     "tests.unit.test_macro_events_calendar",
-    "tests.unit.test_alphalens_adapter",
     "tests.unit.test_dual_channel_policy",
     "tests.unit.test_edge_factory_registry_bl700",
     "tests.unit.test_factory_sprint1",

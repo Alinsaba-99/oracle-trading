@@ -181,7 +181,7 @@ def run_radar(
     root: Path, client: httpx.Client, cache: dict[str, Any]
 ) -> tuple[dict[str, Any], bool]:
     cards = []
-    deltas = {}
+    deltas: dict[str, dict[str, list[str]] | None] = {}
     entry_cache = cache.setdefault("requests", {})
     snapshots = cache.setdefault("snapshots", {})
     api = GitHubMetadata(client, entry_cache)

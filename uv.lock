@@ -806,27 +806,6 @@ wheels = [
 ]
 
 [[package]]
-name = "feedparser"
-version = "6.0.14"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "feedparser-sgmllib" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/37/8a/a53da4a77352045d277978a2df322d5379369f9deb1707178899ff7e1121/feedparser-6.0.14.tar.gz", hash = "sha256:088679b0c4b543ee211a820dd544698c76a402122eae7473c04a43425f283d06", size = 286108, upload-time = "2026-07-30T14:07:40.491Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/7f/61/f04912e63702e73fb2a378f9c0a1ad9eb17a334a11a6b3fe1daa593903c2/feedparser-6.0.14-py3-none-any.whl", hash = "sha256:e35e3f760151b0c3b22cac9684155cae186a233e16c49bcbc6c49e91e3131137", size = 80668, upload-time = "2026-07-30T14:07:39.175Z" },
-]
-
-[[package]]
-name = "feedparser-sgmllib"
-version = "2.1.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/da/df/38596299216e5c22d60ed7f97902bb2bc72cfb95f732400f4fa976fd2e62/feedparser_sgmllib-2.1.0.tar.gz", hash = "sha256:61facf2918c4389b5b00714f76c5e03431ffcd94cd1f51d657edd6cd7c396579", size = 26845, upload-time = "2026-08-02T21:27:53.891Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/85/a0/79a31f898092e145bd66e2b338fb0656979acb2bbbcae8220940fbfcd820/feedparser_sgmllib-2.1.0-py3-none-any.whl", hash = "sha256:2cab2d43b95a954f920f18aebce7a4dbbb3f539780b127e2aa114f579821e01d", size = 11652, upload-time = "2026-08-02T21:27:52.894Z" },
-]
-
-[[package]]
 name = "ffn"
 version = "1.1.5"
 source = { registry = "https://pypi.org/simple" }
@@ -2253,13 +2232,12 @@ source = { editable = "." }
 dependencies = [
     { name = "asyncpg" },
     { name = "intel-contracts" },
+    { name = "msgspec" },
     { name = "nats-py" },
     { name = "opentelemetry-api" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
-    { name = "python-dotenv" },
     { name = "pyyaml" },
-    { name = "rich" },
     { name = "structlog" },
 ]
 
@@ -2274,6 +2252,7 @@ desk = [
     { name = "httpx" },
     { name = "mcp" },
     { name = "sse-starlette" },
+    { name = "starlette" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 genetics = [
@@ -2282,7 +2261,6 @@ genetics = [
 research = [
     { name = "deflated-sharpe" },
     { name = "duckdb" },
-    { name = "feedparser" },
     { name = "ffn" },
     { name = "hmmlearn" },
     { name = "httpx" },
@@ -2295,7 +2273,6 @@ research = [
     { name = "pyarrow" },
     { name = "pyportfolioopt" },
     { name = "quantstats" },
-    { name = "requests" },
     { name = "ruptures" },
     { name = "scikit-learn" },
     { name = "scipy" },
@@ -2333,7 +2310,6 @@ requires-dist = [
     { name = "deflated-sharpe", marker = "extra == 'research'", git = "https://github.com/mnemox-ai/deflated-sharpe.git" },
     { name = "duckdb", marker = "extra == 'research'", specifier = ">=1.5.4" },
     { name = "fastapi", marker = "extra == 'desk'", specifier = ">=0.115" },
-    { name = "feedparser", marker = "extra == 'research'", specifier = ">=6.0.14" },
     { name = "ffn", marker = "extra == 'research'", specifier = ">=1.1.5" },
     { name = "hmmlearn", marker = "extra == 'research'", specifier = ">=0.3.3" },
     { name = "httpx", marker = "extra == 'desk'", specifier = ">=0.28.1" },
@@ -2343,6 +2319,7 @@ requires-dist = [
     { name = "lightgbm", marker = "extra == 'research'", specifier = ">=4.7.0" },
     { name = "mcp", marker = "extra == 'desk'", specifier = ">=1.20,<2" },
     { name = "metaapi-cloud-sdk", marker = "extra == 'brokers'" },
+    { name = "msgspec", specifier = ">=0.18.6,<1" },
     { name = "nats-py", specifier = ">=2.8" },
     { name = "nautilus-trader", marker = "extra == 'research'", specifier = ">=1.230.0" },
     { name = "numpy", marker = "extra == 'research'", specifier = "<2.5" },
@@ -2356,16 +2333,14 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">=2.14.2" },
     { name = "pyportfolioopt", marker = "extra == 'research'", specifier = ">=1.6.0" },
-    { name = "python-dotenv", specifier = ">=1.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "quantstats", marker = "extra == 'research'", specifier = ">=0.0.81" },
-    { name = "requests", marker = "extra == 'research'", specifier = ">=2.32" },
-    { name = "rich", specifier = ">=13.7" },
     { name = "ruptures", marker = "extra == 'research'", specifier = ">=1.1.10" },
     { name = "scikit-learn", marker = "extra == 'research'", specifier = ">=1.4" },
     { name = "scipy", marker = "extra == 'research'", specifier = ">=1.12" },
     { name = "simfin", marker = "extra == 'research'", specifier = ">=1.0.2" },
     { name = "sse-starlette", marker = "extra == 'desk'", specifier = ">=2.1" },
+    { name = "starlette", marker = "extra == 'desk'", specifier = ">=0.46" },
     { name = "statsmodels", marker = "extra == 'research'", specifier = ">=0.14.6" },
     { name = "structlog", specifier = ">=24.1" },
     { name = "ta-lib", marker = "extra == 'research'", specifier = ">=0.7.1" },
