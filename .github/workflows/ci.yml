@@ -95,8 +95,19 @@ jobs:
           npm audit --audit-level=high
       - name: Secret scan (Trading history only)
         run: |
-          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo \
+          docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD:/repo:ro" -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.24.3 git --redact --config /repo/.gitleaks.toml --log-opts=--all
+      - name: Python vulnerability audit and SBOM
+        run: |
+          uv export --frozen --all-extras --format requirements-txt --no-hashes --no-emit-project --no-emit-package intel-contracts --no-emit-package deflated-sharpe > "$RUNNER_TEMP/oracle-registry-requirements.txt"
+          uvx --from pip-audit==2.10.0 pip-audit --strict --requirement "$RUNNER_TEMP/oracle-registry-requirements.txt"
+          uv export --frozen --all-extras --format cyclonedx1.5 > "$RUNNER_TEMP/oracle-sbom.json"
+      - name: Upload locked SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: oracle-sbom
+          path: ${{ runner.temp }}/oracle-sbom.json
 
   ci-integration-disposable:
     runs-on: ubuntu-latest

@@ -1,0 +1,17 @@
+# Explicit hypotheses to review, not a code or dependency adoption list.
+repositories:
+  - repo: HKUDS/Vibe-Trading
+    primitive_name: evidence presentation
+    target_gap_id: AC-06
+  - repo: ZhuLinsen/daily_stock_analysis
+    primitive_name: report provenance
+    target_gap_id: AC-06
+  - repo: TauricResearch/TradingAgents
+    primitive_name: preregistration surfaces
+    target_gap_id: AC-07
+  - repo: nautechsystems/nautilus_trader
+    primitive_name: receipt reconciliation evidence
+    target_gap_id: AC-01
+  - repo: wangzhe3224/awesome-systematic-trading
+    primitive_name: catalog reference
+    target_gap_id: null

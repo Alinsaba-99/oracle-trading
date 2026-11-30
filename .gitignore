@@ -137,3 +137,9 @@ trading-os/video-library/transcripts/
 trading-os/video-library/edge_cookies.txt
 
 data/ohlcv_intraday/**/*.parquet
+
+# Generated local health/radar snapshots and explicitly unreviewed MCP drafts.
+/reports/health/
+/reports/radar/
+/reports/proposals/
+/docs/ADR/drafts/

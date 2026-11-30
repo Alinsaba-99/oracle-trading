@@ -21,6 +21,7 @@ dependencies = [
 
 [project.scripts]
 oracle = "apps.cli.main:main"
+oracle-mcp = "apps.mcp.server:main"
 
 [project.optional-dependencies]
 research = [

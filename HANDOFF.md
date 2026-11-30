@@ -1,3 +1,62 @@
+# Handoff — Oracle Lean v2, 2026-11-30 UTC
+
+**Scope:** Wave 2–5 technical refactor only; research, replay and bounded simulated
+PAPER are separate from promotion. Trading `refactor/oracle-lean-v2`, Intel
+`refactor/oracle-lean-v2-contracts`; no remote publication or activation.
+
+| Wave | Local revision | Verification |
+|---|---|---|
+| 0–1 (retained) | Trading `97692e1` / `f799573` / `35bee7b` / `e0a0b15` | Wave 1: 3,766 offline passed, 4 skipped, 6 deselected; not integration. |
+| 2 | Trading `2151181`; Intel contracts `3c958fd` | `lint-imports` 6/6, strict mypy 110 files, 129 Intel tests with zero skips, 67 API/boundary tests, Ruff and dashboard build + 21 frontend tests. |
+| 3 | Trading `53cae37`; Intel unit `21f0641` | PostgreSQL 17.12 + NATS 2.11.17 disposable: 39 selected / 39 executed / 0 skipped per gate; missing DSN fails before connecting. Replay canonical SHA equality and static unit verification. |
+| 4 | Trading `ea855c6` | 3,561 passed, 4 skipped, 40 deselected; 12 frozen Desk fixtures, Ruff/mypy/import contracts. Historical DBs not migrated automatically. |
+| 5 | Commit containing this handoff | See the delivery verification log/report and `reports/health/latest.json` for the exact commit/tree, final counts, SHA and drift. GitHub job configuration is not proof of a hosted run. |
+
+For the delivered revision, validate the commit and tree with `git rev-parse HEAD
+HEAD^{tree}` and use the audit JSON and disposable logs, not line references to
+older versions. See [CI/run instructions](docs/runbooks/lean-v2-ci.md).
+
+## Operations — prepared, not installed or executed
+
+- **PostgreSQL:** use a new approved environment. Apply `db/schema.sql` then
+  the checksum-versioned migrations through `scripts.migrate_postgres` with a
+  distinct migration identity; verify with `--check`. `003_intel_shadow_state.sql`
+  adds `(signal_id, revision)` decisions and quarantine in `intel_shadow`, not
+  a writer mirror in PAPER. Use separate PAPER writer, Intel append writer and
+  SELECT-only `oracle_reader`; no cross-role fallback. See the
+  [PAPER](docs/runbooks/paper-trading.md) and [Intel](docs/runbooks/intel-shadow.md) runbooks.
+- **Units:** Trading templates are only in `ops/systemd/`. IBKR `21:30 UTC`
+  (paper gateway, read-only); audit/radar Sunday `03:00 UTC`; Intel observer
+  binds pre-provisioned `INTEL_SIGNALS/trading` with an Intel-only DSN. The
+  sibling runner template uses locked `bus`/`parquet`, writable archive and
+  state, reviewed collectors, NATS JetStream and QuestDB. No soak, no timer
+  activation. Do not install both a superseded and the canonical timer.
+- **Research and Desk:** follow the [backup and read-only Desk runbook](docs/runbooks/research-desk.md).
+  Legacy stored rows without qualifying provenance remain unqualified. Use only
+  explicit bounded evidence with the selected gateway. No executable order path.
+- **Audit and MCP:** run `uv run --frozen python scripts/audit_repo_health.py`.
+  Review the exact named pre-Wave-5 orphan candidates; never refresh the list to
+  silence a new violation. See [review-only Cherry JSON and prerequisites](docs/runbooks/oracle-mcp.md).
+  No MCP entry was registered. The GitHub radar uses structural metadata only.
+- **Publish prerequisite:** before expecting hosted CI, make the exact Intel
+  contract commit reachable on the authorized remote and grant read access
+  if required. This handoff does not publish any ref or provide credentials.
+
+## Boundaries and next action
+
+**G5/G6 = REJECTED; Lane B = REJECTED_TREE_INTEGRITY. SHADOW / EVALUATION / FUNDED /
+LIVE = DISABLED. AC-01…AC-09 remain OPEN.** The §0 evidence artifacts, including
+independent review, are not present. The consumer-side fixture integration does
+not prove producer revisions >1 or live soak. A green check, equal replay SHA,
+valid manifest, local template or synthetic quotes do not prove readiness or alpha.
+
+Next: review the saved technical evidence and individual drift, reproduce the
+checks in a fresh authorized/disposable environment, and gather the missing
+§0 evidence for the applicable AC before discussing any future promotion.
+
+<details>
+<summary>Earlier handoff (historical snapshot, superseded above)</summary>
+
 # Handoff — 2026-11-27
 
 ## Goal
@@ -43,3 +102,5 @@ Portare Oracle attraverso i sette passi della roadmap verso un sistema producibi
 - Do not use `--allow-head-mismatch` for BL-726 as a qualification claim.
 - Do not wire Lane B or EF-002 into the paper runner as a promoted strategy.
 - Do not start the systemd template as an always-on trader; it is now a bounded staging smoke unit.
+
+</details>

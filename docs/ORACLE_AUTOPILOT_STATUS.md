@@ -1,35 +1,42 @@
 # Oracle Autopilot — Execution Status
 
-> Checkpoint operativo. Aggiornato: 2026-10-25. BL-727 è REJECTED:
-> il report canonico registra `REJECTED_TREE_INTEGRITY` e il tree integrity
-> check fallisce; la promozione paper resta bloccata. La matrice gate/stato
-> qui sotto è l'unica autoritativa. I riferimenti a installazioni systemd
-> descrivono template e procedure, non servizi installati da questa sessione.
-> La gerarchia documentale è: ROADMAP (perché) → STATUS (cosa) → BACKLOG
-> (come) → ADR (decisioni) → report (evidenza). Solo STATUS riporta la
-> matrice gate/stato.
+> Checkpoint tecnico Oracle Lean v2, **2026-11-30 UTC**. La matrice in §3 è
+> autoritativa per i verdetti, non per l'operatività dei template. Le sezioni
+> storiche riportano osservazioni delle date indicate; non descrivono un deploy
+> o una misura nuova. Nessuna unità installata, registrazione MCP o push in questa sessione.
 
-## 1. Identità del checkpoint
+## 1. Identità, Wave e limiti del checkpoint
 
-- **Branch**: `feat/p1-metrics-truth` (main = `b1f0ac7`; merge P1-A +
-  BL-OPC quando si chiude la fase)
-- **HEAD**: `c1d397a` (feat(BL-616): suite integration catena ordini) +
-  working tree con BL-615 in corso (`apps/cli/paper_commands.py`,
-  comando `oracle paper run --spec`)
-- **Working tree**: ✅ il pivot Opzione C è interamente in git
-  (BL-OPC-11 chiuso: commit `e5ef5b6`→`1fe33fd`, suite verde, gitleaks
-  su hook pre-commit); 11 commit il 2026-08-21
-- **Modalità autorizzata**: RESEARCH, REPLAY, PAPER
-- **PAPER, SHADOW, EVALUATION, FUNDED**: PAPER parziale (gate rejected). SHADOW/EVALUATION/FUNDED: DISABLED
+- Trading `refactor/oracle-lean-v2`: `2151181` (Wave 2), `53cae37` (Wave 3),
+  `ea855c6` (Wave 4), revisione contenente questo file (Wave 5; commit/tree esatti
+  nel log di consegna e nell'audit). Intel `refactor/oracle-lean-v2-contracts`:
+  `3c958fd` per il contratto, `21f0641` per il solo template runner.
+- Wave 2: 129 test Intel + 67 API/confini, 21 test dashboard e build, Ruff e
+  mypy strict. Bridge in sola osservazione, `advisory_multiplier = 1.0`; nessun
+  prezzo mid sintetico diventa una misura di markout.
+- Wave 3: PostgreSQL 17.12 e JetStream 2.11.17 effimeri, schema+migrazioni
+  002/003, 39/39 eseguiti, zero skip nel gate disposable; senza DSN nessuna
+  connessione. Replay diagnostico deterministico non equivale a qualifica.
+- Wave 4: 3.561 pass, 4 skip dichiarati, 40 deselezionati; 12 fixture Desk.
+  Registro append-only WAL; alpha e veto separati. Nessuna migrazione automatica
+  di dati storici o chiamata al gateway reale.
+- Wave 5: budget/rapporti e governance locale in [handoff](../HANDOFF.md).
+  `ci-hermetic`, `ci-integration-disposable`, `ci-replay-determinism` sono
+  configurati, non verificati su GitHub. I gate locali non sono prove di soak,
+  di promozione o di disponibilità da remoto del pin Intel.
+- **G5 e G6 = REJECTED; Lane B = REJECTED_TREE_INTEGRITY; AC-01…AC-09 = APERTI**
+  finché non esiste l'artefatto §0 indipendentemente revisionato per ciascuno.
+  **SHADOW / EVALUATION / FUNDED / LIVE = DISABLED.** Restano consentiti solo
+  RESEARCH, REPLAY e PAPER simulato, nei rispettivi percorsi con guard.
 
-## 2. Baseline verificata (2026-08-21)
+## 2. Verifiche storiche (2026-08-21, non baseline Lean v2)
 
 | Comando | Esito |
 |---|---|
 | `pytest tests/` | **✅ 3089 passed**, 7 skipped, 0 failed (run completo 2026-08-22, 6m32s; +54 test sessione 2026-08-22: BL-711 tearsheet 3, BL-701/702 corpus 18, BL-706 IC screen 7, BL-707 haircut 8, BL-721 fixtures 18) |
 | Smoke runner canonico | ✅ `oracle paper run --spec` end-to-end: 3 sessioni edge_v2, manifest con sha256 dati/spec/git-commit (`logs/paper_canonical/bl615-smoke.*`) |
 | Lake coverage (`coverage.json`) | ✅ refresh perpetuo systemd attivo (07:00); IBKR 1m cron ora installato (vedi sotto) |
-| IBKR backfill timer | ✅ template verificato in `systemd/oracle-ibkr-backfill.{service,timer}`; l'installazione user-local va verificata separatamente (runbook) |
+| IBKR backfill timer | ✅ template verificato in `ops/systemd/oracle-ibkr-backfill.{service,timer}`; l'installazione user-local va verificata separatamente (runbook) |
 | Live-readiness gaps | ✅ 3/3 chiusi il 2026-08-10 (vedi §5) |
 
 > Storico: il run 2026-08-18 contava 2903 passed; il run 2026-08-21

@@ -42,8 +42,10 @@ terminating the delivery. Duplicate JSON keys, including nested keys, are
 quarantined rather than normalized. Retrying a committed `(signal_id, revision)`
 does not produce another decision. Missing revision means `1`; out-of-order
 revisions remain identifiable without acquiring authority. The current producer
-emits revision 1; enabling publisher-side revisions would also require a
-reviewed JetStream message-ID change (the old key can deduplicate two revisions).
+emits revision 1. The current `Nats-Msg-Id` is `{signal_id}:{ticker}` in
+`INTEL_SIGNALS` (stream-wide dedup window: 60 seconds), not revision-aware.
+Two future revisions with the same key inside that window can collapse upstream;
+this refactor does not change the publisher or prove delivery from it for revision >1.
 A database failure is not an acknowledgement. Quarantine previews are
 operational input, not verified facts; restrict access to the database and do
 not feed previews to the desk.
