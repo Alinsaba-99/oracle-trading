@@ -2,12 +2,14 @@
 
 import json
 import logging
+import sys
 from collections.abc import Iterator
 
 import pytest
 import structlog
 
 from core.logging import TraceContext, configure_logging, get_logger, setup_logging
+from core.logging.telemetry import init_opentelemetry
 
 
 @pytest.fixture(autouse=True)
@@ -96,3 +98,12 @@ class TestConfigureLogging:
         out = capsys.readouterr().err
         parsed = json.loads(out.strip())
         assert parsed["user_id"] == 42
+
+
+def test_missing_telemetry_extra_does_not_break_logging(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "opentelemetry", None)
+    monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
+    assert init_opentelemetry() is False
+
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel.invalid")
+    assert init_opentelemetry() is False

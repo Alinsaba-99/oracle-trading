@@ -3,7 +3,7 @@
 ## Requisiti
 
 - **Python 3.12.x** per il runtime applicativo. Verifica con `cat .python-version`.
-- **Node 24.x** per dashboard ed Eliza bridge.
+- **Node 24.x** per la dashboard.
 - **uv** per installazione e lock Python; non usare `pip install -e` come fonte
   della CI riproducibile.
 

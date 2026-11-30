@@ -37,8 +37,8 @@ modes are not enabled by this path.
 `.env.example` documents variable names only; configuration uses the process environment.
 `ORACLE_PAPER_READ_DSN` never falls back to the writer DSN. `ORACLE_INTEL_SHADOW_DSN` is
 reserved for a separate Intel store and is not used by paper trading. Keep keys/DSNs out of
-command arguments, logs and version control. PostgreSQL is authoritative. SQLite and JSONL files are local diagnostic
-projections, not a backup or a source for the API.
+command arguments, logs and version control. PostgreSQL is authoritative. SQLite and JSONL
+files are local diagnostic projections, not a backup or a source for the API.
 
 ## Bounded smoke and verification
 

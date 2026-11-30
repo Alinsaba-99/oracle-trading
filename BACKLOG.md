@@ -69,14 +69,10 @@
 - [x] G3-013 PG ledger production ✅
 - [x] G3-014 Periodic reconcile ✅
 - [~] G3-017 Recovery idempotency dopo restart (in progress; merge commit ffe91b4)
-- [x] **BL-060** P2 — CLI default `--storage=postgres` quando DATABASE_URL presente
-  in .env. ✅ DONE 2026-08-21. `core/config/storage.py::resolve_storage_default()`
-  (env > .env, DATABASE_URL → ORACLE_POSTGRES__DSN); wired in
-  `run_g6_wp2_paper_sessions.py` e `run_regime_paper_smoke.py`; esplicito
-  `--storage memory` vince sempre; fallback memory con warning esplicito.
-  `_resolve_dsn` in `apps/cli/trade_commands.py` fallisce loud se postgres
-  richiesto senza DSN. 14 test (`tests/unit/test_storage_default.py`),
-  connettività PostgresLedger verificata sul DSN di default.
+- [x] **BL-060** P2 — Il precedente autodetect dello storage è stato superato.
+  La CLI paper richiede `ORACLE_PAPER_POSTGRES_DSN` nell’ambiente del processo;
+  l’API richiede una distinta identità `ORACLE_PAPER_READ_DSN`. Nessun fallback
+  a `.env`, a un DSN generico o allo storage in-memory per il paper operativo.
 
 ## G4 Hard risk non bypassabile
 
