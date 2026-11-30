@@ -1,11 +1,4 @@
-"""BL-615 — unit tests for the canonical spec-driven paper runner CLI.
-
-Covers the pure surface of ``apps.cli.paper_commands``: spec loading
-(YAML/JSON), hashing (data + spec), window construction (sequential +
-Monte Carlo), and ensemble resolution. The full engine path
-(``run_paper_spec``) is exercised by the G6 qualifying runs; here we
-keep the suite fast and dependency-light.
-"""
+"""Tests for the spec-driven historical paper diagnostic CLI."""
 
 from __future__ import annotations
 
@@ -23,6 +16,7 @@ from apps.cli.paper_commands import (
     hash_data,
     hash_spec,
     load_spec,
+    run_paper_spec,
 )
 
 # ---------------------------------------------------------------------------
@@ -62,7 +56,7 @@ def test_load_spec_json_and_defaults(tmp_path: Path) -> None:
     assert spec.sessions == 100
     assert spec.window == 95
     assert spec.ensemble == "regime"
-    assert spec.storage is None  # BL-060 rule applied downstream
+    assert spec.storage is None  # Resolved to in-memory replay.
     # ES default point value
     assert spec.resolved_point_value() == 50.0
     # Explicit point value wins
@@ -186,3 +180,33 @@ def test_build_ensemble_edge_v2() -> None:
 def test_build_ensemble_unknown_raises() -> None:
     with pytest.raises(ValueError, match="unknown ensemble"):
         build_ensemble("nope")
+
+
+async def test_paper_spec_runs_local_diagnostic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FlatSignal:
+        def compute(self, data: pl.DataFrame) -> pl.Series:
+            return pl.Series([0] * data.height)
+
+    monkeypatch.setattr("apps.cli.paper_commands.build_ensemble", lambda _: FlatSignal())
+    data_path = tmp_path / "historical.parquet"
+    _df(10).write_parquet(data_path)
+    output = tmp_path / "diagnostic.json"
+    spec = PaperRunSpec(data=str(data_path), output=str(output), sessions=1, window=10)
+
+    assert await run_paper_spec(spec) == 1
+    result = json.loads(output.read_text(encoding="utf-8"))
+    assert result["metadata"]["storage"] == "memory"
+    assert result["gate"]["decision"] == "diagnostic_only"
+    assert result["gate"]["promotion_eligible"] is False
+    assert result["results"][0]["reconcile_clean"] is True
+    assert output.with_suffix(".manifest.json").is_file()
+
+
+@pytest.mark.parametrize(
+    "spec_overrides", [{"storage": "postgres"}, {"dsn": "not-an-operational-dsn"}]
+)
+async def test_paper_spec_refuses_operational_storage(spec_overrides: dict[str, str]) -> None:
+    spec = PaperRunSpec.model_validate({"data": "not-read.parquet", **spec_overrides})
+    assert await run_paper_spec(spec) == 2

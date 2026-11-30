@@ -1,5 +1,5 @@
 # Oracle Trading Platform — local research/development scaffold.
-# PostgreSQL provides the durable paper account store.
+# PostgreSQL is the development scaffold for durable paper account storage.
 
 services:
   # ── PostgreSQL (authoritative ledger/OMS store) ────────────────────

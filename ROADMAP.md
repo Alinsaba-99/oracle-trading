@@ -488,7 +488,7 @@ Le lane seguenti non possono bloccare G2-G4 e non acquisiscono autorità:
 | Lane | Entry | Gate proprio |
 |---|---|---|
 | Investment Committee LLM | G1 | output strutturato, versionato, scadibile e riproducibile |
-| Oracle Intel | Solo shadow | flusso unidirezionale, nessun ordine e nessun impatto sul sizing |
+| Oracle Intel | Osservazione passiva | flusso unidirezionale, nessun ordine e nessun impatto sul sizing |
 | Debate e memory | G5 | beneficio incrementale misurato OOS, nessun simulated reward presentato come reale |
 | Genetic research | G5 | holdout intatto, compute budget e promotion policy |
 | Dashboard | G0 | legge API/ledger autorevoli, nessuna ricostruzione operativa da file locali |
