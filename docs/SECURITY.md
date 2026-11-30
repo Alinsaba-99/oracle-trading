@@ -20,7 +20,7 @@ export ORACLE_API_KEY="<new-key>"
 gitleaks detect --source . --config .gitleaks.toml -v
 
 # 3. Rotate ALL credentials (see docs/CREDENTIALS.md)
-python scripts/check_credentials.sh
+bash ops/check_credentials.sh
 ```
 
 ### 2. Unauthorized Order Attempt

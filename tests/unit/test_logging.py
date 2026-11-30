@@ -2,20 +2,32 @@
 
 import json
 import logging
+from collections.abc import Iterator
 
 import pytest
 import structlog
 
-from core.logging import configure_logging, get_logger
+from core.logging import TraceContext, configure_logging, get_logger, setup_logging
 
 
 @pytest.fixture(autouse=True)
-def reset_structlog():
-    """Reset structlog config before each test."""
+def reset_structlog() -> Iterator[None]:
+    """Restore the logging state (including pytest capture) after each test."""
+    config = structlog.get_config()
+    was_configured = structlog.is_configured()
+    handlers = logging.root.handlers.copy()
+    level = logging.root.level
     structlog.reset_defaults()
-    # Also reset stdlib logging
-    logging.root.handlers.clear()
-    yield
+    try:
+        yield
+    finally:
+        logging.root.handlers[:] = handlers
+        logging.root.setLevel(level)
+        logging.captureWarnings(False)
+        if was_configured:
+            structlog.configure(**config)
+        else:
+            structlog.reset_defaults()
 
 
 class TestConfigureLogging:
@@ -57,6 +69,24 @@ class TestConfigureLogging:
         parsed = json.loads(out.strip())
         assert parsed["event"] == "from stdlib"
         assert parsed["logger"] == "stdlib_test"
+
+    def test_trace_context_on_structlog_and_stdlib(self, capsys):
+        setup_logging()
+        with (
+            TraceContext("decision-123") as context,
+            structlog.contextvars.bound_contextvars(request_id="request-123"),
+        ):
+            get_logger("native").info("from structlog")
+            logging.getLogger("bridged").warning("from stdlib")
+        get_logger("native").info("after trace")
+
+        native, bridged, after = map(json.loads, capsys.readouterr().err.splitlines())
+        for entry in (native, bridged):
+            assert entry["trace_id"] == "decision-123"
+            assert entry["span_id"] == context.span_id
+            assert entry["request_id"] == "request-123"
+        assert "trace_id" not in after
+        assert "span_id" not in after
 
     def test_bound_context(self, capsys):
         configure_logging(environment="production")

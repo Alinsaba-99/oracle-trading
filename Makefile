@@ -4,8 +4,7 @@
 install:
 	uv sync --frozen --all-extras --all-groups
 
-dev:
-	uv sync --frozen --all-groups
+dev: install
 
 lint:
 	uv run --frozen ruff check .
@@ -17,10 +16,10 @@ format:
 	uv run --frozen ruff format .
 
 typecheck:
-	uv run --frozen mypy core/ market/ analytics/ execution/ genetics/ research/ agents/ audit/ policy/ orchestration/
+	uv run --frozen mypy --strict core/ application/ execution/ policy/ alerting/
 
 test:
-	uv run --frozen pytest tests/ -v
+	uv run --frozen pytest tests/ -v -m "not integration"
 
 test-venv:
 	@if [ ! -x ".venv/bin/python" ]; then \
@@ -28,13 +27,13 @@ test-venv:
 		echo "  uv sync --frozen --all-extras --all-groups"; \
 		exit 1; \
 	fi
-	.venv/bin/python -m pytest tests/ -v
+	.venv/bin/python -m pytest tests/ -v -m "not integration"
 
 test-cov:
-	uv run --frozen pytest tests/ --cov=core --cov=market --cov=analytics --cov-report=term-missing
+	uv run --frozen pytest tests/ -m "not integration" --cov=core --cov=market --cov=analytics --cov-report=term-missing
 
 test-fast:
-	uv run --frozen pytest tests/ -v -m "not slow"
+	uv run --frozen pytest tests/ -v -m "not integration and not slow"
 
 test-unit:
 	uv run --frozen pytest tests/unit/ -v

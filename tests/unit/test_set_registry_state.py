@@ -1,4 +1,4 @@
-"""BL-743 — ``scripts/set_registry_state.py`` tests.
+"""BL-743 — ``archive/research-scripts/set_registry_state.py`` tests.
 
 Tests cover the 4 contract lines of the CLI:
 
@@ -34,13 +34,14 @@ from analytics.research.factory.registry import (
     load_registry,
     save_registry,
 )
-from scripts.set_registry_state import (
-    _DEFAULT_ROOT,
-    _parse_hid,
-    _resolve_domain,
-    _transition_in_domain,
-    main,
-)
+from tests.archived_scripts import ARCHIVE_ROOT, import_research_script
+
+registry_script = import_research_script("set_registry_state")
+_DEFAULT_ROOT = registry_script._DEFAULT_ROOT
+_parse_hid = registry_script._parse_hid
+_resolve_domain = registry_script._resolve_domain
+_transition_in_domain = registry_script._transition_in_domain
+main = registry_script.main
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -98,7 +99,7 @@ def fixture_root(tmp_path: Path) -> Path:
 
 
 def _run_cli(*args: str, root: Path) -> tuple[int, str, str]:
-    """Invoke scripts.set_registry_state.main with overridden root."""
+    """Invoke the archived set_registry_state CLI with overridden root."""
     argv = ["--root", str(root), *args]
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err):
@@ -443,7 +444,7 @@ def test_subprocess_end_to_end(fixture_root: Path) -> None:
     """Smoke test: invoke the script as a real CLI process."""
     cmd = [
         sys.executable,
-        str(REPO_ROOT / "scripts" / "set_registry_state.py"),
+        str(ARCHIVE_ROOT / "set_registry_state.py"),
         "--root",
         str(fixture_root),
         "--hid",
@@ -484,7 +485,7 @@ def _json_safe_payload(text: str) -> None:
 def test_subprocess_clean_stdout_on_error(fixture_root: Path) -> None:
     cmd = [
         sys.executable,
-        str(REPO_ROOT / "scripts" / "set_registry_state.py"),
+        str(ARCHIVE_ROOT / "set_registry_state.py"),
         "--root",
         str(fixture_root),
         "--hid",

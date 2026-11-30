@@ -90,14 +90,17 @@ class TestAuthorization:
             )
         assert "duplicate-test-value" not in str(error.value)
 
-    def test_scoped_roles_do_not_inherit_broad_access(self) -> None:
+    def test_emergency_role_does_not_inherit_broad_access(self) -> None:
         os.environ["ORACLE_API_KEY_ROLE_EMERGENCY"] = "emergency"
         os.environ["ORACLE_API_KEY_EMERGENCY"] = "emergency-key"
-        os.environ["ORACLE_API_KEY_ROLE_FEED"] = "intelligence"
-        os.environ["ORACLE_API_KEY_FEED"] = "feed-key"
-        assert authorize("feed-key", "intelligence", "write") is Role.INTELLIGENCE
-        for key in ("emergency-key", "feed-key"):
-            with pytest.raises(AuthorizationError):
-                require_role(key, Role.OPERATOR)
-            with pytest.raises(AuthorizationError):
-                authorize(key, "paper_account", "read")
+        assert authorize("emergency-key", "kill", "execute") is Role.EMERGENCY
+        with pytest.raises(AuthorizationError):
+            require_role("emergency-key", Role.OPERATOR)
+        with pytest.raises(AuthorizationError):
+            authorize("emergency-key", "paper_account", "read")
+
+    def test_removed_intelligence_role_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="Invalid configured API role"):
+            load_api_key_roles(
+                env={"ORACLE_API_KEY_ROLE_FEED": "intelligence", "ORACLE_API_KEY_FEED": "feed-key"}
+            )

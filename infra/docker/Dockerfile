@@ -3,6 +3,9 @@
 
 FROM python:3.12-slim
 
+COPY --from=ghcr.io/astral-sh/uv:0.11.11 /uv /uvx /bin/
+ENV UV_NO_ENV_FILE=1 UV_PYTHON_DOWNLOADS=never
+
 # ── Non-root user ────────────────────────────────────────────────────
 RUN groupadd -r oracle && useradd -r -g oracle -d /app -s /sbin/nologin oracle
 
@@ -16,6 +19,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Copy the locked manifest and source required by the API/research dashboard.
 COPY pyproject.toml uv.lock .python-version ./
+# Named build context from the sibling checkout, limited to the contracts package.
+COPY --from=intel_contracts . /oracle-intel/packages/intel-contracts/
+COPY alerting/ alerting/
 COPY application/ application/
 COPY agents/ agents/
 COPY analytics/ analytics/
@@ -28,10 +34,8 @@ COPY market/ market/
 COPY orchestration/ orchestration/
 COPY policy/ policy/
 COPY research/ research/
-COPY checkpoints/ checkpoints/
-COPY experiments/ experiments/
 
-RUN pip install --no-cache-dir ".[analytics,execution]" \
+RUN uv sync --frozen --no-dev --extra desk \
     && chown -R oracle:oracle /app
 
 # Non-root user from here on
@@ -45,4 +49,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -f http://localhost:8000/api/health || exit 1
 
 # Default command
-CMD ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["/app/.venv/bin/uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

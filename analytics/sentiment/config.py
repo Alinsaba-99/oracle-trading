@@ -13,9 +13,7 @@ class SentimentSettings(BaseSettings):
     ``ORACLE_ALPHA_AI_API_KEY``, ``ORACLE_FINBERT_MODEL``.
     """
 
-    model_config = SettingsConfigDict(
-        env_prefix="ORACLE_", env_file=".env", env_file_encoding="utf-8", extra="ignore"
-    )
+    model_config = SettingsConfigDict(env_prefix="ORACLE_", extra="ignore")
 
     # FinBERT
     finbert_model: str = "ProsusAI/finbert"

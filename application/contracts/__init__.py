@@ -91,7 +91,6 @@ class PortfolioPlan(BaseModel, frozen=True):
     targets: list[PositionTarget]
     cash_buffer_pct: float = Field(default=0.0, ge=0.0, le=1.0)
     gross_risk_budget_pct: float = Field(default=0.01, gt=0.0, le=1.0)
-    source_observation_ids: list[str] = Field(default_factory=list)
     agents_contributing: list[str] = Field(default_factory=list)
     model: str = ""
     prompt_version: str = ""

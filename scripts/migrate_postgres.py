@@ -9,7 +9,7 @@ from pathlib import Path
 
 import asyncpg
 
-from core.config.storage import find_dsn
+from core.config.storage import PostgresDsn, find_dsn
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_SCHEMA = ROOT / "db" / "schema.sql"
@@ -115,9 +115,9 @@ async def _main() -> int:
     parser = argparse.ArgumentParser(description="Migrate Oracle's PostgreSQL schema")
     parser.add_argument("--check", action="store_true", help="Verify versions without DDL")
     args = parser.parse_args()
-    dsn = find_dsn(env_file=None)
+    dsn = find_dsn(PostgresDsn.PAPER_WRITER)
     if not dsn:
-        print("Set an explicit PostgreSQL DSN in the process environment.")
+        print(f"Set {PostgresDsn.PAPER_WRITER} to a migration identity in this process.")
         return 2
     try:
         result = await migrate(dsn, check_only=args.check)

@@ -18,7 +18,8 @@ uv python install 3.12
 uv sync --frozen --all-extras --all-groups
 
 # Verifica l'ambiente
-./scripts/check_env.sh
+uv run --frozen python --version
+uv run --frozen oracle --help
 ```
 
 ## Comandi principali
@@ -37,22 +38,14 @@ I target Make usano l'ambiente del progetto; in alternativa usare `uv run`.
 | `make typecheck` | Mypy |
 | `make precommit` | Pre-commit su tutti i file |
 
-### Verifica ambiente
-
-```bash
-./scripts/check_env.sh
-```
-
-Verifica Python 3.12 e pacchetti critici (talib, vectorbt, deap, langgraph, polars, lightgbm). Fai fallire subito se l'ambiente è sbagliato.
+Per verificare le dipendenze del codebase, esegui `make test-fast` dopo il setup.
+Il vecchio `check_env.sh` è conservato nell'[archivio research](archive/research-scripts/README.md).
 
 ## Dipendenze opzionali
 
 Alcune funzionalità richiedono pacchetti non sempre installabili:
 
 - **TA-Lib**: libreria C nativa. Su Arch Linux richiede build da AUR (`ta-lib` + `python-ta-lib`). Il progetto ha fallback Polars-native in `analytics/technical/polars_indicators.py`.
-- **PyBroker**: percorso deprecato e solo storico/research. Non aggiungere nuove
-  integrazioni; i test legacy in `tests/genetics/test_pybroker_integration.py`
-  vengono skippati automaticamente se la libreria non è disponibile.
 - **ib_insync**: richiede IB Gateway o TWS in esecuzione per i test live.
 
 ## Convenzioni

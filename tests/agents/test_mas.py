@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 from agents.orchestrator import (
-    LangGraphWorkflowEngine,
+    GraphWorkflowEngine,
     MASOrchestrator,
     MASRunner,
     StateManager,
@@ -52,7 +53,7 @@ class TestStateManager:
 
 
 class TestBuildMasGraph:
-    def test_compiles_without_errors(self) -> None:
+    def test_builds_without_errors(self) -> None:
         app = build_mas_graph()
         assert app is not None
         assert hasattr(app, "invoke")
@@ -131,6 +132,59 @@ class TestBuildMasGraph:
         assert isinstance(result, dict)
         assert result["decision"] is not None
 
+    async def test_graph_passes_node_updates_downstream(self) -> None:
+        market_state = {"regime": "bull"}
+        oracle = SimpleNamespace(analyze=AsyncMock(return_value=market_state))
+        technical = SimpleNamespace(analyze=AsyncMock(return_value="technical signal"))
+        macro = SimpleNamespace(name="macro", analyze=AsyncMock(side_effect=ValueError("no data")))
+        sentiment = SimpleNamespace(analyze=AsyncMock(return_value="sentiment signal"))
+        debate_result = {"consensus": {"direction": "buy", "confidence": 0.8}}
+        debate = SimpleNamespace(debate=AsyncMock(return_value=debate_result))
+        risk_assessment = {"approved": False}
+        risk = SimpleNamespace(approve=Mock(return_value=risk_assessment))
+        decision = {"direction": "hold", "position_size": 0.0}
+        portfolio = SimpleNamespace(decide=Mock(return_value=decision))
+        app = build_mas_graph(
+            oracle=oracle,
+            analysts=[technical, macro, sentiment],
+            debate_team=debate,
+            risk_manager=risk,
+            portfolio_manager=portfolio,
+        )
+        state = StateManager.initial("QQQ")
+        state["market_data"] = {"close": [10.0, 11.0]}
+
+        result = await app.ainvoke(state)
+
+        assert result["market_state"] == market_state
+        assert result["errors"] == ["macro: no data"]
+        assert result["risk_assessment"] is risk_assessment
+        assert result["decision"] is decision
+        assert state["market_state"] is None
+        assert state["errors"] == []
+        signals = ["technical signal", "sentiment signal"]
+        oracle.analyze.assert_awaited_once_with(state["market_data"])
+        assert technical.analyze.await_args.args[0].market_state == market_state
+        debate.debate.assert_awaited_once_with(signals)
+        risk.approve.assert_called_once()
+        assert risk.approve.call_args.args[0].instrument == "QQQ"
+        portfolio.decide.assert_called_once_with(signals, market_state, instrument="QQQ")
+
+    async def test_critical_error_stops_before_risk_and_portfolio(self) -> None:
+        oracle = SimpleNamespace(analyze=AsyncMock(side_effect=RuntimeError("critical failure")))
+        risk = SimpleNamespace(approve=Mock())
+        portfolio = SimpleNamespace(decide=Mock())
+        app = build_mas_graph(oracle=oracle, risk_manager=risk, portfolio_manager=portfolio)
+        state = StateManager.initial()
+        state["debate"] = {"consensus": {"direction": "buy"}}
+
+        result = await app.ainvoke(state)
+
+        assert result["errors"] == ["oracle: critical failure"]
+        assert result["decision"] is None
+        risk.approve.assert_not_called()
+        portfolio.decide.assert_not_called()
+
     # ==============================================================
     # Router unit tests
     # ==============================================================
@@ -190,14 +244,14 @@ class TestBuildMasGraph:
 
 
 class TestWorkflowEngine:
-    def test_langgraph_adapter_wraps_compiled_graph(self) -> None:
+    def test_adapter_satisfies_protocol(self) -> None:
         app = build_mas_graph()
-        engine = LangGraphWorkflowEngine(app)
+        engine = GraphWorkflowEngine(app)
         assert isinstance(engine, WorkflowEngine)
 
-    def test_langgraph_adapter_runs(self) -> None:
+    def test_adapter_runs(self) -> None:
         app = build_mas_graph()
-        engine = LangGraphWorkflowEngine(app)
+        engine = GraphWorkflowEngine(app)
         result = asyncio.run(engine.run(StateManager.initial()))
         assert isinstance(result, dict)
         assert result["decision"] is not None

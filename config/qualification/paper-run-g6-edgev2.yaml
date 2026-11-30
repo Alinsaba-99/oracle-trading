@@ -19,7 +19,7 @@ sessions: 100
 window: 95
 ensemble: edge_v2
 seed: 42
-storage: null            # BL-060: postgres se un DSN è configurato, else memory
+storage: memory          # Replay diagnostico, mai PostgreSQL operativo
 verify_pin: false
 gate_pass_rate: 0.90
 gate_mean_sharpe: -0.5

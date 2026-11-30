@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import Any, TypedDict
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -131,6 +131,19 @@ class MarkoutRow:
         }
 
 
+class _MarkoutFields(TypedDict):
+    signal_id: str
+    cluster_id: str
+    event_type: str
+    lane: str
+    vertical: str
+    source_lane: str
+    verify_state: str
+    novelty_score: float
+    ticker: str
+    cost_bps: float
+
+
 def _pick_price(prices: list[PricePoint], ticker: str, target_ns: int) -> PricePoint | None:
     """First PIT observation at or AFTER ``target_ns`` for the ticker.
 
@@ -188,7 +201,7 @@ def compute_markouts(
     published_ns = signal.ts_published_ns
     for asset in signal.assets:
         cost_bps = 2.0 * float(costs.get(asset.venue_track, 1.0))  # round trip
-        base = {
+        base: _MarkoutFields = {
             "signal_id": signal.signal_id,
             "cluster_id": signal.cluster_id,
             "event_type": signal.event_type,

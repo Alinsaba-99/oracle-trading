@@ -1,6 +1,5 @@
 # Oracle Trading Platform — local research/development scaffold.
-# PostgreSQL and Redis are available infrastructure, not yet wired as the
-# authoritative runtime used by the public CLI/API execution path.
+# PostgreSQL provides the durable paper account store.
 
 services:
   # ── PostgreSQL (authoritative ledger/OMS store) ────────────────────
@@ -31,32 +30,13 @@ services:
           memory: 512M
           cpus: "1.0"
 
-  # ── Redis (cache only — never source of truth) ────────────────────
-  redis:
-    image: redis:7-alpine
-    container_name: oracle-redis
-    restart: unless-stopped
-    command: redis-server --appendonly no --maxmemory 256mb --maxmemory-policy allkeys-lru
-    ports:
-      - "127.0.0.1:6379:6379"  # Localhost only
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-    networks:
-      - oracle_net
-    deploy:
-      resources:
-        limits:
-          memory: 256M
-          cpus: "0.5"
-
   # ── FastAPI (control/read API) ───────────────────────────────────
   api:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile
+      additional_contexts:
+        intel_contracts: ../../../oracle-intel/packages/intel-contracts
     container_name: oracle-api
     restart: unless-stopped
     environment:

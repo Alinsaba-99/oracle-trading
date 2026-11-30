@@ -1,7 +1,7 @@
 """IC screen di Lane B — costruzione dell'input dal backtest (Fase 0c).
 
 La v1 del gate passava i **rendimenti giornalieri del portafoglio** come
-fattore (`_build_ic_screen`, `scripts/run_bl726_prereg_qualification.py:202`):
+fattore (`_build_ic_screen`, `archive/research-scripts/run_bl726_prereg_qualification.py:202`):
 misurava l'autocorrelazione di una equity curve e la chiamava Information
 Coefficient.  Il report lo ammetteva sotto "Methodology caveat".
 
@@ -30,7 +30,10 @@ import pandas as pd
 import pytest
 
 from analytics.research.factory.ic_screen import screen_factor
-from scripts.run_bl726_prereg_qualification import build_ic_inputs
+from tests.archived_scripts import import_research_script
+
+qualification = import_research_script("run_bl726_prereg_qualification")
+build_ic_inputs = qualification.build_ic_inputs
 
 
 def _result(

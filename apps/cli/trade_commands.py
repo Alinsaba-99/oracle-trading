@@ -6,27 +6,6 @@ import argparse
 from decimal import Decimal
 
 
-def _resolve_dsn(explicit: str | None) -> str:
-    """Resolve the PostgreSQL DSN for durable storage (BL-060).
-
-    Explicit ``--dsn`` wins; otherwise the first configured env var
-    (``DATABASE_URL`` → ``ORACLE_POSTGRES__DSN``).  Raises when nothing
-    is configured — durable storage was requested but no DSN exists,
-    and silently downgrading to memory would lose economic state.
-    """
-    from core.config.storage import find_dsn
-
-    if explicit:
-        return explicit
-    dsn = find_dsn()
-    if dsn is None:
-        raise ValueError(
-            "postgres storage requested but no DSN configured "
-            "(set DATABASE_URL or ORACLE_POSTGRES__DSN, or pass --dsn)"
-        )
-    return dsn
-
-
 async def handle_trade_submit(args: argparse.Namespace) -> int:
     """Submit one simulated market order to the durable paper account."""
     import asyncpg

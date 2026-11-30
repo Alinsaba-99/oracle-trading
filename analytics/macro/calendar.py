@@ -21,8 +21,8 @@ refuse order entry in a ±N minute window around scheduled releases:
 Design notes
 ------------
 * The catalog is generated deterministically by
-  ``scripts/build_economic_calendar.py`` so two independent runs produce
-  byte-identical JSON; this is the "high-integrity" property the BACKLOG
+  ``archive/research-scripts/build_economic_calendar.py`` so two independent runs
+  produce byte-identical JSON; this is the "high-integrity" property the BACKLOG
   asks for (``source_sha256`` per row, top-level sha256 over the file).
 * The file format is plain JSON — Polars would also work but every
   release is a single scalar row, JSON keeps the catalog diff-friendly
@@ -410,7 +410,7 @@ def get_upcoming_events(
 def compute_file_sha256(path: Path | str) -> str:
     """Compute the catalog integrity hash.
 
-    Mirrors the algorithm used by ``scripts/build_economic_calendar.py``:
+    Mirrors the algorithm used by ``archive/research-scripts/build_economic_calendar.py``:
     load the JSON, drop the ``file_sha256`` field, serialize canonically
     (sorted keys, no whitespace), and hash the bytes.  This way the
     stored ``file_sha256`` is self-verifying against the same canonical

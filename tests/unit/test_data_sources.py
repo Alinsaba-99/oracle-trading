@@ -1,104 +1,70 @@
-"""Tests for unified data sources.
-
-These are network smoke tests against third-party providers (yfinance,
-Binance/ccxt).  Providers can geo-block or rate-limit CI runners (Binance
-returns HTTP 451 from GitHub's US runners), so every live fetch skips
-gracefully on connectivity errors instead of failing the build.  Local
-runs with working network still exercise the real path.
-"""
+"""Hermetic provider dispatch, normalization and parquet-cache tests."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import NoReturn
+from unittest.mock import Mock
 
+import ccxt
+import pandas as pd
 import pytest
+import yfinance as yf
 
-# Errors that mean "provider unreachable / unavailable from here", not a
-# defect in the code under test.  ccxt wraps transport failures in its own
-# exception hierarchy (BaseError covers ExchangeNotAvailable /
-# NetworkError / the 451 geo-block Binance returns from GitHub runners).
-# NB: `import ccxt.base.errors` fails on ccxt 4.x lazy submodules — import
-# the package first and use the re-exported BaseError.  yfinance surfaces
-# requests errors, so RequestException is included too.
-try:
-    import ccxt
-
-    _NETWORK_ERRORS: tuple[type[Exception], ...] = (ccxt.BaseError,)
-except ImportError:  # pragma: no cover - ccxt always present in dev env
-    _NETWORK_ERRORS = ()
-
-try:
-    import requests
-
-    _NETWORK_ERRORS = (*_NETWORK_ERRORS, requests.exceptions.RequestException)
-except ImportError:  # pragma: no cover - requests always present in dev env
-    pass
+from market.data_sources import DataFetcher
 
 
-def _skip_on_network_error(exc: Exception) -> NoReturn:
-    pytest.skip(f"network smoke skipped: {type(exc).__name__}: {exc}")
+@pytest.fixture
+def fetcher(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> DataFetcher:
+    monkeypatch.setattr(DataFetcher, "DATA_DIR", tmp_path)
+    return DataFetcher()
 
 
-class TestDataFetcher:
-    """DataFetcher smoke tests (require network)."""
+@pytest.fixture
+def yahoo(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    result = pd.DataFrame(
+        [[1.0, 3.0, 0.5, 2.0, 1000]],
+        columns=pd.MultiIndex.from_tuples(
+            [(name, "TEST") for name in ("Open", "High", "Low", "Close", "Volume")]
+        ),
+        index=pd.DatetimeIndex(["2026-01-05"], name="Date"),
+    )
+    download = Mock(return_value=result)
+    monkeypatch.setattr(yf, "download", download)
+    return download
 
-    def test_yfinance_futures(self) -> None:
-        """Fetch ES futures data."""
-        from market.data_sources import DataFetcher
 
-        f = DataFetcher()
-        try:
-            df = f.yfinance_futures("ES", period="5d")
-        except _NETWORK_ERRORS as exc:
-            _skip_on_network_error(exc)
-        assert len(df) > 0
-        assert "Close" in df.columns or "close" in df.columns
-        # Verify it was cached
-        assert Path(f.DATA_DIR / "ES_1d.parquet").exists()
+@pytest.fixture
+def binance(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    candles = Mock(return_value=[[1767571200000, 1.0, 3.0, 0.5, 2.0, 1000]])
+    monkeypatch.setattr(ccxt, "binance", Mock(return_value=Mock(fetch_ohlcv=candles)))
+    return candles
 
-    def test_yfinance_equity(self) -> None:
-        """Fetch SPY equity data."""
-        from market.data_sources import DataFetcher
 
-        f = DataFetcher()
-        try:
-            df = f.yfinance_equity("SPY", period="5d")
-        except _NETWORK_ERRORS as exc:
-            _skip_on_network_error(exc)
-        assert len(df) > 0
+def test_yfinance_futures(fetcher: DataFetcher, yahoo: Mock) -> None:
+    result = fetcher.yfinance_futures("ES", period="5d")
+    yahoo.assert_called_once_with("ES=F", period="5d", interval="1d")
+    assert result["Close"].tolist() == [2.0]
+    pd.testing.assert_frame_equal(pd.read_parquet(fetcher.DATA_DIR / "ES_1d.parquet"), result)
 
-    @pytest.mark.slow
-    def test_ccxt_crypto(self) -> None:
-        """Fetch BTC/USDT via CCXT."""
-        from market.data_sources import DataFetcher
 
-        f = DataFetcher()
-        try:
-            df = f.ccxt_ohlcv("binance", "BTC/USDT", "1d", limit=10)
-        except _NETWORK_ERRORS as exc:
-            _skip_on_network_error(exc)
-        assert len(df) > 0
-        assert "close" in df.columns
+def test_yfinance_equity(fetcher: DataFetcher, yahoo: Mock) -> None:
+    result = fetcher.yfinance_equity("SPY", period="5d")
+    yahoo.assert_called_once_with("SPY", period="5d", interval="1d")
+    pd.testing.assert_frame_equal(pd.read_parquet(fetcher.DATA_DIR / "SPY_1d.parquet"), result)
 
-    def test_unified_fetch_futures(self) -> None:
-        """Auto-detect ES as futures -> yfinance."""
-        from market.data_sources import DataFetcher
 
-        f = DataFetcher()
-        try:
-            df = f.fetch("ES", period="5d")
-        except _NETWORK_ERRORS as exc:
-            _skip_on_network_error(exc)
-        assert len(df) > 0
+def test_ccxt_crypto(fetcher: DataFetcher, binance: Mock) -> None:
+    result = fetcher.ccxt_ohlcv("binance", "BTC/USDT", "1d", limit=10)
+    binance.assert_called_once_with("BTC/USDT", timeframe="1d", limit=10)
+    assert result["close"].tolist() == [2.0]
+    pd.testing.assert_frame_equal(pd.read_parquet(fetcher.DATA_DIR / "BTC_USDT_1d.parquet"), result)
 
-    def test_unified_fetch_crypto(self) -> None:
-        """Auto-detect BTC/USDT as crypto -> ccxt."""
-        from market.data_sources import DataFetcher
 
-        f = DataFetcher()
-        try:
-            df = f.fetch("BTC/USDT")
-        except _NETWORK_ERRORS as exc:
-            _skip_on_network_error(exc)
-        assert len(df) > 0
+def test_unified_fetch_futures(fetcher: DataFetcher, yahoo: Mock) -> None:
+    assert not fetcher.fetch("ES", period="5d").empty
+    yahoo.assert_called_once_with("ES=F", period="5d", interval="1d")
+
+
+def test_unified_fetch_crypto(fetcher: DataFetcher, binance: Mock) -> None:
+    assert not fetcher.fetch("BTC/USDT").empty
+    binance.assert_called_once_with("BTC/USDT", timeframe="1h", limit=500)

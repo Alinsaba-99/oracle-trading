@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.reconciliation import MismatchSeverity, MismatchType, ReconciliationEngine
+from execution.replay_store import InMemoryLedger, InMemoryOMS
 
 
 class TestReconciliation:
@@ -33,8 +34,6 @@ class TestReconciliation:
     @pytest.mark.asyncio
     async def test_startup_reconciliation_paper_broker(self) -> None:
         """M32-006: Paper broker startup reconciliation — clean state."""
-        from core.ledger import InMemoryLedger
-        from core.oms import InMemoryOMS
         from execution.brokers.paper import PaperBroker
 
         broker = PaperBroker()
@@ -54,8 +53,6 @@ class TestReconciliation:
         from decimal import Decimal
         from uuid import uuid4
 
-        from core.ledger import InMemoryLedger
-        from core.oms import InMemoryOMS
         from execution.brokers.paper import PaperBroker
         from execution.brokers.types import BrokerOrder
 

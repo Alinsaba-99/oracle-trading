@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from pydantic import Field
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from core.config.storage import PostgresDsn
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "0:0:0:0:0:0:0:1"}
 
@@ -12,7 +14,9 @@ class APISettings(BaseSettings):
     """API configuration."""
 
     api_key: str = Field(default="", repr=False)
-    paper_read_dsn: str = Field(default="", repr=False)
+    paper_read_dsn: str = Field(
+        default="", validation_alias=PostgresDsn.PAPER_READER.value, repr=False
+    )
     paper_account_id: str = ""
     # Fail-closed default (P0, C1): bind to loopback.  Reaching the API from
     # other interfaces requires an explicit host override AND either an
@@ -21,7 +25,6 @@ class APISettings(BaseSettings):
     port: int = 8000
     debug: bool = True
     checkpoint_dir: str = "checkpoints/"
-    data_dir: str = "data/"
     intel_questdb_url: str = "http://127.0.0.1:9000"
     intel_nats_monitor_url: str = "http://127.0.0.1:8222"
     intel_shadow_log_path: str = "logs/intel_shadow/decisions.jsonl"
@@ -33,7 +36,7 @@ class APISettings(BaseSettings):
     # by accident.
     allow_open_bind: bool = False
 
-    model_config = {"env_prefix": "ORACLE_"}
+    model_config = SettingsConfigDict(env_prefix="ORACLE_", validate_by_name=True)
 
     @property
     def is_production(self) -> bool:

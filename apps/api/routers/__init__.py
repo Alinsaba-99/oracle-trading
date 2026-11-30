@@ -13,7 +13,7 @@ def build_router(*, paper_mode: bool) -> APIRouter:
         router.include_router(paper.router)
         return router
 
-    from . import ga, intel, intelligence, performance, stream, trades
+    from . import ga, intel, performance, stream, trades
 
     router.include_router(
         performance.router, dependencies=[Depends(require_permission("performance", "read"))]
@@ -22,9 +22,6 @@ def build_router(*, paper_mode: bool) -> APIRouter:
     router.include_router(trades.router)
     router.include_router(
         stream.router, dependencies=[Depends(require_permission("positions", "read"))]
-    )
-    router.include_router(
-        intelligence.router, dependencies=[Depends(require_permission("intelligence", "write"))]
     )
     router.include_router(intel.router)
     return router

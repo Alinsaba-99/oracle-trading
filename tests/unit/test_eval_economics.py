@@ -1,15 +1,16 @@
-"""Test del modello economico eval prop-firm (BL-094, scripts/run_eval_economics.py)."""
+"""Test del modello economico eval prop-firm (BL-094, run_eval_economics.py nell'archivio)."""
 
 from __future__ import annotations
 
 import pytest
 
-from scripts.run_eval_economics import (
-    accounts_required,
-    alpha_required_single,
-    attempts_for_p90,
-    simulate_pass_probability,
-)
+from tests.archived_scripts import import_research_script
+
+eval_economics = import_research_script("run_eval_economics")
+accounts_required = eval_economics.accounts_required
+alpha_required_single = eval_economics.alpha_required_single
+attempts_for_p90 = eval_economics.attempts_for_p90
+simulate_pass_probability = eval_economics.simulate_pass_probability
 
 N = 8_000  # n_sims nei test: veloce e sufficiente per le tolleranze sotto
 

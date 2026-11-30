@@ -41,20 +41,26 @@ is a finding, not a failure.
 
 ## Quickstart
 
+Check out `oracle-intel` next to this repository. The lockfile uses its
+`packages/intel-contracts` as an editable dependency; `oracle-trading` has no
+vendored copy of those contracts.
+
 ```bash
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install -e .
-cp .env.example .env   # fill real values — .env is gitignored
-oracle --help
+uv sync --frozen --no-dev
+uv run --frozen oracle --help
+# Full developer environment, including research, desk and tests:
+uv sync --frozen --all-extras --all-groups
 ```
 
-Runtime modes (set via `.env`): `research`, `replay`, `paper`, `shadow`,
-`evaluation`, `funded`. Research and replay need no credentials.
+Configure services through process environment variables or their explicit
+systemd `EnvironmentFile`. `research` and `replay` do not require credentials.
+Only `research`, `replay` and the guarded `paper` mode are available;
+`shadow`, `evaluation`, `funded` and `live` are disabled.
 
 ## Security
 
 - `.env` is gitignored; real credentials are never committed
-  (`scripts/check_credentials.sh` verifies after rotations)
+  (`ops/check_credentials.sh` verifies after rotations)
 - `.gitleaks.toml` defines secret-scanning rules for CI
 - Experiment artifacts and checkpoints are gitignored and regenerable
 

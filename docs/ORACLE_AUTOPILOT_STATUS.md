@@ -107,7 +107,7 @@ Eseguito: `python scripts/run_g6_wp2_paper_sessions.py --sessions 30 --data data
 
 | Componente | Stato | Evidenza |
 |---|---|---|
-| Registry (BL-700/701/702) | ✅ 46 ipotesi (39 KB + 7 practitioner MoonDev) in 14 YAML `docs/knowledge-base/edge-factory/registry/`; builder deterministico `scripts/build_edge_factory_registry.py` (regen = diff review, vedi nota) | commits b03d943, e95cf6c, f321047 |
+| Registry (BL-700/701/702) | ✅ 46 ipotesi (39 KB + 7 practitioner MoonDev) in 14 YAML `docs/knowledge-base/edge-factory/registry/`; builder deterministico `archive/research-scripts/build_edge_factory_registry.py` (regen = diff review, vedi nota) | commits b03d943, e95cf6c, f321047 |
 | IC screen (BL-706) | ✅ `analytics/research/factory/ic_screen.py` — Spearman non-overlapping + block bootstrap, ICIR>0.05/t>2.5 pre-registrati, haircut 30%, direzione fissata (no sign-flip) | commit 68b5126 |
 | Haircut Sharpe (BL-707) | ✅ `analytics/research/factory/haircut_sharpe.py` — PSR + offset DSR, riusa canonical ADR-021 | commits 95c938b, b2b687c |
 | Tearsheet (BL-711) | ✅ quantstats 0.0.81 (Apache-2.0) + ffn 1.1.5 (MIT), diagnostico-only | commit 45745e5 |
@@ -204,7 +204,7 @@ Vedi `BACKLOG.md` per le task atomiche. Ordine proposto (allineato 2026-08-21):
    NO-GO complessivo (602d2f9) — 0 famiglie qualificate, nessuna
    estensione del portfolio. Nessun cambio gate: G5 resta REJECTED
    finché portfolio v2 non passa (anche BL-OPC-12 resta REJECTED).
-   BL-743 chiuso 2026-09-05: CLI `scripts/set_registry_state.py` +
+   BL-743 chiuso 2026-09-05: CLI ora archiviata (`archive/research-scripts/set_registry_state.py`) +
    26 test unit + verifica ROADMAP §15 + backlog BL-744/745. Piano:
    `docs/plans/2026-09-04-renaissance-parity-sprint.md`.
 

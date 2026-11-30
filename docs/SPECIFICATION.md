@@ -142,18 +142,10 @@ oracle/
 │   ├── events/                    # NATS event schemas e helpers
 │   ├── domain/                    # Domain models (Asset, Order, etc.)
 │   ├── analytics/                 # TA-Lib wrapper, regime detection
-│   ├── indicators/                # Indicator plugins
+│   ├── indicators/                # Indicatori
 │   ├── risk/                      # Risk metrics (VaR, Greeks, etc.)
 │   ├── feature_store/             # Feature Store versionato
 │   └── policy/                    # Policy Engine embeddato
-├── plugins/                       # Plugin registrati
-│   ├── indicators/
-│   ├── brokers/
-│   ├── risk_models/
-│   ├── execution_algos/
-│   ├── agents/
-│   ├── strategies/
-│   └── features/
 ├── infra/                         # Infrastruttura
 │   ├── docker/                    # Docker Compose + Dockerfiles
 │   ├── k8s/                       # Kubernetes manifests
@@ -165,7 +157,6 @@ oracle/
 │   ├── SPECIFICATION.md           # Questo documento
 │   ├── DOMAIN_MODEL.md            # Modello di dominio
 │   ├── EVENTS.md                  # Schema eventi NATS
-│   ├── PLUGIN_API.md              # Plugin API contract
 │   └── POLICY_ENGINE.md           # Policy Engine design
 ├── pyproject.toml                 # Python project config
 ├── Cargo.toml                     # Rust project config (future)
@@ -245,25 +236,11 @@ Market Data (WebSocket/REST)
 
 ---
 
-## 9. Plugin Architecture
+## 9. Componenti applicativi
 
-Ogni plugin segue il ciclo di vita:
-
-```python
-register() → validate() → initialize() → start() → stop() → dispose()
-```
-
-Plugin types v1.0:
-
-- `indicators`: Calcolano feature da dati di mercato
-- `brokers`: Connettori a broker/exchange
-- `risk_models`: Modelli di position sizing e risk metrics
-- `execution_algos`: Algoritmi di execution (VWAP, TWAP, etc.)
-- `agents`: Agenti LLM specializzati
-- `strategies`: Strategie finite/evolute salvate come plugin
-- `features`: Trasformazioni e alpha factors
-
-Vedi `docs/PLUGIN_API.md` per il contratto completo.
+Il registro e la discovery generici descritti nell'ADR-004 (storico) sono stati rimossi.
+La configurazione dei componenti attivi avviene nei rispettivi punti di composizione;
+non esiste un entry point CLI per la discovery dei plugin.
 
 ---
 

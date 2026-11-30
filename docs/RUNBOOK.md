@@ -30,32 +30,19 @@ make test-fast           # pytest -m "not slow"
 # 3. Sotto test pieno (slow)
 make test                # pytest
 
-# 4. Smoke regime→paper→OMS→reconcile
-.venv/bin/python scripts/run_regime_paper_smoke.py
+# 4. Verifica del runtime paper con PostgreSQL usa-e-getta (socket privato)
+bash -p ops/test_paper_postgres.sh
 ```
+
+Il precedente `run_regime_paper_smoke.py` è un [diagnostico d'archivio](../archive/research-scripts/run_regime_paper_smoke.py), non una procedura operativa.
 
 ## Paper trading
 
-> Stato corrente: G6-WP2 REJECTED, l'ultimo log è `logs/g6_wp2_paper_sessions.json`.
-> Prima di rilanciare: BL-001..003 + BL-010..014.
+Per smoke paper a cicli limitati, provisioning e restore, seguire il
+[runbook paper](runbooks/paper-trading.md).
 
-```bash
-# Storage in-memory (default — veloce, per dev)
-.venv/bin/python scripts/run_g6_wp2_paper_sessions.py \
-    --sessions 30 \
-    --data data/ohlcv/ES_1d.parquet \
-    --storage memory \
-    --output logs/g6_wp2_paper_sessions.json
-
-# Storage Postgres (path production, richiede db schema applicato)
-.venv/bin/python scripts/run_g6_wp2_paper_sessions.py \
-    --sessions 30 \
-    --data data/ohlcv/ES_1d.parquet \
-    --storage postgres \
-    --dsn postgresql://oracle:oracle@localhost:5432/oracle
-
-# Output atteso: media pass_rate, mean_sharpe, mean_max_dd + verdict REJECTED/PASS
-```
+Il G6-WP2 (`scripts/run_g6_wp2_paper_sessions.py`) è un replay storico in memoria,
+non un runner operativo su PostgreSQL. Il verdetto di qualifica G6 resta REJECTED.
 
 ## Postgress / OMS / ledger
 

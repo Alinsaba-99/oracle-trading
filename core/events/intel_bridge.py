@@ -4,10 +4,8 @@ One-way contract (frozen in ``oracle-intel/docs/BRIDGE-TO-TRADING.md``):
 
 * this consumer only READS ``intel.shock.*``; it never publishes into any
   ``INTEL_*`` stream (feedback travels as ``IntelSignalOutcomeEvent`` on
-  ``oracle.intel.outcome.v1``, see :mod:`core.events.intelligence`);
-* ``AdvisorySignal`` is a frozen, parallel type -- it never overloads
-  :class:`~core.domain.intelligence.OpportunityObservation` (a shock is not
-  an external proposal with the same lifecycle);
+  ``oracle.intel.outcome.v1``, see :mod:`core.events.intel_markout`);
+* ``AdvisorySignal`` is a frozen, read-only representation of an upstream shock;
 * Stage 1 of the promotion ladder only: zero orders, zero position
   mutation, zero imports of ``PropGovernor`` / ``RiskManager`` /
   ``forecast_scaling``.  The only output that will ever reach a risk path
@@ -31,7 +29,7 @@ from collections import OrderedDict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import Any, TypedDict
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
@@ -363,6 +361,16 @@ class AdvisoryDecision:
     now_ns: int
 
 
+class _DecisionFields(TypedDict):
+    confidence: float
+    advisory_multiplier: float
+    signal_id: str
+    cluster_id: str
+    event_type: str
+    verify_state: str
+    now_ns: int
+
+
 class IntelAdvisoryGate:
     """Deterministic hygiene + confluence gate (BL-747).
 
@@ -384,7 +392,7 @@ class IntelAdvisoryGate:
 
     def evaluate(self, signal: AdvisorySignal, *, now_ns: int) -> AdvisoryDecision:
         reasons: list[str] = []
-        common = {
+        common: _DecisionFields = {
             "confidence": self._capped_confidence(signal),
             "advisory_multiplier": 1.0,  # shadow: always neutral
             "signal_id": signal.signal_id,

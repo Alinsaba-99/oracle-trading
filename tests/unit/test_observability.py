@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 from core.audit import AuditTrail
-from core.observability import TraceContext, generate_trace_id, get_trace_id, set_trace_id
+from core.logging.config import (
+    TraceContext,
+    generate_trace_id,
+    get_span_id,
+    get_trace_id,
+    set_span_id,
+    set_trace_id,
+)
 
 
 class TestTraceContext:
@@ -16,21 +23,23 @@ class TestTraceContext:
         assert len(t1) == 36  # UUID4
 
     def test_set_and_get(self) -> None:
-        set_trace_id("test-123")
-        assert get_trace_id() == "test-123"
-        # Reset for other tests
-        set_trace_id("")
+        with TraceContext():
+            assert set_trace_id("test-123") == "test-123"
+            assert set_span_id("abcd1234") == "abcd1234"
+            assert get_trace_id() == "test-123"
+            assert get_span_id() == "abcd1234"
 
     def test_context_manager(self) -> None:
+        previous = (get_trace_id(), get_span_id())
         with TraceContext() as tc:
-            assert get_trace_id() == tc.trace_id
-        # After exit, context is restored to previous value (if any)
+            assert (get_trace_id(), get_span_id()) == (tc.trace_id, tc.span_id)
+        assert (get_trace_id(), get_span_id()) == previous
 
     def test_nested_context(self) -> None:
         with TraceContext() as outer:
             with TraceContext() as inner:
-                assert get_trace_id() == inner.trace_id
-            assert get_trace_id() == outer.trace_id
+                assert (get_trace_id(), get_span_id()) == (inner.trace_id, inner.span_id)
+            assert (get_trace_id(), get_span_id()) == (outer.trace_id, outer.span_id)
 
     def test_auto_generates(self) -> None:
         with TraceContext() as tc:

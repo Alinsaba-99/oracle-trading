@@ -33,7 +33,7 @@ from analytics.strategy.signals_r2 import R2_SIGNALS
 from analytics.strategy.timeframe import is_higher_tf
 
 #: Instruments the search may sample. Every entry is backed by 1h/4h/1d in the
-#: data lake (see ``scripts/lake_status.py``); the value is the yfinance
+#: data lake (see ``python -m market.ingestion.cli status``); the value is the yfinance
 #: ticker used only when falling back to a live fetch.
 INSTRUMENTS: dict[str, str] = {
     # metals — lake-backed from 2003

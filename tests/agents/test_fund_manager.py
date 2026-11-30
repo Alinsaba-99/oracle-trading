@@ -1,6 +1,7 @@
 """Tests for the structured LLM fund manager boundary."""
 
-from datetime import UTC, datetime
+import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import BaseModel
@@ -12,7 +13,6 @@ from agents.committee import (
     PositionTarget,
     TradingMode,
 )
-from core.domain.intelligence import EvidenceReference, OpportunityDirection, OpportunityObservation
 
 
 class FakeLLM:
@@ -38,27 +38,6 @@ class FakeLLM:
         return len(text)
 
 
-def _observation() -> OpportunityObservation:
-    now = datetime(2026, 7, 18, 12, tzinfo=UTC)
-    evidence = EvidenceReference(
-        source="official", observed_at=now, available_at=now, content_hash="hash", credibility=0.9
-    )
-    return OpportunityObservation(
-        observation_id="obs-1",
-        agent_id="eliza-news-scout",
-        event_time=now,
-        available_at=now,
-        instruments=["MES"],
-        observation_type="macro_surprise",
-        direction=OpportunityDirection.BULLISH,
-        confidence=0.7,
-        novelty=0.8,
-        time_horizon="4h",
-        summary="surprise improved the risk outlook",
-        evidence=[evidence],
-    )
-
-
 @pytest.mark.asyncio
 async def test_fund_manager_creates_auditable_portfolio_plan() -> None:
     response = FundManagerResponse(
@@ -71,30 +50,34 @@ async def test_fund_manager_creates_auditable_portfolio_plan() -> None:
                 confidence=0.72,
                 thesis="equity index trend confirmed",
                 time_horizon="4h",
-                evidence_ids=["obs-1"],
+                evidence_ids=["technical-1"],
             )
         ],
-        source_observation_ids=["obs-1", "hallucinated-observation"],
     )
     llm = FakeLLM(response)
     manager = LLMFundManager(llm)  # type: ignore[arg-type]
     now = datetime(2026, 7, 18, 12, tzinfo=UTC)
 
+    reports = [{"source": "technical", "evidence_id": "technical-1", "signal": "buy"}]
     plan = await manager.decide(
         mode=TradingMode.PAPER,
         trigger=CommitteeTrigger.REBALANCE,
         current_positions={"MES": 1},
-        analyst_reports=[{"source": "technical", "signal": "buy"}],
-        observations=[_observation()],
+        analyst_reports=reports,
         constraints={"max_contracts": 3},
         now=now,
     )
 
     assert plan.targets[0].target_contracts == 2
-    assert plan.source_observation_ids == ["obs-1"]
+    assert plan.targets[0].evidence_ids == ["technical-1"]
+    assert plan.agents_contributing == ["technical"]
+    assert plan.expires_at == now + timedelta(minutes=15)
     assert plan.model == "fake/fund-manager"
-    assert plan.prompt_version == "fund-manager-v1"
-    assert "max_contracts" in llm.user_prompt
+    assert plan.prompt_version == "fund-manager-v2"
+    payload = json.loads(llm.user_prompt)
+    assert payload["analyst_reports"] == reports
+    assert payload["constraints"] == {"max_contracts": 3}
+    assert "opportunity_observations" not in payload
 
 
 @pytest.mark.asyncio

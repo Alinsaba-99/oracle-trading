@@ -8,14 +8,11 @@ ORACLE_AUTOPILOT_STATUS.md lo dava per QUALIFICATO.
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
+from analytics.research.factory.prereg import PreregErrorKind, describe_tree_failure
+from tests.archived_scripts import import_research_script
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-from analytics.research.factory.prereg import PreregErrorKind, describe_tree_failure  # noqa: E402
-from scripts.run_bl726_prereg_qualification import _tree_reason  # noqa: E402
+qualification = import_research_script("run_bl726_prereg_qualification")
+_tree_reason = qualification._tree_reason
 
 
 def test_tree_reason_uses_describe_for_dirty_tree() -> None:

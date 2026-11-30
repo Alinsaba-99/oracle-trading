@@ -16,15 +16,15 @@ def _setup_mas(_args: argparse.Namespace | None = None) -> dict[str, Any]:
     from agents.config import MASConfig
     from agents.debate import DebateTeam
     from agents.decision import PortfolioManager, RiskManager, SignalScorer
-    from agents.llm import FallbackLLMClient, LitellmLLMClient
+    from agents.llm import FallbackLLMClient, OpenAICompatibleLLMClient
     from agents.oracle.oracle import MarketOracle
-    from agents.orchestrator import LangGraphWorkflowEngine, MASOrchestrator, build_mas_graph
+    from agents.orchestrator import GraphWorkflowEngine, MASOrchestrator, build_mas_graph
 
     config = MASConfig()
 
     # Setup LLM with primary/fallback chain
-    primary = LitellmLLMClient(model=config.primary_model)
-    fallback = LitellmLLMClient(model=config.fallback_model)
+    primary = OpenAICompatibleLLMClient(model=config.primary_model)
+    fallback = OpenAICompatibleLLMClient(model=config.fallback_model)
     llm = FallbackLLMClient([primary, fallback])
 
     # Build MAS components
@@ -34,8 +34,8 @@ def _setup_mas(_args: argparse.Namespace | None = None) -> dict[str, Any]:
     risk = RiskManager()
     portfolio = PortfolioManager(SignalScorer(), risk)
 
-    # Build LangGraph engine with real components and orchestrator
-    engine = LangGraphWorkflowEngine(
+    # Build the graph with real components and orchestrator
+    engine = GraphWorkflowEngine(
         build_mas_graph(
             oracle=oracle,
             analysts=analysts,

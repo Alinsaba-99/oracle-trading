@@ -52,7 +52,7 @@ paper_python() {
     local database=$1
     shift
     isolated PYTHONPATH="$repo_root" PYTHON_DOTENV_DISABLED=1 PGUSER="$role" \
-        DATABASE_URL="postgresql:///$database?host=$socket_dir&port=$port" \
+        ORACLE_PAPER_POSTGRES_DSN="postgresql:///$database?host=$socket_dir&port=$port" \
         ORACLE_MODE=paper ORACLE_PAPER_API_KEY=synthetic-restore-drill \
         "$python" -B -s -P -u "$@"
 }
@@ -111,13 +111,13 @@ paper_order() {
     paper_python "$1" - "$2" <<'PY'
 import asyncio
 import json
-import os
 import sys
 from decimal import Decimal
 from pathlib import Path
 
 import asyncpg
 
+from core.config.storage import PostgresDsn, find_dsn
 from core.domain.broker import BrokerFill
 from core.paper_execution_repository import (
     PaperAccountState,
@@ -178,7 +178,9 @@ async def verify_counts(dsn: str) -> None:
 
 
 async def main(phase: str) -> None:
-    dsn = os.environ["DATABASE_URL"]
+    dsn = find_dsn(PostgresDsn.PAPER_WRITER)
+    if dsn is None:
+        raise RuntimeError("Missing disposable PostgreSQL DSN")
     request = OrderRequest(
         request_id="paper-restore-drill-1",
         instrument_id=SYMBOL,

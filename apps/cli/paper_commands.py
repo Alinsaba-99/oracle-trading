@@ -1,10 +1,8 @@
-"""BL-615 — canonical spec-driven paper runner (``oracle paper run --spec``).
+"""BL-615 — spec-driven historical diagnostic (``oracle paper run --spec``).
 
-Strangler entry point for the five legacy ``run_*paper*.py`` runners:
-every paper run goes through ONE code path (the session engine in
-``scripts.run_g6_wp2_paper_sessions._run_session``) driven by a
-versioned spec, and produces a reproducible manifest next to the
-results: data hash, spec hash, seed, code version, git commit.
+Runs the historical session harness from a versioned spec and writes a
+manifest next to the results: data hash, spec hash, seed, code version,
+and git commit. This command never opens the operational paper account.
 
 Spec format (YAML or JSON)::
 
@@ -18,8 +16,7 @@ Spec format (YAML or JSON)::
     seed: 42
     storage: memory
 
-The storage default follows BL-060 (postgres when a DSN is configured,
-else memory with a loud warning).
+Historical runs always use replay storage in memory.
 """
 
 from __future__ import annotations
@@ -170,10 +167,9 @@ def build_ensemble(ensemble_name: str) -> Any | None:
 
 
 async def run_paper_spec(spec: PaperRunSpec) -> int:
-    """Execute one canonical paper run; write results + manifest.
+    """Write historical diagnostic results and a reproducibility manifest.
 
-    Returns 0 when the gate passes, 1 when it is rejected, 2 on setup
-    errors (missing data, unknown ensemble).
+    Returns 1 for a diagnostic result (never approval), or 2 on setup errors.
     """
     from core.domain.guard import current_mode
     from core.domain.mode import OracleMode
@@ -182,15 +178,17 @@ async def run_paper_spec(spec: PaperRunSpec) -> int:
         print("Historical paper specs require RESEARCH or REPLAY mode.")
         return 2
 
-    # Local imports keep the CLI import cheap; the engine modules pull
-    # analytics/polars dependencies.
-    import polars as pl
+    # Reject operational storage before loading data or constructing the runner.
+    if spec.storage == "postgres" or spec.dsn is not None:
+        print("Historical specifications cannot write to an operational PostgreSQL account.")
+        return 2
+    storage = "memory"
 
-    from scripts.run_g6_wp2_100_sessions import _read_data, _verify_pin_hash
-    from scripts.run_g6_wp2_paper_sessions import _run_session
+    # Keep the CLI import cheap; the engine pulls analytics/polars dependencies.
+    from analytics.qualification.datasets import _read_data, _verify_pin_hash
+    from analytics.qualification.paper_sessions import run_historical_session
 
     df = _read_data(spec.data)
-    df = pl.DataFrame(df)
     n_total = len(df)
     if n_total < spec.window:
         print(f"ERROR: only {n_total} bars, need at least {spec.window} for one session")
@@ -205,12 +203,6 @@ async def run_paper_spec(spec: PaperRunSpec) -> int:
         print(f"ERROR: {exc}")
         return 2
 
-    # Historical qualification is an analytical replay, not account execution.
-    if spec.storage == "postgres" or spec.dsn:
-        print("Historical specifications cannot write to an operational PostgreSQL account.")
-        return 2
-    storage, dsn = "memory", None
-
     capital_dec = Decimal(str(spec.capital))
     point_value_dec = Decimal(str(spec.resolved_point_value()))
     windows = build_windows(
@@ -219,7 +211,7 @@ async def run_paper_spec(spec: PaperRunSpec) -> int:
 
     results: list[dict[str, Any]] = []
     for i, df_win in enumerate(windows):
-        res = await _run_session(
+        res = await run_historical_session(
             session_id=i + 1,
             df_session=df_win,
             instrument=spec.instrument,
@@ -227,7 +219,7 @@ async def run_paper_spec(spec: PaperRunSpec) -> int:
             point_value=point_value_dec,
             max_dd_pct=spec.max_dd_pct,
             storage=storage,
-            dsn=dsn,
+            dsn=None,
             ensemble=ensemble,
         )
         results.append(res)

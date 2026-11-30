@@ -15,12 +15,12 @@ Oracle è oggi un monorepo con:
 - control plane Python;
 - API FastAPI;
 - dashboard React;
-- bridge ElizaOS TypeScript;
+- bridge di sola osservazione shadow per `oracle-intel`;
 - analytics, backtest e genetic research;
 - adapter broker e policy prop-firm;
 - storage locale SQLite/JSON/Parquet;
 - infrastruttura Compose (`infra/docker/docker-compose.yml`) con PostgreSQL,
-  Redis, API e Dashboard. NATS, QuestDB, Loki, Prometheus e Qdrant restano
+  API e Dashboard. NATS, QuestDB, Loki, Prometheus e Qdrant restano
   aspirazionali/DEFERRED: presenti solo in configurazione, NON in Compose.
 
 La forma reale è un **modular monolith in evoluzione**, non un insieme di
@@ -63,7 +63,7 @@ Nessuno è ancora un ledger account autorevole.
 
 ### 2.4 Architettura aspirazionale
 
-QuestDB, Qdrant, Redis, PostgreSQL, NATS JetStream e osservabilità sono presenti
+QuestDB, Qdrant, PostgreSQL, NATS JetStream e osservabilità sono presenti
 in configurazione o Compose, ma non costituiscono ancora il runtime autorevole.
 La documentazione deve distinguere IN_USE, EXPERIMENTAL e DEFERRED.
 
@@ -72,7 +72,7 @@ La documentazione deve distinguere IN_USE, EXPERIMENTAL e DEFERRED.
 ~~~mermaid
 flowchart TB
     UI[CLI / API / Dashboard] --> APP[Application services]
-    INTEL[LLM / Analysts / Eliza / GA] --> CONTRACTS[Decision contracts]
+    INTEL[LLM / Analysts / GA] --> CONTRACTS[Decision contracts]
     CONTRACTS --> APP
 
     APP --> MODE[Mode and authority guard]
@@ -143,7 +143,7 @@ Responsabilità:
 - riconciliare broker e ledger;
 - eseguire cancel/flatten.
 
-Non dipende da LLM, Eliza, dashboard o GA.
+Non dipende da LLM, Oracle Intel, dashboard o GA.
 
 ### 4.3 Research plane
 
@@ -172,15 +172,15 @@ ricostruire lo stato live: usa API/read model derivati dal ledger.
 
 | Dato | Source of truth target | Dev/test | Non autorevole |
 |---|---|---|---|
-| Account, balance, equity, margin | PostgreSQL ledger | SQLite | Redis, NATS, dashboard |
+| Account, balance, equity, margin | PostgreSQL ledger | SQLite | NATS, dashboard |
 | Order e fill | PostgreSQL OMS | SQLite | process memory, JSON |
 | Position | Ledger riconciliato | SQLite | agent state |
 | Rule profile | Versioned immutable catalog | Fixture file | pagina web live |
 | Raw market/news | Immutable dataset/object store | file fixture | cache |
-| Feature research | Parquet + metadata catalog | Parquet | Redis |
+| Feature research | Parquet + metadata catalog | Parquet | cache |
 | Experiment | Registry PostgreSQL/SQLite + artifact manifest | SQLite | filename |
 | Prompt/model run | Audit store | SQLite | log console |
-| Cache | Redis/in-memory | in-memory | mai source of truth |
+| Cache | in-memory | in-memory | mai source of truth |
 
 ### Decisione QuestDB
 
@@ -240,7 +240,6 @@ misurati per distribuire servizi:
 - API/control worker Python non-root;
 - PostgreSQL privato;
 - NATS privato;
-- Redis privato e ricostruibile;
 - storage dataset separato;
 - dashboard statica;
 - ingress autenticato;
@@ -256,7 +255,7 @@ Il Compose attuale è development scaffolding, non produzione.
 |---|---|
 | ~~P0~~ ✅ | ~~risk opzionale e bypass composition root~~ — chiuso (OrderManager ValueError + MAS risk node fail-closed) |
 | ~~P0~~ ✅ | ~~API production fail-open senza key~~ — chiuso 2026-08-19 (`verify_auth_bind_safety`, bind loopback default) |
-| P1 | OMS/ledger in-memory di default (Postgres disponibile solo con `--storage=postgres`; G3 attivo dal 25-lug) |
+| P1 | Stato operativo paper limitato allo slice PostgreSQL cash v1 (`core/paper_execution_repository.py`); `execution/replay_store.py` è solo per replay, non è uno storage operativo. |
 | P1 | contratti execution nel package agents |
 | P1 | cicli analytics/market/execution — parzialmente chiuso 2026-08-19: core↔execution e market↔analytics risolti (tipi broker in `core/domain/broker.py`, `IngestionError` in `core/errors/data_errors.py`); restano analytics→execution/policy e genetics↔analytics (porte previste in P2). Analytics può consumare i contratti puri in `application/contracts`. |
 | P1 | Docker non riproducibile e non-root assente |

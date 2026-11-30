@@ -10,7 +10,12 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from scripts.run_paper_sessions_reale import _apply_fill, _evaluate_gate, _run_one_session
+from tests.archived_scripts import import_research_script
+
+paper_replay = import_research_script("run_paper_sessions_reale")
+_apply_fill = paper_replay._apply_fill
+_evaluate_gate = paper_replay._evaluate_gate
+_run_one_session = paper_replay._run_one_session
 
 
 class _DeterministicRandom:

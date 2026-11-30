@@ -269,6 +269,6 @@ condizionata a entrambi i canali.
 - BL-740 FX carry: [`fx-carry-policy-rate.md`](fx-carry-policy-rate.md) · [`.json`](fx-carry-policy-rate.json)
 - BL-741 cross-pillar conditioning: [`pillar-conditioning-sprint.md`](pillar-conditioning-sprint.md) · [`.json`](pillar-conditioning-sprint.json)
 - Baseline portfolio v1: [`portfolio-sr-max.md`](portfolio-sr-max.md) · [`.json`](portfolio-sr-max.json)
-- Script lettura verdetti: [`scripts/read_sprint3_verdicts.py`](../../scripts/read_sprint3_verdicts.py)
+- Script lettura verdetti (archivio): [`read_sprint3_verdicts.py`](../../../archive/research-scripts/read_sprint3_verdicts.py)
 - Piano sprint: [`docs/plans/2026-09-04-renaissance-parity-sprint.md`](../../plans/2026-09-04-renaissance-parity-sprint.md)
 - Brief Task 5: [`.superpowers/sdd/2026-09-04-renaissance-parity-sprint/task-5-brief.md`](../../../.superpowers/sdd/2026-09-04-renaissance-parity-sprint/task-5-brief.md)

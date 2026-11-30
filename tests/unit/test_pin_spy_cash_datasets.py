@@ -12,7 +12,12 @@ from datetime import date, datetime, timedelta
 import polars as pl
 import pytest
 
-from scripts.pin_spy_cash_datasets import _fail, _validate_adjustment_consistency, _validate_raw
+from tests.archived_scripts import import_research_script
+
+pin_spy_cash = import_research_script("pin_spy_cash_datasets")
+_fail = pin_spy_cash._fail
+_validate_adjustment_consistency = pin_spy_cash._validate_adjustment_consistency
+_validate_raw = pin_spy_cash._validate_raw
 
 
 def _raw_frame(n: int = 10, corrupt: str | None = None) -> pl.DataFrame:

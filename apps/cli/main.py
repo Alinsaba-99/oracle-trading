@@ -37,11 +37,6 @@ def main() -> None:
     validate_parser = config_sub.add_parser("validate", help="Validate config file")
     validate_parser.add_argument("--file", type=str, default=None, help="Path to config file")
 
-    # plugins list
-    plugins_parser = subparsers.add_parser("plugins", help="Plugin management")
-    plugins_sub = plugins_parser.add_subparsers(dest="plugins_action")
-    plugins_sub.add_parser("list", help="List registered plugins")
-
     # nats ping
     nats_parser = subparsers.add_parser("nats", help="NATS event bus")
     nats_sub = nats_parser.add_subparsers(dest="nats_action")
@@ -220,8 +215,6 @@ def main() -> None:
 
     if args.command == "config":
         _handle_config(args)
-    elif args.command == "plugins":
-        _handle_plugins(args)
     elif args.command == "nats":
         _handle_nats(args)
     elif args.command == "backtest":
@@ -280,20 +273,6 @@ def _handle_config(args: argparse.Namespace) -> None:
         print(f"Log level: {settings.log_level}")
         print(f"NATS: {settings.nats.url}")
         sys.exit(0)
-
-
-def _handle_plugins(_args: argparse.Namespace) -> None:
-    from core.plugin import PluginDiscovery
-
-    discovery = PluginDiscovery()
-    plugins = discovery.discover_all()
-    if plugins:
-        print(f"Found {len(plugins)} plugin(s):")
-        for p in plugins:
-            print(f"  - {p.__name__}")
-    else:
-        print("No plugins found")
-    sys.exit(0)
 
 
 def _handle_nats(_args: argparse.Namespace) -> None:

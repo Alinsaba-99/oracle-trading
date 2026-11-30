@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import Mock
 
+import ccxt
+import pandas as pd
 import polars as pl
 import pytest
+import yfinance as yf
 
 from analytics.backtest.providers import DataRegistry, _period_to_timedelta, _resample
 
@@ -110,45 +114,27 @@ def test_read_from_lake_honours_period(monkeypatch: pytest.MonkeyPatch, tmp_path
     assert windowed is not None and windowed.height == 80
 
 
-def _network_available() -> bool:
-    try:
-        import socket
-
-        socket.create_connection(("finance.yahoo.com", 443), timeout=5)
-        return True
-    except OSError:
-        return False
-
-
-network = pytest.mark.skipif(not _network_available(), reason="no network")
-
-
-@network
-def test_yfinance_daily_eurusd_caches(tmp_path: object) -> None:
-    dr = DataRegistry(root=tmp_path)  # type: ignore[arg-type]
-    # force=True bypasses both the parquet cache and the data lake, so this
-    # exercises the live yfinance fetch + cache-write path. Without it the lake
-    # (which carries EURUSD 1d from 2003) serves the read and nothing is cached.
+def test_yfinance_daily_eurusd_caches(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    source = pd.DataFrame(
+        {"Open": [1.1], "High": [1.3], "Low": [1.0], "Close": [1.2], "Volume": [10]},
+        index=pd.date_range("2026-01-05", periods=1, name="Date"),
+    )
+    download = Mock(return_value=source)
+    monkeypatch.setattr(yf, "download", download)
+    dr = DataRegistry(root=tmp_path)
     df = dr.get_ohlcv("EURUSD", tf="1d", period="1mo", force=True)
-    if df.is_empty():
-        pytest.skip("yfinance returned no data for EURUSD")
-    assert {"timestamp", "open", "high", "low", "close"} <= set(df.columns)
-    assert dr._cache_path("EURUSD", "1d").exists()
-    # second call reads from cache (same height, no re-fetch)
-    df2 = dr.get_ohlcv("EURUSD", tf="1d", period="1mo")
-    assert df2.height == df.height
+    assert df["close"].to_list() == [1.2]
+    assert df.equals(dr.get_ohlcv("EURUSD", tf="1d"))
+    download.assert_called_once_with(
+        "EURUSD=X", period="1mo", interval="1d", progress=False, auto_adjust=False
+    )
 
 
-@network
-def test_ccxt_btc_1h_caches(tmp_path: object) -> None:
-    dr = DataRegistry(root=tmp_path)  # type: ignore[arg-type]
-    try:
-        df = dr.get_ohlcv("BTC", tf="1h")
-    except Exception as exc:  # network smoke: skip, don't fail
-        if type(exc).__module__.startswith("ccxt"):
-            pytest.skip(f"ccxt network smoke skipped: {type(exc).__name__}: {exc}")
-        raise
-    if df.is_empty():
-        pytest.skip("ccxt returned no data for BTC")
-    assert df.height > 0
-    assert dr._cache_path("BTC", "1h").exists()
+def test_ccxt_btc_1h_caches(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    fetch = Mock(return_value=[[1767571200000, 100.0, 103.0, 99.0, 102.0, 10]])
+    monkeypatch.setattr(ccxt, "binance", Mock(return_value=Mock(fetch_ohlcv=fetch)))
+    dr = DataRegistry(root=tmp_path)
+    df = dr.get_ohlcv("BTC", tf="1h", force=True)
+    assert df["close"].to_list() == [102.0]
+    assert df.equals(dr.get_ohlcv("BTC", tf="1h"))
+    fetch.assert_called_once_with("BTC/USDT", timeframe="1h", since=None, limit=1000)

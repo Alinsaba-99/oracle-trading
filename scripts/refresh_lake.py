@@ -69,7 +69,8 @@ def main() -> int:
             "uv",
             "run",
             "python",
-            "scripts/resample_lake.py",
+            "-m",
+            "market.ingestion.resample_lake",
             "--all",
             "--tfs",
             "5m,15m,30m",
@@ -82,7 +83,9 @@ def main() -> int:
 
     # 3) rebuild curated layer so consumers always read merged files
     for tf in (t.strip() for t in args.tf.split(",") if t.strip()):
-        rc_cur = run(["uv", "run", "python", "scripts/build_curated_contracts.py", "--tf", tf])
+        rc_cur = run(
+            ["uv", "run", "python", "-m", "market.ingestion.build_curated_contracts", "--tf", tf]
+        )
         if rc_cur != 0:
             rc = rc_cur
 
@@ -90,7 +93,7 @@ def main() -> int:
     # partition and updating lineage.json would otherwise leave orphans;
     # the audit rebuilds provenance from the data itself and fails the
     # refresh if anything is left untracked.
-    rc_audit = run(["uv", "run", "python", "scripts/audit_lake_metadata.py", "--fix"])
+    rc_audit = run(["uv", "run", "python", "-m", "market.ingestion.audit_lake_metadata", "--fix"])
     if rc_audit != 0:
         rc = rc_audit
 

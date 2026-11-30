@@ -12,8 +12,9 @@ modes are not enabled by this path.
 
 ## Setup on a dedicated staging account
 
-1. With a migration identity and `DATABASE_URL` targeting a **new dedicated staging database**,
-   run `uv run --frozen python -m scripts.migrate_postgres`, then repeat it with `--check`.
+1. In a separate migration process, set `ORACLE_PAPER_POSTGRES_DSN` to a migration identity
+   targeting a **new dedicated staging database**. Run
+   `uv run --frozen python -m scripts.migrate_postgres`, then repeat it with `--check`.
    Do not point these commands at an existing database to repair drift. Preinitialized but
    unversioned schemas require a reviewed adoption plan; the migration command refuses them.
 2. Provision a new account UUID explicitly. In a separate provisioning environment, set
@@ -33,8 +34,10 @@ modes are not enabled by this path.
      broker secrets or give the browser the admin key. Keep the interface private and use TLS
      outside loopback; a production ingress is not supplied by this smoke setup.
 
-`.env.example` documents variable names only. Keep keys/DSNs out of command arguments, logs and
-version control. PostgreSQL is authoritative. SQLite and JSONL files are local diagnostic
+`.env.example` documents variable names only; configuration uses the process environment.
+`ORACLE_PAPER_READ_DSN` never falls back to the writer DSN. `ORACLE_INTEL_SHADOW_DSN` is
+reserved for a separate Intel store and is not used by paper trading. Keep keys/DSNs out of
+command arguments, logs and version control. PostgreSQL is authoritative. SQLite and JSONL files are local diagnostic
 projections, not a backup or a source for the API.
 
 ## Bounded smoke and verification
@@ -57,7 +60,7 @@ always-on unit. If adopted in staging, review the checkout path and use a privat
 `paper-smoke.env` with mode `0600`; start manually, without `enable` or a restart loop.
 Nothing in this runbook installs, starts or restarts systemd units.
 
-Run `bash -p scripts/test_paper_postgres.sh` for isolated runtime tests and see the
+Run `bash -p ops/test_paper_postgres.sh` for isolated runtime tests and see the
 [logical restore drill](paper-postgres-restore.md) for backup verification.
 
 ## IBKR 1m backfill timer (BL-731)

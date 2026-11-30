@@ -24,4 +24,5 @@ user service is an operator action and is not performed by documentation work.
 - [Architecture decisions](ADR/README.md) — normative ADR index
 - [Knowledge base](knowledge-base/README.md) — research domains
 - [Research](research/) — preregistration and experiment protocols
+- [Archived research scripts](../archive/research-scripts/README.md) — historical runners and current entrypoints
 - [Plans](plans/README.md) — archived/non-authoritative plans

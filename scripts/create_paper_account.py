@@ -12,6 +12,7 @@ import asyncio
 import os
 from decimal import Decimal
 
+from core.config.storage import PostgresDsn, find_dsn
 from core.paper_execution_repository import create_paper_account
 
 
@@ -19,10 +20,10 @@ async def _run() -> int:
     parser = argparse.ArgumentParser(description="Provision a USD paper account")
     parser.add_argument("--initial-cash", required=True, type=Decimal)
     args = parser.parse_args()
-    dsn = os.environ.get("ORACLE_PAPER_POSTGRES_DSN", "").strip()
+    dsn = find_dsn(PostgresDsn.PAPER_WRITER)
     account_id = os.environ.get("ORACLE_PAPER_ACCOUNT_ID", "").strip()
     if not dsn or not account_id:
-        print("Set explicit ORACLE_PAPER_POSTGRES_DSN and ORACLE_PAPER_ACCOUNT_ID.")
+        print(f"Set explicit {PostgresDsn.PAPER_WRITER} and ORACLE_PAPER_ACCOUNT_ID.")
         return 2
     try:
         await create_paper_account(

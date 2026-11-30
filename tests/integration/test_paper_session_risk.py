@@ -1,6 +1,6 @@
 """BL-070 — Paper session PropFirm risk enforcement integration test.
 
-Validates that ``run_g6_wp2_paper_sessions._PropFirmAllow`` correctly wires
+Validates that the historical replay adapter correctly wires
 the ``PropFirmOrderRiskAdapter`` into the ``OrderManager`` so that:
 
 1. A session within daily loss / contract limits passes.
@@ -14,20 +14,14 @@ the integration end-to-end.
 
 from __future__ import annotations
 
-import sys
 from decimal import Decimal
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import polars as pl
 import pytest
 
+from analytics.qualification.paper_sessions import _PropFirmAllow
 from execution.order_manager.types import OrderRequest
 from policy.prop_firm.fixtures import TOPSTEP_TC_50K
-
-# Re-use the _PropFirmAllow from the paper session harness.
-from scripts.run_g6_wp2_paper_sessions import _PropFirmAllow
 
 # ── helpers ──────────────────────────────────────────────────────────────
 

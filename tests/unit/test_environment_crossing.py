@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -89,29 +91,25 @@ class TestModeWiringAPI:
 
     def test_api_research_allowed(self) -> None:
         """Research mode should start without credentials."""
-        import os
-        import subprocess
-
         result = subprocess.run(
-            ["uv", "run", "--frozen", "python", "-c", "from apps.api.main import app; print('ok')"],
+            [sys.executable, "-c", "from apps.api.main import app; print('ok')"],
             capture_output=True,
             text=True,
             cwd=REPO_ROOT,
-            env={"ORACLE_MODE": "research", "PATH": os.environ.get("PATH", "")},
+            env={"ORACLE_MODE": "research"},
+            timeout=10,
         )
         assert result.returncode == 0, f"stderr: {result.stderr}"
 
     def test_api_funded_blocked_without_creds(self) -> None:
         """Funded mode API should refuse to start without broker token."""
-        import os
-        import subprocess
-
         result = subprocess.run(
-            ["uv", "run", "--frozen", "python", "-c", "from apps.api.main import app; print('ok')"],
+            [sys.executable, "-c", "from apps.api.main import app; print('ok')"],
             capture_output=True,
             text=True,
             cwd=REPO_ROOT,
-            env={"ORACLE_MODE": "funded", "PATH": os.environ.get("PATH", "")},
+            env={"ORACLE_MODE": "funded"},
+            timeout=10,
         )
         assert result.returncode != 0
         assert "ORACLE_FUNDED_BROKER_TOKEN" in result.stderr

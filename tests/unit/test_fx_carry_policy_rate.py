@@ -24,15 +24,16 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from scripts.run_fx_carry_policy_rate import (
-    CARRY_LAG_MONTHS,
-    PAIR_CCY,
-    PAIR_ORDER,
-    RATE_SERIES,
-    build_rates_table,
-    carry_signal,
-    load_1h,
-)
+from tests.archived_scripts import import_research_script
+
+fx_carry = import_research_script("run_fx_carry_policy_rate")
+CARRY_LAG_MONTHS = fx_carry.CARRY_LAG_MONTHS
+PAIR_CCY = fx_carry.PAIR_CCY
+PAIR_ORDER = fx_carry.PAIR_ORDER
+RATE_SERIES = fx_carry.RATE_SERIES
+build_rates_table = fx_carry.build_rates_table
+carry_signal = fx_carry.carry_signal
+load_1h = fx_carry.load_1h
 
 # ---------------------------------------------------------------------------
 # Fixtures: synthetic rates + spot

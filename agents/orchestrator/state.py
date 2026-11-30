@@ -10,7 +10,7 @@ class StateManager:
 
     @staticmethod
     def initial(instrument: str = "SPY") -> dict[str, object]:
-        """Create initial state dict suitable for LangGraph TypedDict."""
+        """Create the initial state for a MAS graph run."""
         return {
             "instrument": instrument,
             "market_data": None,

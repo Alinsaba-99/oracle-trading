@@ -1,4 +1,4 @@
-"""Unit tests for scripts/run_multi_strategy_ensemble.py — Edge Factory Task #4.
+"""Unit tests for archive/research-scripts/run_multi_strategy_ensemble.py — Edge Factory Task #4.
 
 These tests pin the math of the v1 multi-strategy ensemble backtest:
 - vol-targeting EWM-std matches the canonical Carver reference
@@ -14,25 +14,16 @@ These tests pin the math of the v1 multi-strategy ensemble backtest:
 
 from __future__ import annotations
 
-import importlib.util
 import math
-import sys
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import numpy as np
 import polars as pl
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "run_multi_strategy_ensemble.py"
-sys.path.insert(0, str(ROOT / "scripts"))
+from tests.archived_scripts import REPO_ROOT, import_research_script
 
-_spec = importlib.util.spec_from_file_location("run_multi_strategy_ensemble", SCRIPT)
-assert _spec is not None and _spec.loader is not None
-mse = importlib.util.module_from_spec(_spec)
-sys.modules["run_multi_strategy_ensemble"] = mse
-_spec.loader.exec_module(mse)
+mse = import_research_script("run_multi_strategy_ensemble")
 
 
 # ============================================================================
@@ -576,7 +567,7 @@ def test_default_legs_cover_all_three_strategy_families() -> None:
 def test_default_assets_are_in_lake() -> None:
     """The default assets must have data in the normalised lake."""
     for asset in mse.DEFAULT_ASSETS:
-        path = ROOT / "data/lake/normalized" / f"symbol={asset}" / "tf=1d"
+        path = REPO_ROOT / "data/lake/normalized" / f"symbol={asset}" / "tf=1d"
         if not path.exists():
             pytest.skip(f"lake data for {asset} not present in this env")
 

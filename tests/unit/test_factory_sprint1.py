@@ -21,32 +21,33 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scripts.run_factory_sprint1_qualification import (
-    DEFAULT_HORIZON_DAILY,
-    DSR_MIN,
-    HAIRCUT_SHARPE_GATE,
-    IC_BLOCK_T_THRESHOLD,
-    IC_HAIRCUT_PCT,
-    ICIR_THRESHOLD,
-    VERDICT_GO,
-    VERDICT_INSUFFICIENT,
-    VERDICT_NO_GO,
-    CandidateSpec,
-    CandidateVerdict,
-    PriceSeries,
-    SlotResult,
-    SprintReport,
-    _aggregate_verdict,
-    _evaluate_slot_single,
-    _evaluate_slot_universe,
-    _strategy_returns,
-    crypto_carry_proxy_factor,
-    render_markdown,
-    reversion_factor,
-    run_sprint,
-    trend_cta_factor,
-    value_composite_universe_factor,
-)
+from tests.archived_scripts import import_research_script
+
+sprint = import_research_script("run_factory_sprint1_qualification")
+DEFAULT_HORIZON_DAILY = sprint.DEFAULT_HORIZON_DAILY
+DSR_MIN = sprint.DSR_MIN
+HAIRCUT_SHARPE_GATE = sprint.HAIRCUT_SHARPE_GATE
+IC_BLOCK_T_THRESHOLD = sprint.IC_BLOCK_T_THRESHOLD
+IC_HAIRCUT_PCT = sprint.IC_HAIRCUT_PCT
+ICIR_THRESHOLD = sprint.ICIR_THRESHOLD
+VERDICT_GO = sprint.VERDICT_GO
+VERDICT_INSUFFICIENT = sprint.VERDICT_INSUFFICIENT
+VERDICT_NO_GO = sprint.VERDICT_NO_GO
+CandidateSpec = sprint.CandidateSpec
+CandidateVerdict = sprint.CandidateVerdict
+PriceSeries = sprint.PriceSeries
+SlotResult = sprint.SlotResult
+SprintReport = sprint.SprintReport
+_aggregate_verdict = sprint._aggregate_verdict
+_evaluate_slot_single = sprint._evaluate_slot_single
+_evaluate_slot_universe = sprint._evaluate_slot_universe
+_strategy_returns = sprint._strategy_returns
+crypto_carry_proxy_factor = sprint.crypto_carry_proxy_factor
+render_markdown = sprint.render_markdown
+reversion_factor = sprint.reversion_factor
+run_sprint = sprint.run_sprint
+trend_cta_factor = sprint.trend_cta_factor
+value_composite_universe_factor = sprint.value_composite_universe_factor
 
 # ---------------------------------------------------------------------------
 # Fixtures: synthetic prices with planted signals
@@ -626,7 +627,7 @@ def test_sprint_report_thresholds_are_frozen() -> None:
 
 def test_cli_help_runs(capsys: pytest.CaptureFixture[str]) -> None:
     """The runner must accept --help without crashing (CLI smoke)."""
-    from scripts.run_factory_sprint1_qualification import _parse_args
+    _parse_args = sprint._parse_args
 
     with pytest.raises(SystemExit) as exc:
         _parse_args(["--help"])
@@ -663,7 +664,7 @@ def test_cli_writes_reports(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     pl.from_pandas(df).write_parquet(lake / "XLF_1d.parquet")
 
     out = tmp_path / "reports"
-    from scripts.run_factory_sprint1_qualification import main
+    main = sprint.main
 
     rc = main(["--lake-root", str(lake), "--out-dir", str(out)])
     assert rc == 0

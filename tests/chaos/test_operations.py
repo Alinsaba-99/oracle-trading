@@ -13,9 +13,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.kill import KillSwitch
-from core.oms import Fill, InMemoryOMS, Order
 from execution.brokers.paper import PaperBroker
 from execution.brokers.types import BrokerOrder
+from execution.replay_store import Fill, InMemoryOMS, Order
 
 
 class TestKillSwitch:

@@ -29,7 +29,7 @@ Nessun rendimento, payout o superamento di challenge è garantibile.
 | Backtesting | discovery + replay v1 | G5 REGRESSED — M31 da rifare post-BL-022 |
 | Factor timing | v1 (26 test verdi) | port cross-asset non ancora |
 | Genetic research | research-only | nessuna promotion in attesa di G5 |
-| Multi-Agent / ElizaOS | read-only | LLM mai in hot path esecutiva |
+| Multi-Agent | read-only | LLM mai in hot path esecutiva |
 | Prop policy | versioned fixtures | Topstep TC 50K certificato solo per replay storico; **scegliere una firm per G7 ancora da fare** (BL-100) |
 | OMS e ledger | PostgreSQL path attivo | Postgres obbligatorio per production; memoria ancora default |
 | Broker | Paper realistico + adattori sperimentali | Nessuno certificato per live |
@@ -40,7 +40,7 @@ Nessun rendimento, payout o superamento di challenge è garantibile.
 
 ```text
 Intelligence plane
-  Analyst / LLM / Eliza / GA
+  Analyst / LLM / GA
            |
            v
 Decision contracts
@@ -63,7 +63,7 @@ Authoritative state
 
 | Componente | Può proporre | Può autorizzare | Può inviare |
 |---|---:|---:|---:|
-| Analyst, LLM, Eliza, GA | Sì | No | No |
+| Analyst, LLM, GA | Sì | No | No |
 | Portfolio compiler | Sì | No | No |
 | Rule catalog e hard risk | No | Sì/No | No |
 | OMS | No | Solo dopo risk | Sì |

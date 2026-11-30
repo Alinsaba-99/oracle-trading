@@ -1,29 +1,30 @@
-"""LLM client abstraction — protocol, litellm implementation, and fallback chain."""
+"""LLM client protocol, OpenAI-compatible HTTP client, and fallback chain."""
 
 from __future__ import annotations
 
 import json
+import os
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
-
-import litellm
 
 from agents.errors import ModelCallError
 from core.logging import get_logger
 
 logger = get_logger("oracle.agents")
 
-__all__ = ["FallbackLLMClient", "LLMClient", "LitellmLLMClient"]
+__all__ = ["FallbackLLMClient", "LLMClient", "LitellmLLMClient", "OpenAICompatibleLLMClient"]
+
+_OPENAI_BASE = "https://api.openai.com/v1"
+_OPENAI_MODEL_PREFIXES = ("openai/", "gpt-", "chatgpt-", "o1", "o3", "o4", "ft:gpt-")
 
 
 @runtime_checkable
 class LLMClient(Protocol):
     """Protocol for LLM clients providing structured extraction.
 
-    Implementations must support multi-provider LLM calls with JSON-mode
-    parsing into Pydantic models.
+    Implementations return JSON responses parsed into Pydantic models.
     """
 
     async def structured_call(
@@ -43,23 +44,35 @@ class LLMClient(Protocol):
         ...
 
     async def count_tokens(self, text: str) -> int:
-        """Count tokens in the given text using the model's tokenizer."""
+        """Count or estimate tokens in the given text."""
         ...
 
 
-class LitellmLLMClient:
-    """LLM client using litellm for multi-provider support.
+class OpenAICompatibleLLMClient:
+    """Transitional JSON-mode client for OpenAI-compatible chat completions.
 
-    Supports GPT-4, Claude 3, local models, and any provider litellm
-    supports. Uses JSON mode for structured extraction.
+    Uses ``OPENAI_API_KEY`` and optional ``OPENAI_API_BASE`` or ``OPENAI_BASE_URL``
+    by default. An explicit ``api_base`` must be paired with an explicit key.
     """
 
     def __init__(
-        self, model: str = "gpt-4", temperature: float = 0.1, timeout_s: float = 30.0
+        self,
+        model: str = "gpt-4",
+        temperature: float = 0.1,
+        timeout_s: float = 30.0,
+        *,
+        api_base: str | None = None,
+        api_key: str | None = None,
     ) -> None:
         self._model = model
         self._default_temperature = temperature
         self._default_timeout_s = timeout_s
+        if api_base is None:
+            api_base = os.getenv("OPENAI_API_BASE") or os.getenv("OPENAI_BASE_URL")
+            if api_key is None:
+                api_key = os.getenv("OPENAI_API_KEY")
+        self._api_base = api_base.rstrip("/") if api_base is not None else None
+        self._api_key = api_key
 
     @property
     def model_name(self) -> str:
@@ -70,55 +83,70 @@ class LitellmLLMClient:
         system_prompt: str,
         user_prompt: str,
         response_model: type[BaseModel],
-        temperature: float = 0.1,
-        timeout_s: float = 30.0,
+        temperature: float | None = None,
+        timeout_s: float | None = None,
     ) -> BaseModel:
-        """Send a structured LLM call via litellm and parse JSON response.
+        """Send a chat completion and validate its JSON content."""
+        if not self._api_key:
+            raise ModelCallError("LLM API key is not configured")
 
-        Steps:
-        1. Build system+user messages
-        2. Call litellm.acompletion with response_format={"type": "json_object"}
-        3. Parse JSON into the provided Pydantic model
-        4. Return validated model
-        """
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ]
+        base = self._api_base
+        if base is None:
+            if not self._model.startswith(_OPENAI_MODEL_PREFIXES):
+                raise ModelCallError(
+                    "Non-OpenAI models require an explicit OpenAI-compatible endpoint"
+                )
+            base = _OPENAI_BASE
+        elif not base:
+            raise ModelCallError("LLM API base URL is empty")
+
+        import httpx
+
+        body = {
+            "model": self._model.removeprefix("openai/"),
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": self._default_temperature if temperature is None else temperature,
+            "response_format": {"type": "json_object"},
+        }
         try:
-            response = await litellm.acompletion(
-                model=self._model,
-                messages=messages,
-                temperature=temperature,
-                response_format={"type": "json_object"},
-                timeout=timeout_s,
-            )
-        except Exception as e:
-            raise ModelCallError(f"LLM call failed: {e}") from e
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    f"{base}/chat/completions",
+                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    json=body,
+                    timeout=self._default_timeout_s if timeout_s is None else timeout_s,
+                )
+                response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise ModelCallError(f"LLM call failed: HTTP {exc.response.status_code}") from exc
+        except (httpx.RequestError, httpx.InvalidURL) as exc:
+            raise ModelCallError(f"LLM call failed: {type(exc).__name__}") from exc
 
-        if not response.choices:
-            raise ModelCallError("Empty response from LLM — no choices returned")
-
-        content = response.choices[0].message.content
-        if not content:
-            raise ModelCallError("Empty response from LLM — no content in message")
+        try:
+            choices = response.json()["choices"]
+            content = choices[0]["message"]["content"] if choices else None
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ModelCallError("Malformed chat completion response") from exc
+        if not isinstance(content, str) or not content:
+            raise ModelCallError("Empty response from LLM — no message content")
 
         try:
             data = json.loads(content)
-        except json.JSONDecodeError as e:
-            raise ModelCallError(f"Malformed JSON from LLM: {e}") from e
+        except json.JSONDecodeError as exc:
+            raise ModelCallError(f"Malformed JSON from LLM: {exc}") from exc
 
         return response_model.model_validate(data)
 
     async def count_tokens(self, text: str) -> int:
-        """Count tokens using litellm's token counter, falling back to estimate."""
-        try:
-            count = litellm.token_counter(model=self._model, text=text)
-            return int(count)
-        except Exception:
-            logger.exception("Token count failed, falling back to estimate")
-            # Approximate: ~4 chars per token
-            return len(text) // 4
+        """Estimate tokens without a provider-specific tokenizer (roughly four chars each)."""
+        return len(text) // 4
+
+
+# Compatibility import for the historical MAS experiment, until the agent cutover.
+LitellmLLMClient = OpenAICompatibleLLMClient
 
 
 class FallbackLLMClient:

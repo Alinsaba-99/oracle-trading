@@ -33,17 +33,3 @@ def test_operational_mode_accepts_explicit_postgres_dsn() -> None:
     enforce_operational_storage(
         "postgres", mode=OracleMode.PAPER, dsn="postgresql://localhost/oracle"
     )
-
-
-def test_factory_refuses_implicit_memory_in_paper_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ORACLE_MODE", "paper")
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.delenv("ORACLE_POSTGRES__DSN", raising=False)
-
-    from core.ledger_factory import create_ledger
-    from core.oms_factory import create_oms
-
-    with pytest.raises(RuntimeError, match="requires PostgreSQL"):
-        create_ledger()
-    with pytest.raises(RuntimeError, match="requires PostgreSQL"):
-        create_oms()

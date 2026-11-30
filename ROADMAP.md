@@ -124,12 +124,12 @@ Un gate torna REGRESSED quando cambia uno dei seguenti elementi:
 
 ## 4. Confini non negoziabili
 
-- LLM ed ElizaOS sono intelligence e decision support, mai execution authority.
+- LLM e segnali `oracle-intel` sono decision support, mai execution authority.
 - Nessun output LLM può essere inviato direttamente a un broker.
 - Ogni ordine passa da modalità operativa, rule profile, risk kernel e OMS.
 - Il ledger riconciliato è la fonte autorevole per account e posizioni.
 - NATS è trasporto; non è fonte autorevole di ordini, fill o saldo.
-- Redis è cache; una perdita Redis non può perdere stato economico.
+- Le cache sono ricostruibili e non contengono stato economico autorevole.
 - Un dato mancante, stale o non verificabile produce NO_TRADE, PAUSE o FLATTEN.
 - Replay, paper, shadow, evaluation e funded sono ambienti e credenziali separati.
 - Nessun profilo prop-firm incompleto o scaduto può essere AUTO_SUPPORTED.
@@ -150,7 +150,7 @@ economics.
 
 ### I — Intelligence con feedback loop (Mutageno Core)
 
-Investment Committee, LLM gateway, Eliza scouts, memoria, debate, GA,
+Investment Committee, LLM gateway, memoria, debate, GA,
 meta-optimizer, strategy catalog, signal blender, evolution loop.
 Questi moduli possono migliorare decision quality soltanto dopo aver rispettato
 i confini S e D.
@@ -227,7 +227,7 @@ Il sistema **non è statico**: impara, muta, elimina:
 - **Multi-Timeframe Regime Detection**: il regime su 1d vs 1h può essere
   diverso — ogni timeframe ha la propria classificazione.
 - **Investment Committee LLM**: output strutturato, versionato, scadibile.
-- **ElizaOS scouts**: observation firmate, read-only.
+- **Oracle Intel**: segnali esterni in osservazione shadow, privi di autorità esecutiva.
 
 ### O — Operations e UI, trasversale
 
@@ -488,7 +488,7 @@ Le lane seguenti non possono bloccare G2-G4 e non acquisiscono autorità:
 | Lane | Entry | Gate proprio |
 |---|---|---|
 | Investment Committee LLM | G1 | output strutturato, versionato, scadibile e riproducibile |
-| ElizaOS scouts | G1 + provenance G2 | observation firmate, read-only, allowlist e injection defense |
+| Oracle Intel | Solo shadow | flusso unidirezionale, nessun ordine e nessun impatto sul sizing |
 | Debate e memory | G5 | beneficio incrementale misurato OOS, nessun simulated reward presentato come reale |
 | Genetic research | G5 | holdout intatto, compute budget e promotion policy |
 | Dashboard | G0 | legge API/ledger autorevoli, nessuna ricostruzione operativa da file locali |
@@ -502,13 +502,13 @@ G3 → G6
 G4 → G6
 G5 → G6 → G7 → G8 → G9
 
-G1 → I[LLM ed Eliza read-only]
+G1 → I[LLM read-only]
 G5 → R[GA e research avanzata]
 I → G6
 R → G7
 ```
 
-LLM, Eliza e GA possono essere rimossi senza rendere insicuro il control plane.
+LLM e GA possono essere rimossi senza rendere insicuro il control plane.
 Non vale il contrario.
 
 ## 9. Sequenza minima aggiornata
@@ -526,13 +526,13 @@ G11 → G12 (Meta-Optimizer real-time)
 G12 → G13 (Evolution Loop automatico)
 G13 → G14 (Edge Discovery autonomo)
 
-G1 → I[LLM ed Eliza read-only]
+G1 → I[LLM read-only]
 G5 → R[GA e research avanzata]
 I → G6
 R → G7
 ```
 
-LLM, Eliza e GA possono essere rimossi senza rendere insicuro il control plane.
+LLM e GA possono essere rimossi senza rendere insicuro il control plane.
 Non vale il contrario.
 
 ## 10. Mutageno Gates — G10 → G14

@@ -114,7 +114,7 @@ def test_build_contract_refuses_overwriting_byte_pinned_curated(
 
     import polars as pl
 
-    import scripts.build_curated_contracts as bcc
+    from market.ingestion import build_curated_contracts as bcc
 
     lake = tmp_path / "data" / "lake" / "normalized" / "symbol=SPY" / "tf=1d"
     (lake / "year=2000").mkdir(parents=True)
@@ -152,7 +152,7 @@ def test_build_contract_allows_unpinned_curated(
     """Curated files without a byte-pin keep rebuilding normally."""
     import polars as pl
 
-    import scripts.build_curated_contracts as bcc
+    from market.ingestion import build_curated_contracts as bcc
 
     lake = tmp_path / "data" / "lake" / "normalized" / "symbol=NQ" / "tf=1d"
     (lake / "year=2000").mkdir(parents=True)

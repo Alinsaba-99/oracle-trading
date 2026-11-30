@@ -12,7 +12,10 @@ from decimal import Decimal
 import polars as pl
 import pytest
 
-from scripts.run_g6_wp2_challenge_sim import _slice_windows
+from tests.archived_scripts import import_research_script
+
+challenge_sim = import_research_script("run_g6_wp2_challenge_sim")
+_slice_windows = challenge_sim._slice_windows
 
 
 def _lake_frame(n: int, start: datetime | None = None) -> pl.DataFrame:
@@ -66,7 +69,8 @@ class TestChallengeGate:
     def test_gate_bypasses_status_check_for_close_sources(self) -> None:
         from policy.prop_firm.fixtures import TOPSTEP_TC_50K
         from policy.prop_firm.governor import ChallengeStatus, PropFirmRiskGovernor
-        from scripts.run_g6_wp2_challenge_sim import make_challenge_gate
+
+        make_challenge_gate = challenge_sim.make_challenge_gate
 
         gov = PropFirmRiskGovernor(profile=TOPSTEP_TC_50K, initial_balance=50_000.0)
         gov.status = ChallengeStatus.FAILED_OVERALL
@@ -88,7 +92,8 @@ class TestChallengeGate:
     def test_gate_rejects_entry_after_failure(self) -> None:
         from policy.prop_firm.fixtures import TOPSTEP_TC_50K
         from policy.prop_firm.governor import ChallengeStatus, PropFirmRiskGovernor
-        from scripts.run_g6_wp2_challenge_sim import make_challenge_gate
+
+        make_challenge_gate = challenge_sim.make_challenge_gate
 
         gov = PropFirmRiskGovernor(profile=TOPSTEP_TC_50K, initial_balance=50_000.0)
         gov.status = ChallengeStatus.FAILED_OVERALL

@@ -63,28 +63,11 @@ Oracle include uno script helper:
 ./scripts/start_ibkr_gateway.sh
 ```
 
-Verifica connessione:
-
-```bash
-.venv/bin/python scripts/metaapi_smoke.py  # se esiste
-# oppure
-.venv/bin/python -c "from ib_insync import IB; ib = IB(); ib.connect('127.0.0.1', 7497, clientId=1); print(ib.accountValues())"
-```
-
-Output atteso: connection OK + account values del paper account.
-
 ## Verifica IBKR connection
 
-Oracle ha un helper di smoke test:
-
-```bash
-.venv/bin/python scripts/metaapi_smoke.py
-```
-
-Se funziona, vedi:
-- Account paper balance
-- Posizioni open
-- Download storico ES 1m (ultimo mese)
+Per verificare il flusso dati IBKR paper in sola lettura, seguire la sezione
+[IBKR 1m backfill](runbooks/paper-trading.md#ibkr-1m-backfill-timer-bl-731).
+`metaapi_smoke.py` appartiene a MetaApi, non a IBKR, ed è ora archiviato.
 
 ## Cosa sblocca IBKR paper trading
 
@@ -119,11 +102,7 @@ Se funziona, vedi:
 
 ### Errore "ClientId already in use"
 
-Hai già un altro client IB collegato. Cambia `clientId`:
-
-```bash
-IBKR_TWS_CLIENT_ID=oracle-paper-2 .venv/bin/python scripts/metaapi_smoke.py
-```
+Hai già un altro client IB collegato. Usa un `clientId` numerico distinto nel client IBKR.
 
 ### Errore "Market data farm connection failed"
 
@@ -155,7 +134,7 @@ Databento offre:
 ## File di riferimento
 
 - `scripts/start_ibkr_gateway.sh` — helper avvio gateway
-- `scripts/metaapi_smoke.py` — smoke test connection
+- `scripts/backfill_1m_ibkr_paper.py` — acquisizione storica IBKR paper in sola lettura
 - `analytics/fundamental/simfin_loader.py` — esempio di bulk data loader (SimFin, non IBKR; per IBKR vedi `market/ingestion/sources.py::IBKRRestSource`)
 - `docs/free-1m-data-strategy.md` — strategia multi-tier per dati 1m zero-cost
 

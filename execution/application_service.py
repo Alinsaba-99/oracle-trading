@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from decimal import Decimal
 
+from core.config.storage import PostgresDsn, find_dsn
 from core.domain.guard import ModeGuardError, check_credential_isolation, current_mode, guard
 from core.domain.mode import OracleMode
 from core.paper_execution_repository import (
@@ -44,10 +45,10 @@ async def open_paper_repository(
 ) -> AsyncIterator[PaperExecutionRepository]:
     """Open the explicitly configured paper execution account."""
     require_paper_mode()
-    dsn = os.environ.get("ORACLE_PAPER_POSTGRES_DSN", "").strip()
+    dsn = find_dsn(PostgresDsn.PAPER_WRITER)
     account_id = os.environ.get("ORACLE_PAPER_ACCOUNT_ID", "").strip()
     if not dsn or not account_id:
-        raise PaperStateError("Set ORACLE_PAPER_POSTGRES_DSN and ORACLE_PAPER_ACCOUNT_ID")
+        raise PaperStateError(f"Set {PostgresDsn.PAPER_WRITER} and ORACLE_PAPER_ACCOUNT_ID")
     repository = await PaperExecutionRepository.create(
         dsn=dsn, account_id=account_id, readonly=readonly
     )

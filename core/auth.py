@@ -31,9 +31,6 @@ class Role(StrEnum):
     EMERGENCY = "emergency"
     """Can execute kill switch and flatten operations."""
 
-    INTELLIGENCE = "intelligence"
-    """Can publish observations but cannot read account data."""
-
 
 @dataclass(frozen=True)
 class Permission:
@@ -86,7 +83,6 @@ ROLE_PERMISSIONS: dict[Role, list[Permission]] = {
         Permission("positions", "read"),
         Permission("health", "read"),
     ],
-    Role.INTELLIGENCE: [Permission("intelligence", "write")],
 }
 
 # ── API key → role mapping ──────────────────────────────────────────
@@ -162,7 +158,7 @@ _GENERAL_ROLES = (Role.READONLY, Role.RESEARCH, Role.OPERATOR)
 
 
 def require_role(api_key: str, required_role: Role) -> Role:
-    """Scoped service/emergency roles never inherit general-role authority."""
+    """Emergency roles never inherit general-role authority."""
     role = identify_api_key(api_key, load_api_key_roles())
     if role is None:
         raise AuthorizationError("Unknown or missing API key")

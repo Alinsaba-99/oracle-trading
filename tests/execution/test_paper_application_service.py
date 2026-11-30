@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from unittest.mock import AsyncMock
 
 import pytest
 
 from core.domain.mode import OracleMode
-from execution.application_service import PaperExecutionApplicationService
+from core.paper_execution_repository import PaperExecutionRepository, PaperStateError
+from execution.application_service import PaperExecutionApplicationService, open_paper_repository
 from execution.brokers.config import BrokerConfig
 from execution.brokers.paper import PaperBroker
 from execution.order_manager.types import OrderRequest
@@ -148,8 +150,6 @@ async def test_operational_paper_mode_blocks_in_memory_execution(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("ORACLE_MODE", OracleMode.PAPER.value)
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.delenv("ORACLE_POSTGRES__DSN", raising=False)
     service, _ = _service()
     with pytest.raises(RuntimeError, match="durable PostgreSQL OMS/ledger integration"):
         await service.submit(
@@ -162,3 +162,40 @@ async def test_operational_paper_mode_blocks_in_memory_execution(
             reference_prices={"SPY": Decimal("100")},
         )
     assert not service._started
+
+
+@pytest.mark.asyncio
+async def test_writer_requires_its_own_dsn(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ORACLE_MODE", OracleMode.PAPER.value)
+    monkeypatch.setenv("ORACLE_PAPER_API_KEY", "fixture-execution-key")
+    monkeypatch.setenv("ORACLE_PAPER_ACCOUNT_ID", "fixture-paper-account")
+    monkeypatch.setenv("ORACLE_PAPER_READ_DSN", "postgresql://reader.invalid/paper")
+    monkeypatch.setenv("ORACLE_INTEL_SHADOW_DSN", "postgresql://shadow.invalid/intel")
+    connect = AsyncMock()
+    monkeypatch.setattr(PaperExecutionRepository, "create", connect)
+
+    with pytest.raises(PaperStateError, match="ORACLE_PAPER_POSTGRES_DSN"):
+        async with open_paper_repository(readonly=False):
+            pytest.fail("Opened a repository without a writer DSN")
+
+    connect.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_writer_uses_only_its_explicit_dsn(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ORACLE_MODE", OracleMode.PAPER.value)
+    monkeypatch.setenv("ORACLE_PAPER_API_KEY", "fixture-execution-key")
+    monkeypatch.setenv("ORACLE_PAPER_ACCOUNT_ID", "fixture-paper-account")
+    monkeypatch.setenv("ORACLE_PAPER_POSTGRES_DSN", " postgresql://writer.invalid/paper ")
+    monkeypatch.setenv("ORACLE_PAPER_READ_DSN", "postgresql://reader.invalid/paper")
+    repository = AsyncMock()
+    connect = AsyncMock(return_value=repository)
+    monkeypatch.setattr(PaperExecutionRepository, "create", connect)
+
+    async with open_paper_repository(readonly=False) as opened:
+        assert opened is repository
+
+    connect.assert_awaited_once_with(
+        dsn="postgresql://writer.invalid/paper", account_id="fixture-paper-account", readonly=False
+    )
+    repository.close.assert_awaited_once_with()

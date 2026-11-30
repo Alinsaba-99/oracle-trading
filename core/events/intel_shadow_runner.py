@@ -35,6 +35,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from nats.js.api import ConsumerConfig
+
 from core.events.intel_bridge import (
     INTEL_SHOCK_FILTER,
     AdvisoryDecision,
@@ -51,7 +53,9 @@ LOGGER = logging.getLogger(__name__)
 class _JetStream(Protocol):
     """The slice of nats-py JetStreamContext this adapter touches."""
 
-    def pull_subscribe(self, subject: str, durable: str, config: Any | None = None) -> Any: ...
+    async def pull_subscribe(
+        self, subject: str, durable: str, *, config: ConsumerConfig | None = None
+    ) -> Any: ...
 
 
 class _NatsConnection(Protocol):
@@ -60,26 +64,13 @@ class _NatsConnection(Protocol):
     async def close(self) -> None: ...
 
 
-def _consumer_config(max_deliver: int, ack_wait_s: float) -> Any | None:
-    """A real ``nats.js.api.ConsumerConfig`` when nats-py is importable.
-
-    Passing a bare ``dict`` to ``pull_subscribe(config=...)`` crashes real
-    nats-py; mocks in tests accept anything, so the helper degrades to
-    ``None`` (attach to the durable the producer already created with the
-    contract settings: max_deliver 10, ack_wait 60 s) instead of guessing.
-    """
-
-    try:
-        from nats.js.api import ConsumerConfig
-
-        return ConsumerConfig(
-            durable_name=None,  # attach; the durable name is passed separately
-            filter_subject=INTEL_SHOCK_FILTER,
-            max_deliver=max_deliver,
-            ack_wait=ack_wait_s,
-        )
-    except ModuleNotFoundError:  # pragma: no cover - exercised only without nats-py
-        return None
+def _consumer_config(max_deliver: int, ack_wait_s: float) -> ConsumerConfig:
+    return ConsumerConfig(
+        durable_name=None,  # attach; the durable name is passed separately
+        filter_subject=INTEL_SHOCK_FILTER,
+        max_deliver=max_deliver,
+        ack_wait=ack_wait_s,
+    )
 
 
 #: fetch timeouts that mean "no message right now", not "broker broken".

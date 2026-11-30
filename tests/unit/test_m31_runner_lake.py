@@ -20,6 +20,7 @@ import polars as pl
 import pytest
 
 from analytics.qualification.periods import select_replay_periods, slice_period
+from tests.archived_scripts import ARCHIVE_ROOT
 
 REPO = Path(__file__).resolve().parent.parent.parent
 # Both the lake and the M31 legacy cache are gitignored machine state
@@ -95,7 +96,7 @@ def test_legacy_parity_run_18a6836_smoke() -> None:
     result = subprocess.run(
         [
             sys.executable,
-            str(REPO / "scripts" / "run_m31_rerun.py"),
+            str(ARCHIVE_ROOT / "run_m31_rerun.py"),
             "--data-source",
             "legacy",
             "--data",

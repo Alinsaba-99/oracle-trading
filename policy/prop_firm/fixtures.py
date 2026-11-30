@@ -223,7 +223,7 @@ MFFU_NEWS_RESTRICTED = FirmProgramProfile(
     # 5% overall loss remains. Gap dichiarato: the 2026 "50% consistency
     # (Eval Only)" soft rule is NOT modeled here (governor's consistency_pct
     # has share-of-total-profit semantics, not the eval rule's); the
-    # simulator scripts/simulate_mff_challenge.py reports it as diagnostic.
+    # simulator archive/research-scripts/simulate_mff_challenge.py reports it as diagnostic.
     # Source snapshot: docs/firm_sources/myfundedfutures/.
     profit_target_pct=0.06,
     max_daily_loss_pct=0.0,  # removed on Rapid 2026 plans

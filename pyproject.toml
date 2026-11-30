@@ -7,128 +7,63 @@ authors = [{ name = "Alin Danut Chinaglia Rudaru" }]
 license = { text = "MIT" }
 
 dependencies = [
-    "numpy<2.5",
-    "pandas>=2.2",
     "pydantic>=2.7",
-    "aiosqlite>=0.20",
-    "nats-py>=2.8",
-    "python-dotenv>=1.0",
+    "pydantic-settings>=2.14.2",
     "pyyaml>=6.0",
-    "rich>=13.7",
     "structlog>=24.1",
-    "opentelemetry-api>=1.24",
-    "opentelemetry-sdk>=1.24",
-    "opentelemetry-exporter-otlp>=1.24",
-    "langgraph>=0.1",
-    "fastapi>=0.115",
-    "uvicorn[standard]>=0.32",
-    "pydantic-settings>=2.5",
-    "sse-starlette>=2.1",
-    "ib-insync",
-    "torch",
-    "statsmodels>=0.14.6",
-    "nautilus-trader>=1.230.0",
     "asyncpg>=0.31.0",
-    "deap>=1.4.4",
-    "vectorbt>=0.23.3",
-    "ta-lib>=0.7.1",
-    "lightgbm>=4.7.0",
-    "ccxt>=4.5.64",
-    "pyportfolioopt>=1.6.0",
-    "purgedcv>=0.1.3",
-    "deflated-sharpe",
-    "simfin>=1.0.2",
-    "transformers>=5.15.0",
-    "feedparser>=6.0.14",
-    "vix>=1.0.8",
-    "quantstats>=0.0.81",
-    "ffn>=1.1.5",
+    "nats-py>=2.8",
+    "intel-contracts==0.1.0",
+    "rich>=13.7",
+    "python-dotenv>=1.0",
+    "opentelemetry-api>=1.24",
 ]
 
 [project.scripts]
 oracle = "apps.cli.main:main"
 
 [project.optional-dependencies]
-dev = [
-    "pytest>=8.1",
-    "pytest-asyncio>=0.23",
-    "pytest-cov>=5.0",
-    "ruff>=0.3",
-    "mypy>=1.9",
-    "pre-commit>=3.6",
-    "ipython>=8.22",
-    "ipdb>=0.13",
-]
-
-pybroker = [
-    # NOTE: PyBroker is an INTERNAL-ONLY library; it is NOT on PyPI.
-    # The list below mirrors a typical dev extra to make `uv sync
-    # --extra pybroker` succeed in environments that have already
-    # configured a private index pointing at lib-pybroker.
-    # Without that index configured, the integration tests skip
-    # gracefully (see tests/genetics/test_pybroker_integration.py).
-    "ipdb>=0.13",
-    "ipython>=8.22",
-    "pre-commit>=3.6",
-    "pytest>=8.1",
-    "pytest-asyncio>=0.23",
-    "pytest-cov>=5.0",
-    "ruff>=0.3",
-    "mypy>=1.9",
-]
-
-analytics = [
-    "ta-lib>=0.5",
-    "scipy>=1.12",
-    "scikit-learn>=1.4",
-    "lightgbm>=4.0",
-    "statsmodels>=0.14",
-    "arch>=6.3",
-    "polars>=1.0",
-    "duckdb>=1.0",
-    "pyarrow>=17.0",
-    "hmmlearn>=0.3",
-    "ruptures>=1.1",
-    "httpx>=0.27",
-    "yfinance>=0.1",
-    "pyportfolioopt>=1.5",
-    "vectorbt>=0.23.3",
-]
-
-genetics = [
-    "deap>=1.4",
-]
-
-agents = [
-    "langgraph>=0.1",
-    "langchain>=0.2",
-    "langchain-openai>=0.1",
-    "langchain-anthropic>=0.1",
-    "litellm>=1.83",
-]
-
-execution = [
-    "ccxt>=4.3",
-    "ib_insync>=0.9",
-    "nautilus-trader>=1.180",
-    "asyncpg>=0.29",
-]
-
-dashboard = [
-    "streamlit>=1.34",
-    "plotly>=5.20",
-]
-
 research = [
-    "xgboost>=2.0",
-    "shap>=0.44",
-    "bayesian-optimization>=1.4",
-    "umap-learn>=0.5",
+    "numpy<2.5",
+    "pandas>=2.2",
+    "polars>=1.42.1,<2",
+    "duckdb>=1.5.4",
+    "pyarrow>=17.0",
+    "scipy>=1.12",
+    "statsmodels>=0.14.6",
+    "scikit-learn>=1.4",
+    "lightgbm>=4.7.0",
+    "hmmlearn>=0.3.3",
+    "ruptures>=1.1.10",
+    "ta-lib>=0.7.1",
+    "purgedcv>=0.1.3",
+    "deflated-sharpe",
+    "pyportfolioopt>=1.6.0",
+    "quantstats>=0.0.81",
+    "ffn>=1.1.5",
+    "simfin>=1.0.2",
+    "yfinance>=1.5.1",
+    "httpx>=0.28.1",
+    "feedparser>=6.0.14",
+    "vectorbt>=0.23.3",
+    "nautilus-trader>=1.230.0",
+    "torch",
+    "transformers>=5.15.0",
+    "requests>=2.32",
+    "websockets>=15.0.1",
+    "aiosqlite>=0.20",  # Legacy experiment store, until registry cutover.
 ]
-
-all = [
-    "oracle[dev,analytics,genetics,agents,execution,dashboard,research]",
+genetics = ["deap>=1.4.4"]
+brokers = ["ib-insync", "ccxt>=4.5.64", "metaapi-cloud-sdk"]
+desk = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sse-starlette>=2.1",
+    "httpx>=0.28.1",
+    "mcp>=1.20,<2",
+    "aiosqlite>=0.20",  # Legacy agent journal, until desk cutover.
 ]
+telemetry = ["opentelemetry-sdk>=1.24", "opentelemetry-exporter-otlp-proto-http>=1.24"]
 
 [tool.ruff]
 target-version = "py312"
@@ -139,7 +74,7 @@ line-length = 100
 # clonati + note distillate) — non è codice Oracle, non va mantenuto
 # agli standard della codebase (ruff 0.16 formatta anche i blocchi di
 # codice nei .md e rompe la CI su materiale di studio).
-extend-exclude = ["*.conf", "trading-os/video-library/*", "trading-os/knowledge/**"]
+extend-exclude = ["*.conf", "archive/research-scripts", "trading-os/video-library/*", "trading-os/knowledge/**"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "ARG", "C4", "RUF"]
@@ -199,12 +134,9 @@ split-on-trailing-comma = false
 "execution/brokers/ccxt_broker.py" = ["ARG001", "ARG002"]
 "execution/brokers/ibkr.py" = ["ARG001", "ARG002"]
 "genetics/signal/heikin_ashi.py" = ["F821"]
-"analytics/backtest/pybroker_integration.py" = ["ARG001", "ARG002"]
 "genetics/genome/knn_signal.py" = ["ARG002"]
 "tests/execution/test_ibkr.py" = ["N802", "N803", "N815"]
 "tests/execution/test_ccxt.py" = ["ARG001", "ARG002"]
-"tests/fixtures/plugins/*.py" = ["RUF012"]
-"tests/unit/test_plugin_system.py" = ["RUF012"]
 
 "tests/genetics/test_alpha_library.py" = ["ARG002"]
 "tests/genetics/test_fitness.py" = ["ARG002"]
@@ -228,12 +160,9 @@ split-on-trailing-comma = false
 "analytics/research/factory/alphalens_adapter.py" = ["E501"]
 "scripts/run_bl726_prereg_qualification.py" = ["E402", "E501"]
 "scripts/run_multi_strategy_ensemble.py" = ["E501"]
-"showcase.py" = ["E402", "E501"]
 # Audit-remediation-beta: these tests use many unused arguments on
 # helpers and fixture methods that follow pytest's contract.
 "tests/unit/test_realtime.py" = ["ARG001", "ARG002", "E501"]
-"tests/unit/test_oms_postgres.py" = ["ARG001", "ARG002"]
-"tests/unit/test_ledger_postgres.py" = ["ARG001", "ARG002"]
 "tests/unit/test_contracts.py" = ["ARG001", "ARG002"]
 "tests/unit/test_instruments.py" = ["ARG001", "ARG002"]
 "tests/unit/test_auth.py" = ["ARG002", "RUF043"]
@@ -241,14 +170,10 @@ split-on-trailing-comma = false
 "market/contracts.py" = ["ARG001", "ARG002"]
 "market/sessions.py" = ["ARG001", "ARG002"]
 "market/realtime.py" = ["ARG001"]
-"core/oms_postgres.py" = ["ARG001", "ARG002", "E501"]
-"core/ledger_postgres.py" = ["ARG001"]
-"core/observability.py" = ["ARG001"]
 "tests/policy/test_risk_property.py" = ["ARG001", "ARG002", "SIM103"]
 "tests/unit/test_ledger_oms.py" = ["RUF043"]
 "market/macro.py" = ["E501"]
 "scripts/run_paper_session.py" = ["E501"]
-"scripts/legacy/*.py" = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "ARG", "C4", "RUF"]  # noqa
 # BL-301: sources/pipeline use a UTC alias pattern (UP017, E402) and class-level
 # dicts (RUF012) that pre-date the ruff config. Suppressed to avoid touching
 # unrelated pre-existing code.
@@ -269,15 +194,7 @@ disallow_untyped_defs = true
 disallow_any_unimported = false
 warn_return_any = true
 warn_unused_configs = true
-exclude = ["trading-os/video-library/"]
-
-# Genetics code uses numpy ndarray patterns that trigger no-any-return
-# across many files.  These are pre-existing and tracked separately.
-[[tool.mypy.overrides]]
-module = [
-    "analytics.backtest.pybroker_integration",
-]
-ignore_errors = true
+exclude = ["^archive/research-scripts/", "trading-os/video-library/"]
 
 # ibkr.py needs `# type: ignore[no-untyped-call]` for the untyped ib_insync
 # constructor; pre-commit mypy (without ib_insync stubs) flags it as unused.
@@ -366,9 +283,10 @@ exclude_also = [
 
 [tool.setuptools.packages.find]
 include = ["application*", "core*", "market*", "analytics*", "execution*", "genetics*", "research*", "agents*", "audit*", "policy*", "orchestration*", "alerting*", "apps*"]
-exclude = ["tests*"]
+exclude = ["tests*", "archive*"]
 
 [tool.uv.sources]
+intel-contracts = { path = "../oracle-intel/packages/intel-contracts", editable = true }
 deflated-sharpe = { git = "https://github.com/mnemox-ai/deflated-sharpe.git" }
 
 [tool.uv]
@@ -383,23 +301,13 @@ build-backend = "setuptools.build_meta"
 
 [dependency-groups]
 dev = [
-    "duckdb>=1.5.4",
-    "hmmlearn>=0.3.3",
-    "httpx>=0.28.1",
     "import-linter>=2.0",
     "mypy>=2.2.0",
-    "polars>=1.42.1",
-    "pydantic-settings>=2.14.2",
+    "pre-commit>=4.6",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.15.20",
-    "ruptures>=1.1.10",
-    "websockets>=15.0.1",
-    "yfinance>=1.5.1",
-]
-genetics = [
-    "deap>=1.4.4"
 ]
 
 # ── Architecture contracts (P0, ARCHITECTURE.md §3.1) ──────────────────

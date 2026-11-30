@@ -6,7 +6,7 @@ the history of tried specs + their FitnessReports, it proposes new
 backtests, and evaluates each via :func:`evaluator.evaluate_spec` (the
 unified R3 entry point) — same fitness function used by the GA.
 
-LLM access is via an OpenAI-compatible endpoint (litellm).  Configure with
+LLM access is via an OpenAI-compatible chat completions endpoint. Configure with
 env: ``LLM_BASE``, ``LLM_KEY``, ``LLM_MODEL`` (see ``.env.example``).
 """
 
@@ -33,8 +33,8 @@ from analytics.strategy.spec import (
 
 logger = logging.getLogger("oracle.strategy.researcher")
 
-DEFAULT_MODEL = os.environ.get("LLM_MODEL", "glm-5.3")
-DEFAULT_BASE = os.environ.get("LLM_BASE", "https://api.vsllm.com/v1")
+DEFAULT_MODEL = "glm-5.3"
+DEFAULT_BASE = "https://api.vsllm.com/v1"
 
 
 @dataclass
@@ -101,31 +101,43 @@ class LLMStrategyResearcher:
 
     def __init__(
         self,
-        model: str = DEFAULT_MODEL,
-        api_base: str = DEFAULT_BASE,
+        model: str | None = None,
+        api_base: str | None = None,
         api_key: str | None = None,
         temperature: float = 0.8,
     ) -> None:
-        self.model = model
-        self.api_base = api_base
-        self.api_key = api_key or os.environ.get("LLM_KEY", "")
+        self.model = model if model is not None else os.environ.get("LLM_MODEL", DEFAULT_MODEL)
+        self.api_base = (
+            api_base if api_base is not None else os.environ.get("LLM_BASE", DEFAULT_BASE)
+        )
+        self.api_key = os.environ.get("LLM_KEY", "") if api_key is None else api_key
         self.temperature = temperature
 
     def propose(self, log: ResearchLog, n: int = 3) -> list[StrategySpec]:
         """Ask the LLM for ``n`` new strategy specs given the research history."""
-        import litellm
+        if not self.api_key:
+            raise RuntimeError("LLM API key is not configured (LLM_KEY)")
+
+        import httpx
 
         system = self._system_prompt()
         user = self._user_prompt(log, n)
-        resp = litellm.completion(
-            model=f"openai/{self.model}",
-            api_base=self.api_base,
-            api_key=self.api_key,
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            temperature=self.temperature,
-            max_tokens=2000,
+        response = httpx.post(
+            f"{self.api_base.rstrip('/')}/chat/completions",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json={
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                "temperature": self.temperature,
+                "max_tokens": 2000,
+            },
+            timeout=60.0,
         )
-        text = resp["choices"][0]["message"]["content"]
+        response.raise_for_status()
+        text = response.json()["choices"][0]["message"]["content"]
         return _parse_specs(text, n)
 
     def _system_prompt(self) -> str:

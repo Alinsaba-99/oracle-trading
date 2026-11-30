@@ -1,35 +1,28 @@
-"""LangGraph StateGraph definition for the Multi-Agent System.
+"""Explicit Multi-Agent System graph.
 
-Flow:  oracle -> analysts (parallel) -> debate -> risk -> portfolio -> END
-
-Each node delegates to the real agent implementation when an instance is
-provided via ``build_mas_graph(...)``.  When no instance is provided (e.g.
-in tests or when LLM access is not configured), the node falls back to a
-deterministic stub so the graph still compiles and runs end-to-end.
+Flow: oracle -> analysts (parallel) -> debate -> [risk] -> portfolio.
+Missing components use deterministic stubs. A critical error recorded before
+routing ends the graph without calling risk or portfolio.
 """
 
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Literal, TypedDict
+import inspect
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from typing import Any, Literal, TypedDict, cast
 
 import numpy as np
-import structlog
-from langgraph.graph import END, StateGraph
-from langgraph.graph.state import CompiledStateGraph
 
-__all__ = ["GraphState", "build_mas_graph", "router"]
+from core.logging import get_logger
 
+__all__ = ["GraphState", "MASGraph", "build_mas_graph", "router"]
 
-def _get_logger() -> structlog.stdlib.BoundLogger:
-    """Structured logger for graph-level safety events."""
-    return structlog.get_logger(  # type: ignore[no-any-return]
-        "oracle.agents.orchestrator"
-    )
+logger = get_logger("oracle.agents.orchestrator")
 
 
 class GraphState(TypedDict):
-    """State type used by the LangGraph state graph."""
+    """State shared by the MAS nodes."""
 
     instrument: str
     market_data: Any
@@ -44,12 +37,15 @@ class GraphState(TypedDict):
     timing: dict[str, float]
 
 
+_Node = Callable[[GraphState], dict[str, Any] | Awaitable[dict[str, Any]]]
+
+
 # ---------------------------------------------------------------------------
 # Node implementations — real wiring with graceful fallback
 # ---------------------------------------------------------------------------
 
 
-def _make_oracle_node(oracle: Any | None) -> Any:
+def _make_oracle_node(oracle: Any | None) -> _Node:
     if oracle is None:
 
         def oracle_node_sync(_state: GraphState) -> dict[str, Any]:
@@ -195,7 +191,7 @@ def _compute_macd(closes: Any) -> tuple[float | None, float | None, float | None
     return float(macd_line[-1]), float(signal_line[-1]), float(histogram)
 
 
-def _make_analysts_node(analysts: list[Any] | None) -> Any:
+def _make_analysts_node(analysts: list[Any] | None) -> _Node:
     if not analysts:
 
         def analysts_node_sync(state: GraphState) -> dict[str, Any]:
@@ -236,7 +232,7 @@ def _make_analysts_node(analysts: list[Any] | None) -> Any:
     return analysts_node
 
 
-def _make_debate_node(debate_team: Any | None) -> Any:
+def _make_debate_node(debate_team: Any | None) -> _Node:
     if debate_team is None:
 
         def debate_node_sync(state: GraphState) -> dict[str, Any]:
@@ -258,7 +254,7 @@ def _make_debate_node(debate_team: Any | None) -> Any:
     return debate_node
 
 
-def _make_risk_node(risk_manager: Any | None) -> Any:
+def _make_risk_node(risk_manager: Any | None) -> _Node:
     if risk_manager is None:
         # Fail-closed (P0, closes security-failopen-report C3): a graph
         # built without a risk manager must never approve a trade.  The
@@ -266,7 +262,6 @@ def _make_risk_node(risk_manager: Any | None) -> Any:
         # silently bypassing the risk gate.  Assessments now carry
         # approved=False with an explicit reason so downstream nodes and
         # callers can detect the missing gate instead of trusting it.
-        logger = _get_logger()
 
         def risk_node_sync(_state: GraphState) -> dict[str, Any]:
             logger.warning(
@@ -324,7 +319,7 @@ def _make_risk_node(risk_manager: Any | None) -> Any:
     return risk_node
 
 
-def _make_portfolio_node(portfolio_manager: Any | None) -> Any:
+def _make_portfolio_node(portfolio_manager: Any | None) -> _Node:
     if portfolio_manager is None:
 
         def portfolio_node_sync(state: GraphState) -> dict[str, Any]:
@@ -401,9 +396,52 @@ def router(state: GraphState) -> Literal["risk", "portfolio", "__end__"]:
     return "portfolio"
 
 
-# ---------------------------------------------------------------------------
-# Graph builder
-# ---------------------------------------------------------------------------
+class MASGraph:
+    """Run the MAS stages in order, merging each node's updates into the state."""
+
+    def __init__(
+        self, oracle: _Node, analysts: _Node, debate: _Node, risk: _Node, portfolio: _Node
+    ) -> None:
+        self._before_routing = (oracle, analysts, debate)
+        self._risk = risk
+        self._portfolio = portfolio
+
+    def _steps(self, state: GraphState) -> Iterator[_Node]:
+        yield from self._before_routing
+        route = router(state)
+        if route == "__end__":
+            return
+        if route == "risk":
+            yield self._risk
+        yield self._portfolio
+
+    @staticmethod
+    def _initial_values(initial_state: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            key: value for key, value in initial_state.items() if key in GraphState.__annotations__
+        }
+
+    def invoke(self, initial_state: Mapping[str, Any]) -> dict[str, Any]:
+        """Run a sync (stub) graph; configured async nodes require ``ainvoke``."""
+        values = self._initial_values(initial_state)
+        state = cast(GraphState, values)
+        for node in self._steps(state):
+            update = node(state)
+            if not isinstance(update, dict):
+                if inspect.iscoroutine(update):
+                    update.close()
+                raise TypeError("An async MAS node requires ainvoke()")
+            values.update(update)
+        return values
+
+    async def ainvoke(self, initial_state: Mapping[str, Any]) -> dict[str, Any]:
+        """Run the graph, awaiting any configured async nodes."""
+        values = self._initial_values(initial_state)
+        state = cast(GraphState, values)
+        for node in self._steps(state):
+            update = node(state)
+            values.update(update if isinstance(update, dict) else await update)
+        return values
 
 
 def build_mas_graph(
@@ -413,8 +451,8 @@ def build_mas_graph(
     debate_team: Any | None = None,
     risk_manager: Any | None = None,
     portfolio_manager: Any | None = None,
-) -> CompiledStateGraph[Any, Any, Any, Any]:
-    """Build the MAS LangGraph state graph.
+) -> MASGraph:
+    """Build the MAS graph.
 
     Parameters
     ----------
@@ -437,23 +475,12 @@ def build_mas_graph(
 
     Returns
     -------
-        A compiled ``StateGraph`` ready for ``.invoke()`` / ``.ainvoke()``.
+        A ``MASGraph`` ready for ``.invoke()`` / ``.ainvoke()``.
     """
-    graph: StateGraph[Any, Any, Any, Any] = StateGraph(GraphState)
-
-    graph.add_node("oracle", _make_oracle_node(oracle))
-    graph.add_node("analysts", _make_analysts_node(analysts))
-    graph.add_node("debate", _make_debate_node(debate_team))
-    graph.add_node("risk", _make_risk_node(risk_manager))
-    graph.add_node("portfolio", _make_portfolio_node(portfolio_manager))
-
-    graph.set_entry_point("oracle")
-    graph.add_edge("oracle", "analysts")
-    graph.add_edge("analysts", "debate")
-    graph.add_conditional_edges(
-        "debate", router, {"risk": "risk", "portfolio": "portfolio", END: END}
+    return MASGraph(
+        oracle=_make_oracle_node(oracle),
+        analysts=_make_analysts_node(analysts),
+        debate=_make_debate_node(debate_team),
+        risk=_make_risk_node(risk_manager),
+        portfolio=_make_portfolio_node(portfolio_manager),
     )
-    graph.add_edge("risk", "portfolio")
-    graph.add_edge("portfolio", END)
-
-    return graph.compile()

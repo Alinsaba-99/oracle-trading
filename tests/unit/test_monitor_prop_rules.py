@@ -1,4 +1,4 @@
-"""Unit tests for ``scripts.monitor_prop_rules`` (BL-725).
+"""Unit tests for ``archive/research-scripts/monitor_prop_rules.py`` (BL-725).
 
 Covers:
 
@@ -24,18 +24,14 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts" / "monitor_prop_rules.py"
+from tests.archived_scripts import ARCHIVE_ROOT, import_research_script
 
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
-
-from monitor_prop_rules import (  # noqa: E402
-    STATUS_DRIFT,
-    STATUS_OK,
-    IntegrityReport,
-    ManifestRow,
-    PropRuleMonitor,
-)
+monitor = import_research_script("monitor_prop_rules")
+STATUS_DRIFT = monitor.STATUS_DRIFT
+STATUS_OK = monitor.STATUS_OK
+IntegrityReport = monitor.IntegrityReport
+ManifestRow = monitor.ManifestRow
+PropRuleMonitor = monitor.PropRuleMonitor
 
 # ---------------------------------------------------------------------------
 # helpers
@@ -397,7 +393,7 @@ def test_generate_report_writes_json(
 
 
 def _run_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
-    cmd = [sys.executable, str(SCRIPT), *args]
+    cmd = [sys.executable, str(ARCHIVE_ROOT / "monitor_prop_rules.py"), *args]
     return subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, timeout=60)
 
 

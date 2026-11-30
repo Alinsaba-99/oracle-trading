@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import uuid4
 
-import aiosqlite
 from pydantic import BaseModel, Field
 
 from core.domain.enums import ExperimentStatus, ExperimentType
@@ -58,6 +57,8 @@ class ExperimentRegistry:
         self._initialized = False
 
     async def _ensure_table(self) -> None:
+        import aiosqlite
+
         if self._initialized:
             return
         async with self._init_lock:
@@ -79,6 +80,8 @@ class ExperimentRegistry:
 
     async def async_register(self, ctx: ExperimentContext) -> None:
         """Register a new experiment context asynchronously."""
+        import aiosqlite
+
         await self._ensure_table()
         async with aiosqlite.connect(self._db_path) as db:
             await db.execute(
@@ -94,6 +97,8 @@ class ExperimentRegistry:
 
     async def async_list(self) -> list[ExperimentContext]:
         """List all registered experiments asynchronously."""
+        import aiosqlite
+
         await self._ensure_table()
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute("SELECT data FROM experiments ORDER BY created_at")
@@ -102,6 +107,8 @@ class ExperimentRegistry:
 
     async def async_get(self, experiment_id: str) -> ExperimentContext | None:
         """Get an experiment by ID asynchronously."""
+        import aiosqlite
+
         await self._ensure_table()
         async with aiosqlite.connect(self._db_path) as db:
             cursor = await db.execute("SELECT data FROM experiments WHERE id = ?", (experiment_id,))
