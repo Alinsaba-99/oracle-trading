@@ -1,0 +1,24 @@
+{
+  "evidence": {
+    "instrument": "SPY",
+    "sentiment": "Survey reports 12 respondents."
+  },
+  "expected": {
+    "caveat": "Small sample.",
+    "confidence": 0.1,
+    "finding": "Sample contains 12 responses.",
+    "status": "observed"
+  },
+  "perspective": "sentiment",
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "message": {
+          "content": "{\"caveat\": \"Small sample.\", \"confidence\": 0.1, \"finding\": \"Sample contains 12 responses.\"}",
+          "role": "assistant"
+        }
+      }
+    ]
+  }
+}

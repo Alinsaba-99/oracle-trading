@@ -107,7 +107,7 @@ def create_app(settings: APISettings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        if request.url.path.startswith(("/api/v1/paper/", "/api/v1/intel/")):
+        if request.url.path.startswith(("/api/v1/paper/", "/api/v1/intel/", "/api/v1/desk/")):
             response.headers["Cache-Control"] = "no-store"
         return response
 

@@ -21,7 +21,8 @@ from analytics.backtest.protocol import BacktestSignal
 from analytics.backtest.result import BacktestResult
 from analytics.backtest.store import BacktestResultStore
 from analytics.backtest.walk_forward import WalkForwardEngine
-from core.domain.experiment import ExperimentContext, ExperimentRegistry
+from analytics.research.experiment_log import ExperimentRegistry
+from core.domain.experiment import ExperimentContext
 from core.logging import get_logger
 
 logger = get_logger("oracle.backtest.orchestrator")

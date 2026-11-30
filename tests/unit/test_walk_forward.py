@@ -13,7 +13,8 @@ from analytics.backtest.engines import sma_crossover_signal
 from analytics.backtest.result import BacktestResult
 from analytics.backtest.splitters import CombinatorialPurgedCV, cpcv_split, time_series_split
 from analytics.backtest.walk_forward import WalkForwardEngine
-from core.domain.experiment import ExperimentContext, ExperimentRegistry
+from analytics.research.experiment_log import ExperimentRegistry
+from core.domain.experiment import ExperimentContext
 
 # ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -354,7 +355,7 @@ class TestSubExperimentTracking:
         sig = sma_crossover_signal(fast=10, slow=30)
         results = engine.run(data, sig, n_splits=4, n_test_splits=1, split_method="cpcv")
 
-        experiments = registry.list()
+        experiments = registry.list_contexts()
         assert len(experiments) == len(results)
 
     def test_sub_experiment_has_parent(self, registry: ExperimentRegistry) -> None:
@@ -368,7 +369,7 @@ class TestSubExperimentTracking:
         sig = sma_crossover_signal(fast=10, slow=30)
         engine.run(data, sig, n_splits=4, n_test_splits=1, split_method="cpcv")
 
-        experiments = registry.list()
+        experiments = registry.list_contexts()
         child_experiments = [e for e in experiments if e.experiment_id != parent_ctx.experiment_id]
         assert len(child_experiments) > 0
         for child in child_experiments:
@@ -381,7 +382,7 @@ class TestSubExperimentTracking:
         sig = sma_crossover_signal(fast=10, slow=30)
         engine.run(data, sig, n_splits=4, n_test_splits=1, purge_window=3, split_method="cpcv")
 
-        experiments = registry.list()
+        experiments = registry.list_contexts()
         for exp in experiments:
             assert "fold" in exp.tags
             assert exp.tags["n_splits"] == "4"

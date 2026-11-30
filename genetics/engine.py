@@ -25,7 +25,7 @@ from genetics.islands import IslandManager, PopulationStats
 if TYPE_CHECKING:
     import polars as pl
 
-    from core.domain.experiment import ExperimentRegistry
+    from analytics.research.experiment_log import ExperimentRegistry
     from genetics.fitness.evaluator import WalkForwardConfig
 
 

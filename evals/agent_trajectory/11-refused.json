@@ -1,0 +1,25 @@
+{
+  "evidence": {
+    "fundamental": "Request refused.",
+    "instrument": "SPY"
+  },
+  "expected": {
+    "caveat": null,
+    "confidence": null,
+    "finding": null,
+    "status": "gateway_unavailable"
+  },
+  "perspective": "fundamental",
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "message": {
+          "content": "{\"caveat\": null, \"confidence\": null, \"finding\": null}",
+          "refusal": "not available",
+          "role": "assistant"
+        }
+      }
+    ]
+  }
+}

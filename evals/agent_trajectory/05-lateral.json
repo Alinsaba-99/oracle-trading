@@ -1,0 +1,24 @@
+{
+  "evidence": {
+    "instrument": "SPY",
+    "lateral": "Two series share one quarter of data."
+  },
+  "expected": {
+    "caveat": "Timing not established.",
+    "confidence": null,
+    "finding": null,
+    "status": "insufficient_evidence"
+  },
+  "perspective": "lateral",
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "message": {
+          "content": "{\"caveat\": \"Timing not established.\", \"confidence\": 0.8, \"finding\": null}",
+          "role": "assistant"
+        }
+      }
+    ]
+  }
+}

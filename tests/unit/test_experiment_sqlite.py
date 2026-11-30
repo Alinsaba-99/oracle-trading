@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from core.domain.experiment import Experiment, ExperimentContext, ExperimentRegistry
+from analytics.research.experiment_log import ExperimentRegistry
+from core.domain.experiment import Experiment, ExperimentContext
 
 
 class TestExperimentModel:
@@ -39,9 +40,7 @@ class TestExperimentRegistryAsync:
     @pytest.fixture
     async def registry(self, tmp_path: pytest.TempPathFactory) -> ExperimentRegistry:
         reg = ExperimentRegistry(str(tmp_path / "experiments.db"))
-        yield reg
-        # ensure clean state for next test
-        await reg._ensure_table()
+        return reg
 
     async def test_register_and_list(self, registry: ExperimentRegistry) -> None:
         ctx = ExperimentContext(git_commit="abc123")
@@ -100,7 +99,7 @@ class TestExperimentRegistrySync:
         reg = ExperimentRegistry(str(tmp_path / "sync.db"))
         ctx = ExperimentContext(git_commit="sync-test")
         reg.register(ctx)
-        experiments = reg.list()
+        experiments = reg.list_contexts()
         assert len(experiments) == 1
         assert experiments[0].git_commit == "sync-test"
 
@@ -118,4 +117,4 @@ class TestExperimentRegistrySync:
 
     def test_empty_registry(self, tmp_path: pytest.TempPathFactory) -> None:
         reg = ExperimentRegistry(str(tmp_path / "sync-empty.db"))
-        assert reg.list() == []
+        assert reg.list_contexts() == []

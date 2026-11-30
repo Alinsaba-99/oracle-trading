@@ -1,6 +1,7 @@
 """Tests for Experiment Registry (ADR-007)."""
 
-from core.domain.experiment import ExperimentContext, ExperimentRegistry
+from analytics.research.experiment_log import ExperimentRegistry
+from core.domain.experiment import ExperimentContext
 
 
 class TestExperimentContext:
@@ -22,7 +23,7 @@ class TestExperimentRegistry:
         reg = ExperimentRegistry(str(tmp_path / "_registry.jsonl"))
         ctx = ExperimentContext(git_commit="abc123")
         reg.register(ctx)
-        experiments = reg.list()
+        experiments = reg.list_contexts()
         assert len(experiments) == 1
         assert experiments[0].git_commit == "abc123"
 
@@ -30,7 +31,7 @@ class TestExperimentRegistry:
         reg = ExperimentRegistry(str(tmp_path / "_registry.jsonl"))
         reg.register(ExperimentContext(git_commit="a"))
         reg.register(ExperimentContext(git_commit="b"))
-        assert len(reg.list()) == 2
+        assert len(reg.list_contexts()) == 2
 
     def test_get_by_id(self, tmp_path):
         reg = ExperimentRegistry(str(tmp_path / "_registry.jsonl"))
@@ -52,9 +53,9 @@ class TestExperimentRegistry:
 
         # New instance reads the same file
         reg2 = ExperimentRegistry(path)
-        assert len(reg2.list()) == 1
-        assert reg2.list()[0].git_commit == "persist"
+        assert len(reg2.list_contexts()) == 1
+        assert reg2.list_contexts()[0].git_commit == "persist"
 
     def test_empty_registry(self, tmp_path):
         reg = ExperimentRegistry(str(tmp_path / "empty.jsonl"))
-        assert reg.list() == []
+        assert reg.list_contexts() == []

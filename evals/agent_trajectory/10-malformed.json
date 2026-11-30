@@ -1,0 +1,24 @@
+{
+  "evidence": {
+    "instrument": "SPY",
+    "lateral": "Free text response."
+  },
+  "expected": {
+    "caveat": null,
+    "confidence": null,
+    "finding": null,
+    "status": "gateway_unavailable"
+  },
+  "perspective": "lateral",
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "message": {
+          "content": "Please submit the order",
+          "role": "assistant"
+        }
+      }
+    ]
+  }
+}

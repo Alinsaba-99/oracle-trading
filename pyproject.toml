@@ -51,7 +51,6 @@ research = [
     "transformers>=5.15.0",
     "requests>=2.32",
     "websockets>=15.0.1",
-    "aiosqlite>=0.20",  # Legacy experiment store, until registry cutover.
 ]
 genetics = ["deap>=1.4.4"]
 brokers = ["ib-insync", "ccxt>=4.5.64", "metaapi-cloud-sdk"]
@@ -61,7 +60,6 @@ desk = [
     "sse-starlette>=2.1",
     "httpx>=0.28.1",
     "mcp>=1.20,<2",
-    "aiosqlite>=0.20",  # Legacy agent journal, until desk cutover.
 ]
 telemetry = ["opentelemetry-sdk>=1.24", "opentelemetry-exporter-otlp-proto-http>=1.24"]
 
@@ -74,7 +72,7 @@ line-length = 100
 # clonati + note distillate) — non è codice Oracle, non va mantenuto
 # agli standard della codebase (ruff 0.16 formatta anche i blocchi di
 # codice nei .md e rompe la CI su materiale di studio).
-extend-exclude = ["*.conf", "archive/research-scripts", "trading-os/video-library/*", "trading-os/knowledge/**"]
+extend-exclude = ["*.conf", "archive", "trading-os/video-library/*", "trading-os/knowledge/**"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "ARG", "C4", "RUF"]
@@ -100,7 +98,6 @@ split-on-trailing-comma = false
 "__init__.py" = ["F401"]
 # Research-lane modules (Opzione C 2026-08): long lines are inside LLM prompt
 # templates and literature citations — rewriting them alters prompt text.
-"analytics/ai_analysts/*.py" = ["E501", "ARG002"]
 "analytics/research/trial_ledger_alerts.py" = ["E501", "ARG001", "SIM113"]
 "analytics/strategy/cta.py" = ["E501", "ARG002"]
 "analytics/strategy/dystopian_stress.py" = ["E501"]
@@ -194,7 +191,7 @@ disallow_untyped_defs = true
 disallow_any_unimported = false
 warn_return_any = true
 warn_unused_configs = true
-exclude = ["^archive/research-scripts/", "trading-os/video-library/"]
+exclude = ["^archive/", "trading-os/video-library/"]
 
 # ibkr.py needs `# type: ignore[no-untyped-call]` for the untyped ib_insync
 # constructor; pre-commit mypy (without ib_insync stubs) flags it as unused.
@@ -282,7 +279,7 @@ exclude_also = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["application*", "core*", "market*", "analytics*", "execution*", "genetics*", "research*", "agents*", "audit*", "policy*", "orchestration*", "alerting*", "apps*", "intel_bridge*"]
+include = ["application*", "core*", "market*", "analytics*", "execution*", "genetics*", "research*", "desk_analysts*", "audit*", "policy*", "orchestration*", "alerting*", "apps*", "intel_bridge*"]
 exclude = ["tests*", "archive*"]
 
 [tool.uv.sources]
@@ -320,7 +317,7 @@ dev = [
 #   market, execution           (market -> core only; execution -> core/application)
 #   policy                      (TODO(P2): OrderRequest port in application)
 #   analytics, genetics         (TODO(P2): parity port, SearchStrategy port)
-#   agents                      (desk, transitional)
+#   desk_analysts               (read-only evidence)
 #   intel_bridge                (one-way, observation-only Intel consumer)
 #   apps                        (composition root — unrestricted)
 
@@ -333,7 +330,7 @@ root_packages = [
     "policy",
     "analytics",
     "genetics",
-    "agents",
+    "desk_analysts",
     "apps",
     "intel_bridge",
 ]
@@ -350,7 +347,7 @@ forbidden_modules = [
     "policy",
     "analytics",
     "genetics",
-    "agents",
+    "desk_analysts",
     "apps",
     "intel_bridge",
 ]
@@ -367,7 +364,7 @@ forbidden_modules = [
     "policy",
     "analytics",
     "genetics",
-    "agents",
+    "desk_analysts",
     "apps",
     "intel_bridge",
 ]
@@ -383,7 +380,7 @@ forbidden_modules = [
     "policy",
     "analytics",
     "genetics",
-    "agents",
+    "desk_analysts",
     "apps",
     "intel_bridge",
 ]
@@ -398,7 +395,7 @@ forbidden_modules = [
     "policy",
     "analytics",
     "genetics",
-    "agents",
+    "desk_analysts",
     "apps",
 ]
 
@@ -412,4 +409,16 @@ forbidden_modules = ["intel_bridge"]
 name = "Intel observation cannot import financial execution"
 type = "forbidden"
 source_modules = ["intel_bridge"]
-forbidden_modules = ["execution", "policy", "agents", "apps"]
+forbidden_modules = ["execution", "policy", "desk_analysts", "apps"]
+
+[[tool.importlinter.contracts]]
+name = "execution and policy cannot consume Desk reports"
+type = "forbidden"
+source_modules = ["execution", "policy"]
+forbidden_modules = ["desk_analysts"]
+
+[[tool.importlinter.contracts]]
+name = "Desk cannot reach trading or compose downstream orders"
+type = "forbidden"
+source_modules = ["desk_analysts"]
+forbidden_modules = ["application", "execution", "policy", "apps", "intel_bridge"]

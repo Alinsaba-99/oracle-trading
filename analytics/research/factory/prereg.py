@@ -51,6 +51,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
+from analytics.research.registry import ResearchArtifactRegistry, TestKind
+
 #: Paths whose modifications invalidate a pre-registration.  Listed as
 #: top-level dirs / files so the verifier does not have to walk every
 #: nested module (and so the whitelist itself is auditable).
@@ -184,8 +186,20 @@ def load_prereg(path: str | Path) -> Preregistration:
         REJECTED in that case — fixing it requires a new manifest
         version (do NOT edit a frozen manifest in place).
     """
-    p = Path(path)
-    raw = json.loads(p.read_text(encoding="utf-8"))
+    return _parse_prereg(Path(path).read_bytes())
+
+
+def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise PreregError("Manifest contains duplicate keys")
+        result[key] = value
+    return result
+
+
+def _parse_prereg(payload: bytes) -> Preregistration:
+    raw = json.loads(payload, object_pairs_hook=_unique_keys)
     if not isinstance(raw, dict):
         raise PreregError(f"manifest root must be a mapping, got {type(raw).__name__}")
 
@@ -389,6 +403,36 @@ def verify_prereg_commit(expected_commit: str, repo_root: str | Path = ".") -> N
     _assert_tree_clean(root)
 
 
+def register_verified_prereg(
+    registry: ResearchArtifactRegistry,
+    path: str | Path,
+    *,
+    hypothesis_id: str,
+    dataset_pin_sha256: str,
+    test_kind: TestKind,
+    repo_root: str | Path = ".",
+    holdout_sha256: str | None = None,
+) -> str:
+    """Append a prereg without changing the historical tree qualification policy."""
+    payload = Path(path).read_bytes()
+    manifest = _parse_prereg(payload)
+    # Bind trial identities to the immutable manifest, never to CLI-supplied guesses.
+    identity = (dataset_pin_sha256, test_kind, holdout_sha256)
+    if identity != tuple(
+        manifest.extra.get(k) for k in ("dataset_pin_sha256", "test_kind", "holdout_sha256")
+    ):
+        raise PreregError("Dataset, test kind and holdout must match the frozen manifest")
+    verify_prereg_commit(manifest.code_commit, repo_root)
+    return registry.register_prereg(
+        hypothesis_id,
+        payload,
+        git_commit=manifest.code_commit,
+        dataset_pin_sha256=dataset_pin_sha256,
+        test_kind=test_kind,
+        holdout_sha256=holdout_sha256,
+    )
+
+
 def describe_tree_failure(kind: PreregErrorKind, message: str, head: str, pinned: str) -> str:
     """One-line reason for a tree-integrity failure, naming the real cause.
 
@@ -418,6 +462,7 @@ __all__ = [
     "Preregistration",
     "describe_tree_failure",
     "load_prereg",
+    "register_verified_prereg",
     "verify_clean_tree",
     "verify_prereg_commit",
 ]

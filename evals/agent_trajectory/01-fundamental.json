@@ -1,0 +1,24 @@
+{
+  "evidence": {
+    "fundamental": "Cash flow excludes financing.",
+    "instrument": "SPY"
+  },
+  "expected": {
+    "caveat": null,
+    "confidence": 0.65,
+    "finding": "Cash flow covers operations.",
+    "status": "observed"
+  },
+  "perspective": "fundamental",
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "message": {
+          "content": "{\"caveat\": null, \"confidence\": 0.65, \"finding\": \"Cash flow covers operations.\"}",
+          "role": "assistant"
+        }
+      }
+    ]
+  }
+}

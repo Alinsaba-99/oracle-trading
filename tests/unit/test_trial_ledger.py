@@ -1,4 +1,4 @@
-"""Unit tests for analytics/research/trial_ledger.py (BL-506).
+"""Unit tests for analytics/research/thesis_monitor.py (BL-506).
 
 Verifies:
 - Thesis pre-registration with hash chain
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from analytics.research.trial_ledger import TrialLedger
+from analytics.research.thesis_monitor import TrialLedger
 
 
 @pytest.fixture
@@ -161,11 +161,12 @@ def test_list_theses_and_outcomes(ledger: TrialLedger) -> None:
     assert filtered[0]["ticker"] == "A"
 
 
-def test_hit_rate_empty_returns_zero(ledger: TrialLedger) -> None:
+def test_hit_rate_empty_returns_null(ledger: TrialLedger) -> None:
     rate = ledger.hit_rate()
     assert rate["n_theses"] == 0
     assert rate["n_with_outcome"] == 0
-    assert rate["hit_rate"] == 0.0
+    assert rate["hit_rate"] is None
+    assert rate["avg_pnl_pct"] is None
 
 
 def test_hit_rate_with_outcomes(ledger: TrialLedger) -> None:

@@ -19,7 +19,7 @@ def _fetch_recent(limit: int = 10, instrument: str | None = None) -> list[dict[s
     Returns an empty list when the registry is unavailable.
     """
     try:
-        from core.domain.experiment import ExperimentRegistry
+        from analytics.research.experiment_log import ExperimentRegistry
 
         registry = ExperimentRegistry()
     except ImportError:
@@ -28,7 +28,7 @@ def _fetch_recent(limit: int = 10, instrument: str | None = None) -> list[dict[s
         return []
 
     try:
-        all_records = registry.list()
+        all_records = registry.list_contexts()
         records = all_records[-limit:]
     except Exception:
         return []

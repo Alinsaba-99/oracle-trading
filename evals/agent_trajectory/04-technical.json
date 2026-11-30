@@ -1,0 +1,24 @@
+{
+  "evidence": {
+    "instrument": "SPY",
+    "technical": "Ten closes cover one observed window."
+  },
+  "expected": {
+    "caveat": null,
+    "confidence": 0.75,
+    "finding": "One price window is present.",
+    "status": "observed"
+  },
+  "perspective": "technical",
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "message": {
+          "content": "{\"caveat\": null, \"confidence\": 0.75, \"finding\": \"One price window is present.\"}",
+          "role": "assistant"
+        }
+      }
+    ]
+  }
+}

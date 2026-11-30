@@ -62,7 +62,7 @@ jobs:
         run: |
           uv run --frozen ruff check .
           uv run --frozen ruff format --check .
-          uv run --frozen mypy --strict core/ application/ execution/ policy/ intel_bridge/
+          uv run --frozen mypy --strict core/ application/ execution/ policy/ intel_bridge/ desk_analysts/
           uv run --frozen lint-imports
           uv run --frozen python scripts/check_arch_budget.py
       - name: Hermetic offline pytest

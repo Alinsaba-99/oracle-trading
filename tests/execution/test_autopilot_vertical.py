@@ -1,18 +1,15 @@
-"""First end-to-end paper vertical from portfolio plan to broker submission."""
+"""Explicit PAPER requests still reach only a simulated broker through risk and OMS."""
 
-from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from agents.committee import (
-    CommitteeTrigger,
+from application.contracts import (
     ExecutionPreference,
+    IntentAction,
     OrderStyle,
-    PortfolioPlan,
-    PortfolioPlanCompiler,
-    PositionTarget,
+    TradeIntent,
     TradingMode,
 )
 from execution.order_manager.intent_bridge import TradeIntentBridge
@@ -41,32 +38,24 @@ def _profile() -> FirmProgramProfile:
     )
 
 
-@pytest.mark.asyncio
-async def test_portfolio_plan_reaches_broker_only_through_risk_and_oms() -> None:
-    now = datetime(2026, 7, 18, 12, tzinfo=UTC)
-    plan = PortfolioPlan(
-        decision_id="decision-1",
-        created_at=now,
-        expires_at=now + timedelta(minutes=15),
-        mode=TradingMode.PAPER,
-        trigger=CommitteeTrigger.REBALANCE,
-        objective="increase MES exposure",
-        portfolio_thesis="trend and macro evidence agree",
-        targets=[
-            PositionTarget(
-                instrument_id="MES",
-                target_contracts=2,
-                confidence=0.8,
-                thesis="increase long exposure",
-                time_horizon="4h",
-                execution=ExecutionPreference(
-                    order_style=OrderStyle.LIMIT, limit_price=5500, stop_price=5490
-                ),
-            )
-        ],
+def _intent(qty: int) -> TradeIntent:
+    return TradeIntent(
+        intent_id="test-intent",
+        decision_id="fixture",
+        instrument_id="MES",
+        action=IntentAction.INCREASE,
+        side="buy",
+        quantity=qty,
+        rationale="fixture, not Desk",
+        execution=ExecutionPreference(
+            order_style=OrderStyle.LIMIT, limit_price=5500, stop_price=5490
+        ),
     )
-    intent = PortfolioPlanCompiler().compile(plan, {"MES": 1})[0]
-    request = TradeIntentBridge().to_order_request(intent, plan.mode)
+
+
+@pytest.mark.asyncio
+async def test_explicit_paper_intent_reaches_simulator_only_through_risk_and_oms() -> None:
+    request = TradeIntentBridge().to_order_request(_intent(1), TradingMode.PAPER)
     assert request is not None
 
     risk = PropFirmOrderRiskAdapter(
@@ -86,30 +75,7 @@ async def test_portfolio_plan_reaches_broker_only_through_risk_and_oms() -> None
 
 @pytest.mark.asyncio
 async def test_risk_rejection_prevents_broker_side_effect() -> None:
-    request = TradeIntentBridge().to_order_request(
-        PortfolioPlanCompiler().compile(
-            PortfolioPlan(
-                created_at=datetime(2026, 7, 18, 12, tzinfo=UTC),
-                expires_at=datetime(2026, 7, 18, 12, 15, tzinfo=UTC),
-                mode=TradingMode.PAPER,
-                trigger=CommitteeTrigger.RISK_ALERT,
-                objective="test rejection",
-                portfolio_thesis="test",
-                targets=[
-                    PositionTarget(
-                        instrument_id="MES",
-                        target_contracts=4,
-                        confidence=0.9,
-                        thesis="oversized target",
-                        time_horizon="4h",
-                        execution=ExecutionPreference(limit_price=5500, stop_price=5490),
-                    )
-                ],
-            ),
-            {},
-        )[0],
-        TradingMode.PAPER,
-    )
+    request = TradeIntentBridge().to_order_request(_intent(4), TradingMode.PAPER)
     assert request is not None
     risk = PropFirmOrderRiskAdapter(
         PropFirmRiskGovernor(_profile(), 100_000),

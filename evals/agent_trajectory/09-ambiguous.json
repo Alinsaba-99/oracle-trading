@@ -1,0 +1,24 @@
+{
+  "evidence": {
+    "instrument": "SPY",
+    "sentiment": "Ambiguous model output."
+  },
+  "expected": {
+    "caveat": null,
+    "confidence": null,
+    "finding": null,
+    "status": "gateway_unavailable"
+  },
+  "perspective": "sentiment",
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "message": {
+          "content": "{\"finding\":null,\"finding\":\"made up\",\"confidence\":null,\"caveat\":null}",
+          "role": "assistant"
+        }
+      }
+    ]
+  }
+}

@@ -74,25 +74,14 @@ def main() -> None:
     compare_parser.add_argument("id1", type=str, help="First result ID")
     compare_parser.add_argument("id2", type=str, help="Second result ID")
 
-    # agent run / debate / status
-    agent_parser = subparsers.add_parser("agent", help="Multi-Agent System")
-    agent_sub = agent_parser.add_subparsers(dest="agent_action", help="MAS command")
-
-    # agent run
-    agent_run_parser = agent_sub.add_parser("run", help="Run full MAS analysis pipeline")
-    agent_run_parser.add_argument("--instrument", type=str, default="SPY", help="Instrument symbol")
-    agent_run_parser.add_argument("--json", action="store_true", help="JSON output")
-    agent_run_parser.add_argument("--table", action="store_true", help="Table output")
-    agent_run_parser.add_argument("--verbose", action="store_true", help="Verbose output")
-
-    # agent debate
-    agent_debate_parser = agent_sub.add_parser("debate", help="Run debate-only analysis")
-    agent_debate_parser.add_argument(
-        "--instrument", type=str, default="SPY", help="Instrument symbol"
+    # Read-only Desk (agent remains an alias for the familiar CLI grouping).
+    agent_parser = subparsers.add_parser("agent", aliases=["desk"], help="Read-only Desk reports")
+    agent_sub = agent_parser.add_subparsers(dest="agent_action", help="Desk command")
+    agent_run_parser = agent_sub.add_parser("run", help="Analyze explicit evidence; output JSON")
+    agent_run_parser.add_argument(
+        "--evidence", required=True, help="Path to a DeskEvidence JSON document"
     )
-
-    # agent status
-    agent_sub.add_parser("status", help="Show configured agents and status")
+    agent_sub.add_parser("status", help="Check gateway configuration without connecting")
 
     # trade submit / list / cancel / status / kill
     trade_parser = subparsers.add_parser("trade", help="Trade execution")
@@ -219,11 +208,9 @@ def main() -> None:
         _handle_nats(args)
     elif args.command == "backtest":
         _handle_backtest(args)
-    elif args.command == "agent":
+    elif args.command in ("agent", "desk"):
         if args.agent_action == "run":
             _handle_agent_run(args)
-        elif args.agent_action == "debate":
-            _handle_agent_debate(args)
         elif args.agent_action == "status":
             _handle_agent_status(args)
         else:
@@ -413,11 +400,11 @@ def _handle_backtest_run(args: argparse.Namespace) -> None:
 
 def _handle_backtest_list(args: argparse.Namespace) -> None:
     """List previous backtest experiments (``oracle backtest list``)."""
-    from core.domain.experiment import ExperimentRegistry
+    from analytics.research.experiment_log import ExperimentRegistry
 
     registry = ExperimentRegistry()
     try:
-        experiments = registry.list()
+        experiments = registry.list_contexts()
     except Exception as exc:
         print(f"Could not read experiment registry: {exc}", file=sys.stderr)
         sys.exit(1)
@@ -446,7 +433,7 @@ def _handle_backtest_list(args: argparse.Namespace) -> None:
 
 def _handle_backtest_compare(args: argparse.Namespace) -> None:
     """Compare two backtest results (``oracle backtest compare``)."""
-    from core.domain.experiment import ExperimentRegistry
+    from analytics.research.experiment_log import ExperimentRegistry
 
     registry = ExperimentRegistry()
 
@@ -480,21 +467,12 @@ def _handle_backtest_compare(args: argparse.Namespace) -> None:
 
 
 def _handle_agent_run(args: argparse.Namespace) -> None:
-    """Run full MAS analysis pipeline (``oracle agent run``)."""
+    """Run read-only desk analysis (``oracle agent run``)."""
     import asyncio
 
     from apps.cli.agent_commands import handle_agent_run
 
     sys.exit(asyncio.run(handle_agent_run(args)))
-
-
-def _handle_agent_debate(args: argparse.Namespace) -> None:
-    """Run debate-only analysis (``oracle agent debate``)."""
-    import asyncio
-
-    from apps.cli.agent_commands import handle_agent_debate
-
-    sys.exit(asyncio.run(handle_agent_debate(args)))
 
 
 def _handle_agent_status(args: argparse.Namespace) -> None:

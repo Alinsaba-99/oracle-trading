@@ -59,6 +59,7 @@ ROLE_PERMISSIONS: dict[Role, list[Permission]] = {
         Permission("ga_runs", "read"),
         Permission("ga_runs", "write"),
         Permission("backtest", "write"),
+        Permission("desk", "read"),
         Permission("health", "read"),
         Permission("intel", "read"),
     ],

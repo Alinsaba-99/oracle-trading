@@ -19,7 +19,8 @@ import polars as pl
 
 from analytics.backtest.config import BacktestConfig
 from analytics.backtest.walk_forward import WalkForwardEngine
-from core.domain.experiment import ExperimentContext, ExperimentRegistry
+from analytics.research.experiment_log import ExperimentRegistry
+from core.domain.experiment import ExperimentContext
 from core.logging import get_logger
 from genetics.fitness.cache import FitnessCache, FitnessValue, fold_config_hash, genome_hash
 from genetics.genome.signal import Genome, GenomeToSignal

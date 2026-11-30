@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from analytics.research.trial_ledger import TrialLedger
+from analytics.research.thesis_monitor import TrialLedger
 from analytics.research.trial_ledger_alerts import (
     cumulative_hit_rate_over_time,
     detect_alerts,

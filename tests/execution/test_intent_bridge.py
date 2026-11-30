@@ -2,7 +2,15 @@
 
 from decimal import Decimal
 
-from agents.committee import ExecutionPreference, IntentAction, OrderStyle, TradeIntent, TradingMode
+import pytest
+
+from application.contracts import (
+    ExecutionPreference,
+    IntentAction,
+    OrderStyle,
+    TradeIntent,
+    TradingMode,
+)
 from execution.order_manager.intent_bridge import TradeIntentBridge
 
 
@@ -19,8 +27,9 @@ def _intent(style: OrderStyle = OrderStyle.LIMIT) -> TradeIntent:
     )
 
 
-def test_shadow_intent_cannot_reach_oms() -> None:
-    assert TradeIntentBridge().to_order_request(_intent(), TradingMode.SHADOW) is None
+@pytest.mark.parametrize("mode", [mode for mode in TradingMode if mode is not TradingMode.PAPER])
+def test_non_paper_intent_cannot_reach_oms(mode: TradingMode) -> None:
+    assert TradeIntentBridge().to_order_request(_intent(), mode) is None
 
 
 def test_paper_intent_preserves_idempotency_and_decision_lineage() -> None:
@@ -29,13 +38,13 @@ def test_paper_intent_preserves_idempotency_and_decision_lineage() -> None:
     assert request is not None
     assert request.request_id == "intent-1"
     assert request.strategy_id == "decision-1"
-    assert request.source == "llm_fund_manager"
+    assert request.source == "paper_strategy"
     assert request.quantity == 2
     assert request.price == Decimal("5500.25")
 
 
 def test_execution_algo_is_selected_without_bypassing_oms() -> None:
-    request = TradeIntentBridge().to_order_request(_intent(OrderStyle.TWAP), TradingMode.LIVE)
+    request = TradeIntentBridge().to_order_request(_intent(OrderStyle.TWAP), TradingMode.PAPER)
 
     assert request is not None
     assert request.execution_algo == "twap"

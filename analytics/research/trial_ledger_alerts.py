@@ -1,6 +1,6 @@
 """BL-506b — Trial ledger alert triggers + cumulative hit-rate report.
 
-Extends ``analytics/research/trial_ledger.py`` with:
+Extends ``analytics/research/thesis_monitor.py`` with:
 - ``cumulative_hit_rate_over_time``: hit rate computed at each outcome point
 - ``alert_trigger``: detect 5 consecutive failed theses → flag process review
 - ``rolling_hit_rate``: rolling-window hit rate (e.g. last 10 outcomes)
@@ -17,7 +17,7 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from analytics.research.trial_ledger import TrialLedger
+from analytics.research.thesis_monitor import TrialLedger
 
 
 @dataclass(frozen=True)
