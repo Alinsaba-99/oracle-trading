@@ -5,7 +5,9 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import math
 import re
+import shlex
 import subprocess
 import xml.etree.ElementTree as ET
 from datetime import date
@@ -17,10 +19,15 @@ EVIDENCE_DIR = Path("docs/evidence/ac")
 REVIEWER = "PENDING_HUMAN_SIGN_OFF"
 PENDING = "TECHNICAL_EVIDENCE_COLLECTED_PENDING_REVIEW"
 PARTIAL = "PARTIAL_SCOPE"
-RECEIPT_VERSION = "oracle.ac.run.v1"
-PACKAGE_VERSION = "oracle.ac.evidence.v1"
+DRAFT = "DRAFT_HARNESS_VERIFIED_PENDING_FREEZE"
+RECEIPT_VERSION = "oracle.ac.run.v2"
+PACKAGE_VERSION = "oracle.ac.evidence.v2"
 MANIFEST = "SHA256SUMS"
-SUITES = ("full", "marked", "offline", "prices")
+SANITIZED_PATH = "<sanitized-venv-path>"
+SUITES = ("full", "marked", "offline", "prices", "ablation")
+AC07_DRAFTS = {
+    kind: f"docs/research/prereg/INTEL-AC07-{kind.upper()}-DRAFT.md" for kind in ("alpha", "veto")
+}
 IMAGES = {"postgres": "postgres:17-alpine", "nats": "nats:2.11-alpine"}
 ARTIFACTS = (
     *(f"{suite}.{suffix}" for suite in SUITES for suffix in ("xml", "log", "nodeids.txt")),
@@ -44,6 +51,33 @@ def json_bytes(document: object) -> bytes:
 
 def sha(data: bytes) -> str:
     return sha256(data).hexdigest()
+
+
+def receipt_command(env: dict[str, str], argv: list[str]) -> str:
+    """Redact only the PATH assignment in the recorded command, not the exec env."""
+    if "PATH" not in env:
+        raise ValueError("Expected a PATH assignment in the executed environment")
+    return shlex.join(
+        [
+            "env",
+            "-i",
+            *(f"{k}={SANITIZED_PATH if k == 'PATH' else v}" for k, v in env.items()),
+            *argv,
+        ]
+    )
+
+
+def _sanitized_command(command: str) -> bool:
+    prefix, flags, *args = shlex.split(command)
+    if (prefix, flags) != ("env", "-i"):
+        return False
+    paths = []
+    for token in args:
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", token):
+            break
+        if token.startswith("PATH="):
+            paths.append(token)
+    return paths == [f"PATH={SANITIZED_PATH}"]
 
 
 def _require(condition: object, message: str) -> None:
@@ -139,7 +173,12 @@ def docker_versions(log: str) -> dict[str, str]:
         all(
             f"{i}:{name}:verified" in log
             for i, name in enumerate(
-                ("schema.sql", "002_paper_execution_state.sql", "003_intel_shadow_state.sql"),
+                (
+                    "schema.sql",
+                    "002_paper_execution_state.sql",
+                    "003_intel_shadow_state.sql",
+                    "004_promotion_rollback_state.sql",
+                ),
                 start=1,
             )
         ),
@@ -198,7 +237,9 @@ def validate_run(
     _require(
         set(commands) == {*SUITES, "audit", "replay"}
         and all(
-            c["exit_code"] == 0 and isinstance(c["command"], str) and c["command"].strip()
+            c["exit_code"] == 0
+            and isinstance(c["command"], str)
+            and _sanitized_command(c["command"])
             for c in commands.values()
         ),
         "missing successful command receipts",
@@ -218,8 +259,11 @@ def validate_run(
         "integration selection mismatch",
     )
     _require(
-        cases_by_suite["prices"].keys() <= cases_by_suite["offline"].keys(),
-        "price tests missing from offline suite",
+        all(
+            cases_by_suite[name].keys() <= cases_by_suite["offline"].keys()
+            for name in ("prices", "ablation")
+        ),
+        "focused tests missing from offline suite",
     )
     env = receipt["environment"]
     _require(env["docker_images"] == IMAGES, "unexpected container image tags")
@@ -229,6 +273,17 @@ def validate_run(
             "container versions mismatch",
         )
     audit = json.loads(outputs["audit.json"])
+    rows = audit["acceptance"]["criteria"]
+    _require(
+        [row["id"] for row in rows] == list(AC_IDS)
+        and all(
+            row["status"] == "OPEN"
+            and row["reviewer"] == REVIEWER
+            and row["verified_open_in_matrix"]
+            for row in rows
+        ),
+        "audit must preserve all nine OPEN criteria",
+    )
     _require(
         audit["architecture_violations"] == 0
         and audit["intel_contracts"]["match"] is True
@@ -273,6 +328,24 @@ _STAGE = "test_intel_stage1_equivalence"
 _PAPER = "test_paper_execution_postgres"
 _MARKOUT = "test_intel_markout"
 _PRICES = "test_intel_intraday_refresh"
+_ABLATION = "test_ac07_ablation_harness"
+_ROLLBACK = "test_ac09_promotion_rollback"
+_RESUME = _node(_ROLLBACK, "test_rollback_pending_unknown_restart_then_clean_resume")
+_TAMPER = {
+    name: _node(_ROLLBACK, f"test_manifest_tamper_rejected[{name}]")
+    for name in ("commit", "tree", "lockfile", "policy", "dataset", "account", "digest")
+}
+_PAUSED = {
+    reason: _node(_ROLLBACK, f"test_dirty_or_invalid_champion_stays_paused[{reason}-{label}]")
+    for reason, label in (
+        ("unknown", "unresolved_orders"),
+        ("drift", "ledger_drift"),
+        ("broker_mismatch", "broker_or_ledger_conflict"),
+        ("expired", "manifest_invalid"),
+        ("runtime", "manifest_invalid"),
+        ("approval", "manifest_invalid"),
+    )
+}
 _STAGE_IDS = {
     "control": _node(_STAGE, "test_stage1_unloaded_control"),
     **{
@@ -382,7 +455,48 @@ _REQUIRED = {
             ),
         ],
     },
+    "AC-07": {
+        "CI abbinati per blocco/cluster e stress costi 2×": [
+            _node(_ABLATION, name, integration=False)
+            for name in (
+                "test_overlapping_cluster_ci_matches_seeded_joint_resampling",
+                "test_double_cost_overturns_apparent_alpha",
+            )
+        ],
+        "Parità, violazioni hard, potenza e isolamento del registro": [
+            _node(_ABLATION, name, integration=False)
+            for name in (
+                "test_rejects_any_parity_difference[cost_model_2x]",
+                "test_single_hard_limit_breach_always_fails[1-stress_2x]",
+                "test_inadequate_observation_cannot_pass[power-INSUFFICIENT_PRE_RUN_POWER]",
+                "test_seal_id_exclusive_across_alpha_veto_and_ef002[EF-002-alpha]",
+            )
+        ],
+        "Endpoint veto distinti, margine Sharpe e null per misure assenti": [
+            _node(_ABLATION, name, integration=False)
+            for name in (
+                "test_veto_separate_endpoints_and_kind",
+                "test_veto_drawdown_gain_does_not_override_sharpe_noninferiority",
+                "test_no_observations_are_json_null",
+                "test_cli_validates_only_open_drafts",
+            )
+        ],
+    },
     "AC-08": {},
+    "AC-09": {
+        "Manifest o runtime alterato: avvio negato anche con flag e credenziali fixture": list(
+            _TAMPER.values()
+        ),
+        "Ordini pendenti e incerti, riapertura su nuovo pool, rilascio dopo riconciliazione": [
+            _RESUME
+        ],
+        "Riconciliazione sporca o precedente champion non autorizzato: PAUSED": list(
+            _PAUSED.values()
+        ),
+        "Permessi separati e nessuna scrittura PAPER v1 sul conto della fixture": [
+            _node(_ROLLBACK, "test_rollout_roles_are_least_privilege")
+        ],
+    },
 }
 _SCOPES = {
     "AC-01": "PAPER_CASH_ONLY__EXTERNAL_BROKER_OPEN",
@@ -391,7 +505,9 @@ _SCOPES = {
     "AC-04": "DISPOSABLE_COMMIT_SETTLEMENT__NO_RETENTION_SOAK",
     "AC-05": "OFFLINE_PRICE_FIXTURE__NOT_MARKET_EVIDENCE",
     "AC-06": "OFFLINE_PRICE_FIXTURE__OBSERVED_BASKET_ONLY",
+    "AC-07": "PREREG_DRAFT_AND_SYNTHETIC_HARNESS__NO_HOLDOUT_NO_MARKET_TRIALS",
     "AC-08": "HERMETIC_AND_DISPOSABLE_AND_DUAL_REPLAY__SOAK_NOT_RUN",
+    "AC-09": "DISPOSABLE_PENDING_SIMULATOR__NO_EXTERNAL_BROKER",
 }
 _TITLES = {
     "AC-01": "Cash PAPER operativo e isolamento del ledger",
@@ -400,7 +516,9 @@ _TITLES = {
     "AC-04": "Commit prima di ACK o TERM",
     "AC-05": "Provenance PIT e viste separate",
     "AC-06": "Funnel, assenze e selezione del paniere",
+    "AC-07": "Preregistrazioni separate e ablation sintetica",
     "AC-08": "Selezione, esecuzione e determinismo",
+    "AC-09": "Manifest immutabile e rollback con ordini in volo",
 }
 _OPEN = {
     "AC-01": [
@@ -427,10 +545,22 @@ _OPEN = {
         "Popolazione sorgente indipendente, membership, delisting e corporate action PIT; "
         "survivorship non verificato."
     ],
+    "AC-07": [
+        "Freeze umano delle due preregistrazioni, dopo review e calibrazione su solo sviluppo.",
+        "Acquisizione e pin dell'universo point-in-time (PIT), delle quote, del calendario "
+        "e delle corporate action.",
+        "Sigilli holdout separati da alpha, veto ed EF-002; custode e apertura singola auditata.",
+        "Esecuzione dei trial OOS indipendenti; oggi non ci sono dati o stime di mercato.",
+    ],
     "AC-08": [
         "Soak preregistrato con durata, sessioni, minimi e contatori sul percorso trading. "
         "Esecuzioni locali, non attestazione dei job GitHub.",
         "Due processi nello stesso checkout; nessuna prova in due container/worktree distinti.",
+    ],
+    "AC-09": [
+        "Broker esterno reale, incluse riconciliazione autorevole e gestione dei fill parziali.",
+        "Procedura operativa live e verifica con fault del broker, non eseguite.",
+        "Approvazione umana del manifest operativo e fonte fidata dell'approvazione.",
     ],
 }
 AC_IDS = tuple(_SCOPES)
@@ -524,6 +654,53 @@ def _price_evidence(cases: dict[str, dict[str, str]]) -> dict[str, Any]:
     return observation
 
 
+def _rollback_evidence(cases: dict[str, dict[str, str]]) -> dict[str, Any]:
+    result = cases[_RESUME]
+    t_block, t_resume = (float(result[key]) for key in ("t_block_ms", "t_safe_resume_ms"))
+    _require(0 < t_block < t_resume and math.isfinite(t_resume), "invalid rollback timings")
+    no_mutation = ("ledger_rewrites", "duplicate_fills", "duplicate_resubmissions")
+    for key in no_mutation:
+        _require(result[key] == "0", f"nonzero {key}")
+    _require(
+        all(cases[node]["manifest_tamper_rejected"] == "True" for node in _TAMPER.values()),
+        "missing manifest rejection proof",
+    )
+    _require(
+        all(
+            cases[_PAUSED[key]]["paused_on_dirty_reconcile"] == "True"
+            for key in ("unknown", "drift", "broker_mismatch")
+        ),
+        "missing PAUSED proof",
+    )
+    return {
+        "t_block_ms": t_block,
+        "t_safe_resume_ms": t_resume,
+        **{key: int(result[key]) for key in no_mutation},
+        "manifest_tamper_rejected": True,
+        "paused_on_dirty_reconcile": True,
+    }
+
+
+def _ablation_evidence(receipt: dict[str, Any], cases: dict[str, dict[str, str]]) -> dict[str, Any]:
+    _require(
+        all(node.startswith(f"tests/unit/{_ABLATION}.py::") for node in cases),
+        "AC-07 targeted run must be synthetic-only",
+    )
+    return {
+        "drafts_sha256": {
+            path: receipt["inputs"][f"oracle-trading/{path}"] for path in AC07_DRAFTS.values()
+        },
+        "draft_status": "DRAFT_NOT_FROZEN",
+        "synthetic_harness": {
+            "result": "PASS",
+            "test_file": f"tests/unit/{_ABLATION}.py",
+            **receipt["counts"]["ablation"],
+        },
+        "market_trials_executed": 0,
+        "holdouts_opened": 0,
+    }
+
+
 def package_documents(
     receipt: dict[str, Any], outputs: dict[str, bytes]
 ) -> dict[str, dict[str, Any]]:
@@ -541,6 +718,8 @@ def package_documents(
             if criterion == "AC-08"
             else ("prices", "offline")
             if criterion in {"AC-05", "AC-06"}
+            else ("ablation", "offline")
+            if criterion == "AC-07"
             else ("full", "marked")
         )
         checks = _REQUIRED[criterion]
@@ -555,6 +734,11 @@ def package_documents(
             metrics = stage
         elif criterion in {"AC-05", "AC-06"}:
             metrics = prices
+        elif criterion == "AC-07":
+            metrics = _ablation_evidence(receipt, cases["ablation"])
+        elif criterion == "AC-09":
+            proof = {suite: _rollback_evidence(cases[suite]) for suite in suite_names}
+            metrics = {**proof["full"], "timing_source": "full", "marked_run": proof["marked"]}
         elif criterion == "AC-08":
             checks = {
                 "Selezionati, eseguiti, saltati verificati nelle tre suite": [],
@@ -565,6 +749,7 @@ def package_documents(
         results[criterion] = {
             "schema_version": PACKAGE_VERSION,
             "criterion": criterion,
+            "status": "OPEN",
             "title": _TITLES[criterion],
             "date_utc": receipt["date_utc"],
             "scope": _SCOPES[criterion],
@@ -582,7 +767,11 @@ def package_documents(
             ],
             "observations": metrics,
             "remaining_open": _OPEN[criterion],
-            "outcome": PARTIAL if criterion == "AC-01" else PENDING,
+            "outcome": DRAFT
+            if criterion == "AC-07"
+            else PARTIAL
+            if criterion in {"AC-01", "AC-09"}
+            else PENDING,
             "reviewer": REVIEWER,
         }
     return results
@@ -592,6 +781,7 @@ def render_markdown(doc: dict[str, Any]) -> bytes:
     sections = [
         f"# {doc['criterion']}: {doc['title']}",
         "",
+        f"Stato: {doc['status']}",
         f"Scope: `{doc['scope']}`",
         f"Data: {doc['date_utc']} UTC",
         "",
@@ -700,6 +890,16 @@ def check_packages(root: Path, available: set[str]) -> dict[str, list[dict[str, 
         return {}
     result = {}
     for criterion, doc in docs.items():
+        if criterion == "AC-07":
+            try:
+                versioned_drafts = tracked(root, Path("docs/research/prereg"))
+                if any(
+                    path not in versioned_drafts or sha(safe_bytes(root, path)) != digest
+                    for path, digest in doc["observations"]["drafts_sha256"].items()
+                ):
+                    continue
+            except (OSError, ValueError, subprocess.SubprocessError):
+                continue
         paths = [f"{criterion}.{ext}" for ext in ("json", "md")]
         actual = [files[p] for p in paths]
         if actual == [json_bytes(doc), render_markdown(doc)]:

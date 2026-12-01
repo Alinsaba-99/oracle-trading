@@ -468,7 +468,9 @@ confronto con trade diversi e budget diversi; un intervallo i.i.d. su osservazio
 - Mancano entrambi i prereg: alpha e veto. Quindi lo stato corretto è `INCONCLUSIVE` per assenza di
   disegno, non "non significativo".
 
-**Stato:** APERTO. Nessuna preregistrazione, nessun holdout, nessun registro trial Intel.
+**Stato:** APERTO. Il [pacchetto Lean v4](evidence/ac/AC-07.md) aggiorna il rilievo
+storico: due preregistrazioni `DRAFT_NOT_FROZEN` e harness su fixture sintetiche.
+Nessun freeze, holdout aperto o trial di mercato. Revisore: PENDING_HUMAN_SIGN_OFF.
 
 ---
 
@@ -583,7 +585,10 @@ Il runtime rifiuta l'avvio se il manifest calcolato ≠ manifest approvato. Poi 
   utili, non una procedura di rollback provata.
 - Non esiste un runbook di rollback con ordini in volo né una misura di `t_block` / `t_safe_resume`.
 
-**Stato:** APERTO. La reversibilità richiesta non è né rappresentata né testabile oggi.
+**Stato:** APERTO. Il [pacchetto Lean v4](evidence/ac/AC-09.md) aggiorna il rilievo
+storico: verifica del manifest e rollback sul simulatore disposable, non su un
+broker reale. Restano procedura operativa e approvazione umana.
+Revisore: PENDING_HUMAN_SIGN_OFF.
 
 ---
 

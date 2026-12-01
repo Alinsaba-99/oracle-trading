@@ -122,7 +122,7 @@ def create_server(root: Path = ROOT, *, port: int = 8765) -> OracleMCP:
 
     @server.tool(annotations=_READ)
     def oracle_health_snapshot() -> dict[str, Any]:
-        """Return the last local deterministic health snapshot, not live state."""
+        """Return the published deterministic health checkpoint, not live state."""
         return _redacted_report(_snapshot(root, "reports/health/latest.json", "oracle.health.v1"))
 
     @server.tool(annotations=_READ)

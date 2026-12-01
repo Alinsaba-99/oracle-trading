@@ -17,7 +17,7 @@ _ENV = {
             ("PAPER", "paper_writer"),
             ("MIGRATION", "migrator"),
             ("READER", "reader"),
-            ("INTEL", "intel_writer"),
+            ("INTEL", "intel_shadow_writer"),
         ]
     },
 }

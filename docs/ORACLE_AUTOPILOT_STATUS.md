@@ -1,28 +1,28 @@
 # Oracle Autopilot — Execution Status
 
-> Checkpoint tecnico **Oracle Lean v3**. La matrice in §3 resta autoritativa
-> per i verdetti. Le prove locali non sono un deploy, soak o promozione.
-> Nessun push, installazione di unità o registrazione MCP in questa sessione.
+> Checkpoint tecnico **Oracle Lean v4**. La matrice in §3 resta autoritativa
+> per i verdetti. Le prove locali non sono deploy, soak o promozione. Gli esiti
+> operativi locali e GitHub sono riportati separatamente dal checkpoint.
 
 ## 1. Identità, Wave e limiti del checkpoint
 
-- Trading `refactor/oracle-lean-v2`: `8d5e7bd` (igiene), `00d7f26` (revisioni E2E),
-  `27e7c80` (equivalenza e PIT), `2c8ca1466229d6ff63ef4d09688f4cb3d21533b7`
-  (pacchetti §0). L'identità Git finale è il commit che contiene questo handoff;
-  `git show -s --format='%H %T' HEAD` la restituisce senza autoreferenziare il file.
+- Trading `refactor/oracle-lean-v2`: baseline Lean v3 `cb766a0`, AC-09 `020ef57`,
+  AC-07 `c0a4eb5`, poi rigenerazione §0. `git show -s --format='%H %T' HEAD`
+  restituisce l'identità esatta; la cattura §0 identifica il tree sorgente.
 - Intel `refactor/oracle-lean-v2-contracts`:
   `f23625e17de211a41619da85142373caa0f79ece` / tree `666ada438d3f31a13892bf66aeca2c1a2a2231d2`.
   Questo è anche il pin della CI Trading. Il contratto wire è v1 additivo.
-- PostgreSQL 17.12 e JetStream 2.11.17 usa-e-getta: 64/64 eseguiti e zero skip
-  per `full` e per `marked` nel [run catturato](evidence/ac/run.json); 3509/3509
-  offline. Due fault confermano riconsegna reale e commit prima di ACK/TERM.
+- PostgreSQL 17.12 e JetStream 2.11.17 usa-e-getta: `full` e `marked` verificano
+  le migrazioni 001–004 e la suite completa senza skip. Conteggi, replay SHA e
+  provenienza nel [run catturato](evidence/ac/run.json).
 - L'equivalenza Stage 1 conserva ordini, rischio e ledger. La prova di cadenza è
   solo nel fixture. Yahoo non è mai eseguibile; `UNMEASURED` è `null`.
-- Evidenza locale per AC-01–06 e AC-08, tutta `PENDING_HUMAN_SIGN_OFF`;
-  AC-01 limitato a cash PAPER. AC-07 contiene due draft non congelati, AC-09
-  non ha evidenza §0. Vedere i [limiti e il runbook](../HANDOFF.md).
-- I tre job GitHub sono configurati, non eseguiti su GitHub. Il replay locale a
-  due processi è riproducibile e resta `BLOCKED`. Nessun soak operativo.
+- Nove pacchetti §0 `OPEN` e `PENDING_HUMAN_SIGN_OFF`. AC-01 resta limitato a
+  cash PAPER, AC-09 al simulatore pending disposable. AC-07: due draft
+  `DRAFT_NOT_FROZEN`, 26 test sintetici, 0 holdout, 0 trial di mercato. Vedere
+  i [limiti nel handoff](../HANDOFF.md).
+- Il replay locale a due processi è riproducibile e resta `BLOCKED`. Nessun
+  soak operativo. La cattura locale non attesta l'esecuzione dei job GitHub.
 - **G5 e G6 = `REJECTED`; Lane B = `REJECTED_TREE_INTEGRITY`; AC-01…AC-09 = APERTI.**
   **SHADOW / EVALUATION / FUNDED / LIVE = DISABLED.** Intel è osservativo,
   con `advisory_multiplier = 1.0`.

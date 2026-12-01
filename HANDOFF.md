@@ -1,4 +1,39 @@
-# Handoff — Oracle Lean v3
+# Handoff — Oracle Lean v4
+
+**Scope:** technical AC-09 rollback proof on a disposable pending broker, two
+unfrozen AC-07 designs with a synthetic-only harness, and reproducible local §0
+packages. **All nine criteria remain OPEN**; reviewer **PENDING_HUMAN_SIGN_OFF**.
+No real broker, live procedure, holdout or market trial was used.
+
+| Wave | Source and evidence |
+|---|---|
+| 1 | Trading `020ef57`: immutable canonical manifest, fail-closed runtime, additive migration 004, durable rollback. Both disposable suites: 79 cases, zero skips. [Runbook](docs/runbooks/ac09-disposable-rollback.md). |
+| 2 | Trading `c0a4eb5`: alpha and veto `DRAFT_NOT_FROZEN`, 26 synthetic tests, no holdout access. `oracle research ac07-verify-spec` validates both drafts. |
+| 3 | Commit containing this handoff. [Run receipt](docs/evidence/ac/run.json) identifies the captured source index; [checksums](docs/evidence/ac/SHA256SUMS) and [health checkpoint](reports/health/latest.json) describe the pending delivery. The clean-tree gate and its Git identities are recorded separately in the delivery report. |
+
+Trading branch: `refactor/oracle-lean-v2`. Intel branch:
+`refactor/oracle-lean-v2-contracts` at `f23625e17de211a41619da85142373caa0f79ece`,
+tree `666ada438d3f31a13892bf66aeca2c1a2a2231d2`. This is Trading CI's Intel pin.
+For Trading's exact checkout identity: `git show -s --format='%H %T' HEAD`.
+
+- [AC-09](docs/evidence/ac/AC-09.md): timings are disposable observations, not
+  a service SLA. External broker reconciliation/partial fills, a reviewed live
+  recovery procedure and a trusted human manifest approval remain open.
+- [AC-07](docs/evidence/ac/AC-07.md): approve the two designs and power/quality
+  gates, acquire and pin the PIT universe, appoint an independent custodian,
+  reserve disjoint holdouts and obtain approval for independent OOS runs. No
+  freeze or data opening in this delivery.
+- Systemd, the real MCP stdio handshake, and hosted CI are separately verified
+  operational steps, not implied by the repository checkpoint. The [MCP runbook](docs/runbooks/oracle-mcp.md)
+  is for operator import; no Cherry Studio files are modified. No main merge.
+
+**G5/G6 = REJECTED; Lane B = REJECTED_TREE_INTEGRITY; SHADOW, EVALUATION,
+FUNDED and LIVE remain disabled; advisory_multiplier = 1.0.**
+
+<details>
+<summary>Lean v3 handoff (historical)</summary>
+
+## Handoff — Oracle Lean v3
 
 **Scope:** cross-repo wire revisions, passive Intel, simulated cash PAPER,
 provenance, and reproducible local technical evidence. No remote publication,
@@ -57,6 +92,8 @@ done
 
 **G5/G6 = `REJECTED`; Lane B = `REJECTED_TREE_INTEGRITY`; all ACs remain `OPEN`.
 `SHADOW`, `EVALUATION`, `FUNDED`, `LIVE` are disabled. `advisory_multiplier` remains 1.0.**
+
+</details>
 
 <details>
 <summary>Lean v2 handoff (historical)</summary>

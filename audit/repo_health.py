@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from audit.ac_evidence import EVIDENCE_DIR, check_packages, manual_review
+from audit.ac_evidence import EVIDENCE_DIR, REVIEWER, check_packages
 
 ROOT = Path(__file__).resolve().parents[1]
 BUDGET = ROOT / "config/architecture_orphans.json"
@@ -491,36 +491,33 @@ def inventory(root: Path, *, sibling: bool = False) -> dict[str, Any]:
 def ac_matrix(root: Path) -> dict[str, Any]:
     matrix = (root / _MATRIX).read_text(encoding="utf-8")
     headings = list(re.finditer(r"^### (AC-0[1-9]) — .+$", matrix, re.MULTILINE))
-    open_items, closed_items = set(), set()
+    open_items = set()
     for i, heading in enumerate(headings):
         end = headings[i + 1].start() if i + 1 < len(headings) else len(matrix)
         section = matrix[heading.end() : end]
-        if re.search(r"^\*\*Stato:\*\* APERTO\b", section, re.MULTILINE):
+        if re.search(r"^\*\*Stato:\*\* APERTO\b", section, re.MULTILINE) and not re.search(
+            r"^\*\*Stato:\*\* CHIUSO\b", section, re.MULTILINE
+        ):
             open_items.add(heading[1])
-        if re.search(r"^\*\*Stato:\*\* CHIUSO\b", section, re.MULTILINE):
-            closed_items.add(heading[1])
     tracked = set(_git(root, "ls-files", "-z", "--", str(EVIDENCE_DIR)).decode().split("\x00"))
     evidence = check_packages(root, tracked)
     rows = []
     for key in sorted(_CRITERIA):
         artifacts = evidence.get(key, [])
-        review = None
-        if artifacts and key in closed_items and key not in open_items:
-            review = manual_review(root, key, artifacts[0]["sha256"], tracked)
+        state = "MISSING"
+        if artifacts:
+            state = (
+                "DRAFT_PENDING_HUMAN_FREEZE" if key == "AC-07" else "EVIDENCE_PENDING_HUMAN_REVIEW"
+            )
         rows.append(
             {
                 "id": key,
-                "status": "OPEN" if not review else "CLOSED",
+                "status": "OPEN",
                 "verified_open_in_matrix": key in open_items,
                 "artifacts": artifacts,
-                "evidence_status": (
-                    "SIGNED_OFF"
-                    if review
-                    else "EVIDENCE_PENDING_HUMAN_REVIEW"
-                    if artifacts
-                    else "MISSING"
-                ),
-                "manual_review": review,
+                "evidence_status": state,
+                "reviewer": REVIEWER,
+                "manual_review": None,
             }
         )
     return {"criteria_source": _MATRIX, "criteria": rows, "promotion": "DISABLED"}

@@ -7,7 +7,6 @@ import argparse
 import gzip
 import json
 import os
-import shlex
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -16,12 +15,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from audit.ac_evidence import (
+    AC07_DRAFTS,
     AC_IDS,
     ARTIFACTS,
     EVIDENCE_DIR,
     IMAGES,
     MANIFEST,
     RECEIPT_VERSION,
+    REVIEWER,
     SUITES,
     cases_from_junit,
     check_packages,
@@ -31,6 +32,7 @@ from audit.ac_evidence import (
     json_bytes,
     nodeids_bytes,
     package_documents,
+    receipt_command,
     render_markdown,
     safe_bytes,
     sha,
@@ -44,10 +46,12 @@ _INPUTS = {
     "oracle-trading": (
         "uv.lock",
         "pyproject.toml",
+        ".gitleaks.toml",
         "ops/replay-inputs.sha256",
         "db/schema.sql",
         "db/migrations/002_paper_execution_state.sql",
         "db/migrations/003_intel_shadow_state.sql",
+        "db/migrations/004_promotion_rollback_state.sql",
         "ops/test_database_roles.sql",
         "ops/test_database_grants.sql",
         "tests/fixtures/bridge_snapshots.json",
@@ -56,6 +60,16 @@ _INPUTS = {
         "tests/integration/test_paper_execution_postgres.py",
         "tests/unit/test_intel_intraday_refresh.py",
         "tests/unit/test_intel_markout.py",
+        "analytics/research/ablation_harness.py",
+        "analytics/research/registry.py",
+        "tests/unit/test_ac07_ablation_harness.py",
+        "tests/integration/test_ac09_promotion_rollback.py",
+        "execution/rollback_controller.py",
+        "core/domain/guard.py",
+        "core/domain/promotion_manifest.py",
+        "core/paper_execution_repository.py",
+        "apps/cli/research_commands.py",
+        *AC07_DRAFTS.values(),
     ),
     "oracle-intel": (
         "uv.lock",
@@ -114,6 +128,7 @@ def capture(directory: Path, *, staged: bool) -> Path:
     if directory == Path("/tmp") or not directory.is_relative_to(Path("/tmp")):
         raise ValueError("capture must use a new private directory under /tmp")
     directory.mkdir(mode=0o700)
+    (directory / "unit-fixture").mkdir(mode=0o700)
     identities = {
         root.name: _identity(root, staged=staged and root == ROOT) for root in (ROOT, INTEL)
     }
@@ -148,7 +163,15 @@ def capture(directory: Path, *, staged: bool) -> Path:
             {"ORACLE_TEST_JUNIT": str(directory / "marked.xml")},
         ),
         "audit": (
-            ["uv", "run", "--frozen", "python", "scripts/audit_repo_health.py"],
+            [
+                "uv",
+                "run",
+                "--frozen",
+                "python",
+                "scripts/audit_repo_health.py",
+                "--output",
+                str(directory / "audit.json"),
+            ],
             {"ORACLE_AUDIT_SYSTEMD_USER_DIR": str(directory / "unit-fixture")},
         ),
     }
@@ -173,6 +196,14 @@ def capture(directory: Path, *, staged: bool) -> Path:
             "tests/unit/test_intel_markout.py",
             "-v",
         ],
+        "ablation": [
+            "uv",
+            "run",
+            "--frozen",
+            "pytest",
+            "tests/unit/test_ac07_ablation_harness.py",
+            "-q",
+        ],
         "replay": ["bash", "-p", "ops/check_replay_determinism.sh", str(directory / "replay")],
     }.items():
         if key != "replay":
@@ -194,20 +225,18 @@ def capture(directory: Path, *, staged: bool) -> Path:
                 check=False,
             )
         print(f"{label}: exit {result.returncode}", flush=True)
-        return {
-            "command": shlex.join(["env", "-i", *(f"{k}={v}" for k, v in env.items()), *argv]),
-            "exit_code": result.returncode,
-        }
+        return {"command": receipt_command(env, argv), "exit_code": result.returncode}
 
-    # Prices/replay/offline share a sandbox. Run them consecutively; the two
-    # Docker suites have independent containers, gates, DB roles and tmp paths.
+    # The offline jobs share a sandbox and run in order; the Docker suites
+    # have independent containers, ports, DB roles and temporary paths.
     with ThreadPoolExecutor(max_workers=3) as pool:
         pending = {label: pool.submit(run, label) for label in ("full", "marked")}
-        commands = {label: run(label) for label in ("audit", "prices", "replay", "offline")}
+        commands = {
+            label: run(label) for label in ("audit", "prices", "replay", "offline", "ablation")
+        }
         commands.update({label: future.result() for label, future in pending.items()})
     if any(command["exit_code"] != 0 for command in commands.values()):
         raise ValueError(f"capture failed; see logs in {directory}")
-    (directory / "audit.json").write_bytes((ROOT / "reports/health/latest.json").read_bytes())
     counts = {}
     for suite in SUITES:
         n, cases = cases_from_junit(safe_bytes(directory, f"{suite}.xml"))
@@ -240,7 +269,36 @@ def capture(directory: Path, *, staged: bool) -> Path:
     return directory
 
 
-def publish(directory: Path, *, check_only: bool = False) -> None:
+def _validate_pending_replacement(dest: Path, expected: set[str]) -> None:
+    """Only replace the previous checksummed, versioned, unsigned delivery."""
+    existing = set()
+    for path in dest.rglob("*"):
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            raise ValueError("unsafe existing delivery")
+        if path.is_file():
+            existing.add(path.relative_to(dest).as_posix())
+    if (
+        not existing <= expected
+        or not {MANIFEST, "run.json"} <= existing
+        or not {f"{EVIDENCE_DIR}/{name}" for name in existing} <= tracked(ROOT, EVIDENCE_DIR)
+    ):
+        raise ValueError("existing delivery contains unversioned or unrecognized paths")
+    baseline = {name: safe_bytes(dest, name) for name in existing - {MANIFEST}}
+    if safe_bytes(dest, MANIFEST) != hash_manifest(baseline):
+        raise ValueError("existing delivery bytes do not match its checksum manifest")
+    for cid in AC_IDS:
+        if f"{cid}.json" not in baseline:
+            continue
+        doc = json.loads(baseline[f"{cid}.json"])
+        if (
+            doc["criterion"] != cid
+            or doc["reviewer"] != REVIEWER
+            or doc.get("status", "OPEN") != "OPEN"
+        ):
+            raise ValueError("refusing to replace non-pending evidence")
+
+
+def publish(directory: Path, *, check_only: bool = False, replace_pending: bool = False) -> None:
     receipt = json.loads(safe_bytes(directory, "run.json"))
     outputs = {name: safe_bytes(directory, name) for name in ARTIFACTS}
     docs = package_documents(receipt, outputs)
@@ -260,10 +318,6 @@ def publish(directory: Path, *, check_only: bool = False) -> None:
     if any(p.is_symlink() for p in (dest, dest.parent, dest.parent.parent)):
         raise ValueError("unsafe evidence directory")
     expected[MANIFEST] = hash_manifest(expected)
-    # Do not overwrite an operator-reviewed or earlier delivery. Review new
-    # packages in an isolated checkout or explicitly archive the old set first.
-    if any((dest / path).exists() or (dest / path).is_symlink() for path in expected):
-        raise ValueError("evidence already exists; capture/check does not replace a delivery")
     dest.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".ac-packages-", dir=dest.parent) as scratch:
         tmp = Path(scratch) / "ac"
@@ -271,11 +325,19 @@ def publish(directory: Path, *, check_only: bool = False) -> None:
             target = tmp / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
+        old = Path(scratch) / "previous"
         if dest.exists():
             if any(dest.iterdir()):
-                raise ValueError("destination must be empty")
-            dest.rmdir()
-        tmp.replace(dest)
+                if not replace_pending:
+                    raise ValueError("evidence already exists; no implicit replacement")
+                _validate_pending_replacement(dest, set(expected))
+            dest.replace(old)
+        try:
+            tmp.replace(dest)
+        except OSError:
+            if old.exists():
+                old.replace(dest)
+            raise
     print(f"{len(docs)} pending review packages: {EVIDENCE_DIR}")
 
 
@@ -289,15 +351,21 @@ def main() -> int:
         action="store_true",
         help="capture an exact staged source tree, not an unstaged tree",
     )
-    for command in ("publish", "check-capture"):
-        actions.add_parser(command).add_argument("directory", type=Path)
+    deliver = actions.add_parser("publish")
+    deliver.add_argument("directory", type=Path)
+    deliver.add_argument("--replace-pending", action="store_true")
+    actions.add_parser("check-capture").add_argument("directory", type=Path)
     actions.add_parser("verify", help="verify committed/staged package bytes and evidence")
     args = parser.parse_args()
     try:
         if args.action == "capture":
             capture(args.directory.resolve(), staged=args.staged)
         elif args.action in {"publish", "check-capture"}:
-            publish(args.directory.resolve(), check_only=args.action == "check-capture")
+            publish(
+                args.directory.resolve(),
+                check_only=args.action == "check-capture",
+                replace_pending=getattr(args, "replace_pending", False),
+            )
         else:
             packages = check_packages(ROOT, tracked(ROOT, EVIDENCE_DIR))
             if packages.keys() != set(AC_IDS):

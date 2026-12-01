@@ -1,0 +1,746 @@
+{
+  "acceptance": {
+    "criteria": [
+      {
+        "artifacts": [
+          {
+            "path": "docs/evidence/ac/AC-01.json",
+            "sha256": "2fa13c424fc3c5915cc2411c260e79fa347ec626bcd894085d852c238d32e415"
+          },
+          {
+            "path": "docs/evidence/ac/AC-01.md",
+            "sha256": "3b097b49e5f5cbc8a3b9a0471ce91279df9fde24a08a11b7548eb262108e23da"
+          }
+        ],
+        "evidence_status": "EVIDENCE_PENDING_HUMAN_REVIEW",
+        "id": "AC-01",
+        "manual_review": null,
+        "reviewer": "PENDING_HUMAN_SIGN_OFF",
+        "status": "OPEN",
+        "verified_open_in_matrix": true
+      },
+      {
+        "artifacts": [
+          {
+            "path": "docs/evidence/ac/AC-02.json",
+            "sha256": "d20a0c994c892585056b0b8f3e8fd432ac35ffbb5ae54fb6246b8fbf9616c754"
+          },
+          {
+            "path": "docs/evidence/ac/AC-02.md",
+            "sha256": "8a14cfe218725d233a92aadaf360638f4f447cd76224f2052324f87511c56b81"
+          }
+        ],
+        "evidence_status": "EVIDENCE_PENDING_HUMAN_REVIEW",
+        "id": "AC-02",
+        "manual_review": null,
+        "reviewer": "PENDING_HUMAN_SIGN_OFF",
+        "status": "OPEN",
+        "verified_open_in_matrix": true
+      },
+      {
+        "artifacts": [
+          {
+            "path": "docs/evidence/ac/AC-03.json",
+            "sha256": "e1329ff3ecc427643b2d1ee6cc9b2992d619888a41780dfb37a8024be998acd5"
+          },
+          {
+            "path": "docs/evidence/ac/AC-03.md",
+            "sha256": "90d3f6ba41ad799b8184f4600a5748d7268ad028ed3b69a8c3d82e520a9f26be"
+          }
+        ],
+        "evidence_status": "EVIDENCE_PENDING_HUMAN_REVIEW",
+        "id": "AC-03",
+        "manual_review": null,
+        "reviewer": "PENDING_HUMAN_SIGN_OFF",
+        "status": "OPEN",
+        "verified_open_in_matrix": true
+      },
+      {
+        "artifacts": [
+          {
+            "path": "docs/evidence/ac/AC-04.json",
+            "sha256": "116db0a27c046a77e9e2bb8da6ddd1332e8b1c7d68472d1b38cf1b69b8715f17"
+          },
+          {
+            "path": "docs/evidence/ac/AC-04.md",
+            "sha256": "373ebaba3fae6e78ce4629d4e060c0d73c17793170653d4fd2158f46264d5e4a"
+          }
+        ],
+        "evidence_status": "EVIDENCE_PENDING_HUMAN_REVIEW",
+        "id": "AC-04",
+        "manual_review": null,
+        "reviewer": "PENDING_HUMAN_SIGN_OFF",
+        "status": "OPEN",
+        "verified_open_in_matrix": true
+      },
+      {
+        "artifacts": [
+          {
+            "path": "docs/evidence/ac/AC-05.json",
+            "sha256": "ac5d451e12613bbe1587ac9cddc94df1c3f1dcaf3fffa4dc13462a1f27f3f4ae"
+          },
+          {
+            "path": "docs/evidence/ac/AC-05.md",
+            "sha256": "85adc1e9319b4bd80a3859b5662bef8a7e8699f3baee060f314ce252697a4970"
+          }
+        ],
+        "evidence_status": "EVIDENCE_PENDING_HUMAN_REVIEW",
+        "id": "AC-05",
+        "manual_review": null,
+        "reviewer": "PENDING_HUMAN_SIGN_OFF",
+        "status": "OPEN",
+        "verified_open_in_matrix": true
+      },
+      {
+        "artifacts": [
+          {
+            "path": "docs/evidence/ac/AC-06.json",
+            "sha256": "8547ac997a23a5203fbfa20e40d6ef9d8ae27cbef7d421826a8fb84ac42891b6"
+          },
+          {
+            "path": "docs/evidence/ac/AC-06.md",
+            "sha256": "59fed51dd4ad267386f4912e47ffaeee19ec47601ca42a57de9913606a6912d8"
+          }
+        ],
+        "evidence_status": "EVIDENCE_PENDING_HUMAN_REVIEW",
+        "id": "AC-06",
+        "manual_review": null,
+        "reviewer": "PENDING_HUMAN_SIGN_OFF",
+        "status": "OPEN",
+        "verified_open_in_matrix": true
+      },
+      {
+        "artifacts": [
+          {
+            "path": "docs/evidence/ac/AC-07.json",
+            "sha256": "23b0624feb07077b0a9f182d68242af7507fabbab0155682890b172521646a2c"
+          },
+          {
+            "path": "docs/evidence/ac/AC-07.md",
+            "sha256": "5ee25c33310871e0409eb7b91c50fd8c49ca4543446745070c6edeb5c19a47b6"
+          }
+        ],
+        "evidence_status": "DRAFT_PENDING_HUMAN_FREEZE",
+        "id": "AC-07",
+        "manual_review": null,
+        "reviewer": "PENDING_HUMAN_SIGN_OFF",
+        "status": "OPEN",
+        "verified_open_in_matrix": true
+      },
+      {
+        "artifacts": [
+          {
+            "path": "docs/evidence/ac/AC-08.json",
+            "sha256": "21c42046ca02c384bbb0093f2e670d336d3f83cb3cf310e1c105e2dc365760e6"
+          },
+          {
+            "path": "docs/evidence/ac/AC-08.md",
+            "sha256": "9eedc656889fa19e0fb1cb82008436cc65415b596d9a9568911c80311a788c86"
+          }
+        ],
+        "evidence_status": "EVIDENCE_PENDING_HUMAN_REVIEW",
+        "id": "AC-08",
+        "manual_review": null,
+        "reviewer": "PENDING_HUMAN_SIGN_OFF",
+        "status": "OPEN",
+        "verified_open_in_matrix": true
+      },
+      {
+        "artifacts": [
+          {
+            "path": "docs/evidence/ac/AC-09.json",
+            "sha256": "8f4696c8e93e3538b8e3c71c9d470382324e91d2d36ae7b41834d3851f643f7c"
+          },
+          {
+            "path": "docs/evidence/ac/AC-09.md",
+            "sha256": "8ebe008049fc2f5e8004ef9a189f5ae21263b1aa218449b710c8a968cb74b0b3"
+          }
+        ],
+        "evidence_status": "EVIDENCE_PENDING_HUMAN_REVIEW",
+        "id": "AC-09",
+        "manual_review": null,
+        "reviewer": "PENDING_HUMAN_SIGN_OFF",
+        "status": "OPEN",
+        "verified_open_in_matrix": true
+      }
+    ],
+    "criteria_source": "docs/ACCEPTANCE_CRITERIA_LIVE_PROMOTION.md",
+    "promotion": "DISABLED"
+  },
+  "architecture": {
+    "core_dependencies": 9,
+    "entrypoints": {
+      "apps/api/main.py": {
+        "kind": "asgi",
+        "reference": "infra/docker/Dockerfile",
+        "target": "apps.api.main:app"
+      },
+      "apps/cli/main.py": {
+        "kind": "cli",
+        "reference": "pyproject.toml",
+        "target": "apps.cli.main:main"
+      },
+      "apps/mcp/server.py": {
+        "kind": "mcp",
+        "reference": "pyproject.toml",
+        "target": "apps.mcp.server:main"
+      },
+      "intel_bridge/shadow_runner.py": {
+        "kind": "daemon",
+        "reference": "ops/systemd/oracle-intel-shadow.service",
+        "target": "intel_bridge.shadow_runner"
+      },
+      "market/ingestion/__main__.py": {
+        "kind": "cli",
+        "reference": "docs/DATA_SOURCES.md",
+        "target": "market.ingestion"
+      },
+      "market/ingestion/audit_lake_metadata.py": {
+        "kind": "ops_tool",
+        "reference": "scripts/refresh_lake.py",
+        "target": "market.ingestion.audit_lake_metadata"
+      },
+      "market/ingestion/build_curated_contracts.py": {
+        "kind": "ops_tool",
+        "reference": "scripts/refresh_lake.py",
+        "target": "market.ingestion.build_curated_contracts"
+      },
+      "market/ingestion/resample_lake.py": {
+        "kind": "ops_tool",
+        "reference": "scripts/refresh_lake.py",
+        "target": "market.ingestion.resample_lake"
+      },
+      "ops/check_integration_results.py": {
+        "kind": "ops_tool",
+        "reference": "ops/test_paper_postgres.sh",
+        "target": "ops/check_integration_results.py"
+      },
+      "ops/import_research_backup.py": {
+        "kind": "ops_tool",
+        "reference": "docs/runbooks/research-desk.md",
+        "target": "ops.import_research_backup"
+      },
+      "ops/replay_fingerprint.py": {
+        "kind": "ops_tool",
+        "reference": "ops/check_replay_determinism.sh",
+        "target": "ops/replay_fingerprint.py"
+      }
+    },
+    "new_orphans": [],
+    "orphan_baseline_commit": "ea855c60773331276c56c399e5ddcac6255a58a2",
+    "orphans": [
+      "analytics/fundamental/edgar_loader.py",
+      "analytics/qualification/lane_b.py",
+      "analytics/qualification/walkforward.py",
+      "analytics/research/factory/cash_seasonal_preflight.py",
+      "analytics/research/factory/haircut_sharpe.py",
+      "analytics/research/factory/ic_screen.py",
+      "analytics/research/factory/prereg.py",
+      "analytics/research/factory/registry.py",
+      "analytics/research/factory/tearsheet.py",
+      "analytics/strategy/catalog/alpha101.py",
+      "analytics/strategy/catalog/bb_squeeze.py",
+      "analytics/strategy/catalog/funding_rate.py",
+      "analytics/strategy/cta.py",
+      "analytics/strategy/dystopian_stress.py",
+      "analytics/strategy/lane_b_adapter.py",
+      "analytics/strategy/lane_b_backtester.py",
+      "analytics/strategy/researcher.py",
+      "analytics/strategy/stress_gauntlet.py",
+      "analytics/technical/patterns.py",
+      "core/audit.py",
+      "core/data/provenance.py",
+      "core/data/quality.py",
+      "core/kill.py",
+      "core/logging/telemetry.py",
+      "core/reconciliation_worker.py",
+      "execution/algos/protocol.py",
+      "execution/session_guards.py",
+      "genetics/evolution.py",
+      "market/data_sources.py",
+      "market/realtime.py",
+      "market/roll.py",
+      "market/sessions.py",
+      "market/store/duckdb_query.py"
+    ],
+    "scripts_top_level": 15,
+    "stale_orphan_pins": [],
+    "unreferenced_outside_scripts_and_tests": [
+      "analytics/fundamental/edgar_loader.py",
+      "analytics/portfolio/hrp.py",
+      "analytics/qualification/lane_b.py",
+      "analytics/qualification/walkforward.py",
+      "analytics/research/factor_timing.py",
+      "analytics/research/factory/cash_seasonal_preflight.py",
+      "analytics/research/factory/haircut_sharpe.py",
+      "analytics/research/factory/ic_screen.py",
+      "analytics/research/factory/prereg.py",
+      "analytics/research/factory/registry.py",
+      "analytics/research/factory/tearsheet.py",
+      "analytics/strategy/catalog/alpha101.py",
+      "analytics/strategy/catalog/bb_squeeze.py",
+      "analytics/strategy/catalog/funding_rate.py",
+      "analytics/strategy/cta.py",
+      "analytics/strategy/dystopian_stress.py",
+      "analytics/strategy/lane_b_adapter.py",
+      "analytics/strategy/lane_b_backtester.py",
+      "analytics/strategy/researcher.py",
+      "analytics/strategy/stress_gauntlet.py",
+      "analytics/technical/patterns.py",
+      "core/audit.py",
+      "core/data/provenance.py",
+      "core/data/quality.py",
+      "core/kill.py",
+      "core/logging/telemetry.py",
+      "core/reconciliation_worker.py",
+      "execution/algos/protocol.py",
+      "execution/runner.py",
+      "execution/session_guards.py",
+      "genetics/evolution.py",
+      "market/data_sources.py",
+      "market/realtime.py",
+      "market/roll.py",
+      "market/sessions.py",
+      "market/store/duckdb_query.py"
+    ],
+    "violation_count": 0,
+    "violations": []
+  },
+  "architecture_violations": 0,
+  "checks": {
+    "lint-imports": {
+      "check": "lint-imports",
+      "counts": {
+        "broken": 0,
+        "kept": 8
+      },
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "mypy": {
+      "check": "mypy",
+      "counts": {
+        "files": 116
+      },
+      "exit_code": 0,
+      "status": "PASS"
+    },
+    "ruff": {
+      "check": "ruff",
+      "counts": {},
+      "exit_code": 0,
+      "status": "PASS"
+    }
+  },
+  "date_utc": "2026-12-01",
+  "intel": {
+    "dependencies": {
+      "core": [
+        "intel-contracts",
+        "pyyaml"
+      ],
+      "core_count": 2,
+      "declared_by_workspace_packages": [
+        "msgspec"
+      ],
+      "declared_not_seen_in_ast": [],
+      "external_import_roots": {
+        "intel_contracts": [
+          "intel-contracts"
+        ],
+        "msgspec": [
+          "msgspec"
+        ],
+        "nats": [
+          "nats-py"
+        ],
+        "pyarrow": [
+          "pyarrow"
+        ],
+        "yaml": [
+          "pyyaml"
+        ]
+      },
+      "extras": {
+        "bus": [
+          "nats-py"
+        ],
+        "parquet": [
+          "pyarrow"
+        ]
+      },
+      "mapped_imports_not_declared": [],
+      "unmapped_import_roots": []
+    },
+    "identity": {
+      "commit": "f23625e17de211a41619da85142373caa0f79ece",
+      "dirty": false,
+      "tree": "666ada438d3f31a13892bf66aeca2c1a2a2231d2"
+    },
+    "import_contracts": 0,
+    "planes": {
+      "oracle_intel": {
+        "files": 52,
+        "loc": 10270
+      }
+    },
+    "total_loc": 10270,
+    "total_python": 52
+  },
+  "intel_contracts": {
+    "installed": {
+      "schema_sha256": "bb101c1d9bff7f0735664a967c02e7e0602190f77de3b7a0df546b36d1384def",
+      "schema_version": "v1",
+      "source_sha256": {
+        "__init__.py": "856ef01ac1960780e3ba0487ee3904f6ea51b9108c398495cc54ef112fb894a3",
+        "canonical.py": "8beec658789229e19f847dccced49023a00110860bf48feffdea645bdf34ddf1",
+        "checks.py": "9ec8194b0bcb0826a84ca143c17a42b511c3658469e10b367a596971062b24ec",
+        "codec.py": "6b3c3d368a703d5d82b820bff04b7f9d6566475bf79cb5bd803a741b6134b291",
+        "dlq.py": "f79cf1b5553b1745d6f1e0fd8af996eaae2335973ac02af45f354937c5478844",
+        "errors.py": "9e0b5402f008129e2b822359458a6a98bee032bb6193868428d88f84ea78b26d",
+        "identity.py": "2cce523f057fd987e2ebe1b2f79f0168b20d745a020dbb7a94e25105f07f36cf",
+        "py.typed": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "quotes.py": "b242613a11b3031f1d23e3c1ac446f3f0eb7dc21fbd4a5078c488e63ccf68a72",
+        "raw.py": "5a8b9ad78f777a4d30339696bec840d631c8ac51c7d3a4c632a9a8ddb46a445b",
+        "signals.py": "1d32b9ba5e277467e4466835d5242db683904ca73ee4731aaa3d546abccea7ea",
+        "subjects.py": "7b738972f70ade8d28d386945bb25f6ce401b22fec317cd56b6b4eb415a2229c",
+        "vocab.py": "fadc02061fa1d20975c7d6e013cccdce07eedda45e52c69e7e7bacd08a53c811"
+      },
+      "version": "0.1.0"
+    },
+    "match": true,
+    "sibling": {
+      "schema_sha256": "bb101c1d9bff7f0735664a967c02e7e0602190f77de3b7a0df546b36d1384def",
+      "schema_version": "v1",
+      "source_sha256": {
+        "__init__.py": "856ef01ac1960780e3ba0487ee3904f6ea51b9108c398495cc54ef112fb894a3",
+        "canonical.py": "8beec658789229e19f847dccced49023a00110860bf48feffdea645bdf34ddf1",
+        "checks.py": "9ec8194b0bcb0826a84ca143c17a42b511c3658469e10b367a596971062b24ec",
+        "codec.py": "6b3c3d368a703d5d82b820bff04b7f9d6566475bf79cb5bd803a741b6134b291",
+        "dlq.py": "f79cf1b5553b1745d6f1e0fd8af996eaae2335973ac02af45f354937c5478844",
+        "errors.py": "9e0b5402f008129e2b822359458a6a98bee032bb6193868428d88f84ea78b26d",
+        "identity.py": "2cce523f057fd987e2ebe1b2f79f0168b20d745a020dbb7a94e25105f07f36cf",
+        "py.typed": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "quotes.py": "b242613a11b3031f1d23e3c1ac446f3f0eb7dc21fbd4a5078c488e63ccf68a72",
+        "raw.py": "5a8b9ad78f777a4d30339696bec840d631c8ac51c7d3a4c632a9a8ddb46a445b",
+        "signals.py": "1d32b9ba5e277467e4466835d5242db683904ca73ee4731aaa3d546abccea7ea",
+        "subjects.py": "7b738972f70ade8d28d386945bb25f6ce401b22fec317cd56b6b4eb415a2229c",
+        "vocab.py": "fadc02061fa1d20975c7d6e013cccdce07eedda45e52c69e7e7bacd08a53c811"
+      },
+      "version": "0.1.0"
+    }
+  },
+  "open_gaps": [
+    {
+      "id": "AUDIT-ORPHAN-BASELINE",
+      "rationale": "Review individually pinned orphan candidates.",
+      "source": "architecture.orphans",
+      "status": "OPEN"
+    }
+  ],
+  "schema_version": "oracle.health.v1",
+  "systemd": {
+    "installed": 0,
+    "status": "INSPECTED_READ_ONLY",
+    "templates": 10,
+    "units": [
+      {
+        "installed_sha256": null,
+        "state": "ABSENT",
+        "template_sha256": "7654c48084c648790837eeac04946ed226b69f4704fd15e7dc895e90c341ccd0",
+        "unit": "intel-intraday-refresh.service"
+      },
+      {
+        "installed_sha256": null,
+        "state": "ABSENT",
+        "template_sha256": "bf6e14daa2bf69e807f78884afd47b0c3d36511de37be30950b44b2a374cbc8f",
+        "unit": "intel-intraday-refresh.timer"
+      },
+      {
+        "installed_sha256": null,
+        "state": "ABSENT",
+        "template_sha256": "15eb2c8bd3d7c1381b44894da970f68417b137da6f88da10f1a8220dc0ff4e02",
+        "unit": "oracle-audit-radar.service"
+      },
+      {
+        "installed_sha256": null,
+        "state": "ABSENT",
+        "template_sha256": "bd5550d47ca119218eaebaf12c5641f1baff27e543537f0cc1966b2510efb1dd",
+        "unit": "oracle-audit-radar.timer"
+      },
+      {
+        "installed_sha256": null,
+        "state": "ABSENT",
+        "template_sha256": "929e5bb34511631693f00269d707803a1f8c3fae5057c6f54f35b284bd55c969",
+        "unit": "oracle-ibkr-backfill.service"
+      },
+      {
+        "installed_sha256": null,
+        "state": "ABSENT",
+        "template_sha256": "183a56b957c657432aa1595bf908fa4c424a4f7d5a9687b6fe20b5192a1d219b",
+        "unit": "oracle-ibkr-backfill.timer"
+      },
+      {
+        "installed_sha256": null,
+        "state": "ABSENT",
+        "template_sha256": "99b775d62ee36241350b55384b70d71ff2fe3b148660528c2885caf88401f023",
+        "unit": "oracle-intel-shadow.service"
+      },
+      {
+        "installed_sha256": null,
+        "state": "ABSENT",
+        "template_sha256": "5d242f4678bc846012f755755c5f4b7beb85012dc8a67bfb3e2c0eb3bdb7bb93",
+        "unit": "oracle-lake-refresh.service"
+      },
+      {
+        "installed_sha256": null,
+        "state": "ABSENT",
+        "template_sha256": "1419f49e039738cc6617328bbe56616075457a5f9e950497dab0e684c36c165b",
+        "unit": "oracle-lake-refresh.timer"
+      },
+      {
+        "installed_sha256": null,
+        "state": "ABSENT",
+        "template_sha256": "18828b07e2962d3c010e41bda198c53c6f0cfa19317edec90d2c1a4be47a994f",
+        "unit": "oracle-paper.service"
+      }
+    ]
+  },
+  "trading": {
+    "dependencies": {
+      "core": [
+        "asyncpg",
+        "intel-contracts",
+        "msgspec",
+        "nats-py",
+        "opentelemetry-api",
+        "pydantic",
+        "pydantic-settings",
+        "pyyaml",
+        "structlog"
+      ],
+      "core_count": 9,
+      "declared_by_workspace_packages": [],
+      "declared_not_seen_in_ast": [],
+      "external_import_roots": {
+        "asyncpg": [
+          "asyncpg"
+        ],
+        "ccxt": [
+          "ccxt"
+        ],
+        "deap": [
+          "deap"
+        ],
+        "deflated_sharpe": [
+          "deflated-sharpe"
+        ],
+        "duckdb": [
+          "duckdb"
+        ],
+        "fastapi": [
+          "fastapi"
+        ],
+        "ffn": [
+          "ffn"
+        ],
+        "hmmlearn": [
+          "hmmlearn"
+        ],
+        "httpx": [
+          "httpx"
+        ],
+        "ib_insync": [
+          "ib-insync"
+        ],
+        "intel_contracts": [
+          "intel-contracts"
+        ],
+        "lightgbm": [
+          "lightgbm"
+        ],
+        "mcp": [
+          "mcp"
+        ],
+        "metaapi_cloud_sdk": [
+          "metaapi-cloud-sdk"
+        ],
+        "msgspec": [
+          "msgspec"
+        ],
+        "nats": [
+          "nats-py"
+        ],
+        "nautilus_trader": [
+          "nautilus-trader"
+        ],
+        "numpy": [
+          "numpy"
+        ],
+        "openbb": [],
+        "opentelemetry": [
+          "opentelemetry-api",
+          "opentelemetry-exporter-otlp-proto-http",
+          "opentelemetry-sdk"
+        ],
+        "pandas": [
+          "pandas"
+        ],
+        "polars": [
+          "polars"
+        ],
+        "purgedcv": [
+          "purgedcv"
+        ],
+        "pyarrow": [
+          "pyarrow"
+        ],
+        "pydantic": [
+          "pydantic"
+        ],
+        "pydantic_settings": [
+          "pydantic-settings"
+        ],
+        "pypfopt": [
+          "pyportfolioopt"
+        ],
+        "quantstats": [
+          "quantstats"
+        ],
+        "ruptures": [
+          "ruptures"
+        ],
+        "scipy": [
+          "scipy"
+        ],
+        "simfin": [
+          "simfin"
+        ],
+        "sklearn": [
+          "scikit-learn"
+        ],
+        "sse_starlette": [
+          "sse-starlette"
+        ],
+        "starlette": [
+          "starlette"
+        ],
+        "statsmodels": [
+          "statsmodels"
+        ],
+        "structlog": [
+          "structlog"
+        ],
+        "talib": [
+          "ta-lib"
+        ],
+        "tomli_w": [],
+        "torch": [
+          "torch"
+        ],
+        "transformers": [
+          "transformers"
+        ],
+        "uvicorn": [
+          "uvicorn"
+        ],
+        "vectorbt": [
+          "vectorbt"
+        ],
+        "websockets": [
+          "websockets"
+        ],
+        "yaml": [
+          "pyyaml"
+        ],
+        "yfinance": [
+          "yfinance"
+        ]
+      },
+      "extras": {
+        "brokers": [
+          "ccxt",
+          "ib-insync",
+          "metaapi-cloud-sdk"
+        ],
+        "desk": [
+          "fastapi",
+          "httpx",
+          "mcp",
+          "sse-starlette",
+          "starlette",
+          "uvicorn"
+        ],
+        "genetics": [
+          "deap"
+        ],
+        "research": [
+          "deflated-sharpe",
+          "duckdb",
+          "ffn",
+          "hmmlearn",
+          "httpx",
+          "lightgbm",
+          "nautilus-trader",
+          "numpy",
+          "pandas",
+          "polars",
+          "purgedcv",
+          "pyarrow",
+          "pyportfolioopt",
+          "quantstats",
+          "ruptures",
+          "scikit-learn",
+          "scipy",
+          "simfin",
+          "statsmodels",
+          "ta-lib",
+          "torch",
+          "transformers",
+          "vectorbt",
+          "websockets",
+          "yfinance"
+        ],
+        "telemetry": [
+          "opentelemetry-exporter-otlp-proto-http",
+          "opentelemetry-sdk"
+        ]
+      },
+      "mapped_imports_not_declared": [],
+      "unmapped_import_roots": [
+        "openbb",
+        "tomli_w"
+      ]
+    },
+    "identity": {
+      "commit": "c0a4eb51e2bcedfd1c13d71f024d822a869027c0",
+      "dirty": true,
+      "tree": "f6943ea76b3f3d2ad27f7c35d582455ea233a465"
+    },
+    "import_contracts": 8,
+    "planes": {
+      "desk": {
+        "files": 33,
+        "loc": 3104
+      },
+      "intel_bridge": {
+        "files": 12,
+        "loc": 3283
+      },
+      "kernel": {
+        "files": 139,
+        "loc": 21534
+      },
+      "other": {
+        "files": 24,
+        "loc": 4155
+      },
+      "research": {
+        "files": 164,
+        "loc": 33507
+      }
+    },
+    "total_loc": 65583,
+    "total_python": 372
+  }
+}

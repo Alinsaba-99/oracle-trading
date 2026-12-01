@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,6 +21,9 @@ from audit.verification import Verification, run_check
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, help="Write only this JSON snapshot")
+    args = parser.parse_args()
     sibling = ROOT.parent / "oracle-intel"
     budget = budget_findings(ROOT)
     parity = contracts_parity(sibling)
@@ -47,9 +51,13 @@ def main() -> int:
         "open_gaps": audit_open_gaps(budget),
     }
     out = ROOT / "reports/health"
-    write_json(out / f"{day}.json", report)
-    write_json(out / "latest.json", report)
-    print(f"Architecture violations: {budget['violation_count']} · reports/health/latest.json")
+    # latest.json is a reviewed fixture-backed snapshot of a named source.
+    # Ordinary audits must not dirty it or imply it reflects a live service.
+    if args.output is None:
+        write_json(out / f"{day}.json", report)
+    target = args.output if args.output is not None else out / "local.json"
+    write_json(target, report)
+    print(f"Architecture violations: {budget['violation_count']} · {target}")
     print(f"Orphans: {len(budget['orphans'])} · verified entrypoints: {len(budget['entrypoints'])}")
     for name, source in (("trading", trading), ("intel", intel)):
         print(
@@ -59,6 +67,7 @@ def main() -> int:
         bool(budget["violation_count"])
         or parity["match"] is not True
         or intel["dependencies"]["core_count"] != 2
+        or not all(row["verified_open_in_matrix"] for row in report["acceptance"]["criteria"])
         or any(
             source["dependencies"][key]
             for source in (trading, intel)
