@@ -1,0 +1,60 @@
+{
+  "bl_id": "G5-CRYPTO",
+  "code_commit": "b8e5d36bfa2c805959cd10c3848fb1ea964cda69",
+  "extra": {
+    "dataset_pin_sha256": "c5e77e8f1cd53489da4bae4cdcbe60d8ccaea8becbc28cc2b54ceefa195a2058",
+    "economic_mechanism": "Funding carry is paid by leveraged longs in calm tape, while momentum is paid by the same crowd unwinding in a volatility shock. The regime book is short whichever side is currently paying and pays the other when the label is wrong.",
+    "holdout_commitment_sha256": "84347dbdbd4262cbd9671b01fb1ece616da12704fe3dc8e41626a98f0e352e21",
+    "holdout_sha256": null,
+    "survivorship_bias_status": "TOP_LIQUID_LISTING_AWARE_BASKET",
+    "test_kind": "alpha"
+  },
+  "parameters": {
+    "bar_timeframe": "1h",
+    "cost_model_2x": {
+      "fee_bps": 9.0,
+      "funding_scale": 1.0,
+      "slippage_bps": 3.0
+    },
+    "cost_model_base": {
+      "fee_bps": 4.5,
+      "funding_scale": 1.0,
+      "slippage_bps": 1.5
+    },
+    "direction_constraint": "no_sign_flip",
+    "family": "regime_ensemble",
+    "ic_horizon_hours": 8,
+    "max_gross": 2.0,
+    "max_net": 1.0,
+    "max_params": 2,
+    "rebalance_cadence": "8h",
+    "target_vol": 0.15,
+    "variants": [
+      {
+        "calm_carry": 0.5
+      },
+      {
+        "calm_carry": 0.8
+      }
+    ]
+  },
+  "pre_registered_thresholds": {
+    "dsr_min": 0.95,
+    "ic_block_len": 8,
+    "ic_boot": 1000,
+    "ic_haircut_pct": 30.0,
+    "ic_t_min": 2.5,
+    "icir_haircut_min": 0.05,
+    "max_drawdown": 0.15,
+    "pbo_max": 0.5,
+    "positive_years_min": 3,
+    "sharpe_2x_min": 0.25,
+    "sharpe_min": 0.5
+  },
+  "sample_window": {
+    "holdout_start": "2025-07-01",
+    "qualification_end": "2025-06-30",
+    "qualification_start": "2022-01-01"
+  },
+  "variant_name": "g5-h4-crypto-regime-carry"
+}

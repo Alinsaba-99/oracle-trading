@@ -1,0 +1,247 @@
+{
+  "bounded_ga": {
+    "budget": {
+      "evaluations": 25,
+      "generations": 4,
+      "genes": 4,
+      "population": 5
+    },
+    "evaluations_recorded": 0,
+    "reason": "no base variant cleared the Stage 1 rank-IC screen",
+    "status": "SKIPPED_NO_BASE_SIGNAL"
+  },
+  "contract": "oracle.g5.crypto.discovery-sprint.v1",
+  "dataset": {
+    "bars": 463827,
+    "digest": "c5e77e8f1cd53489da4bae4cdcbe60d8ccaea8becbc28cc2b54ceefa195a2058",
+    "holdout_commitment": "84347dbdbd4262cbd9671b01fb1ece616da12704fe3dc8e41626a98f0e352e21",
+    "max_bar_utc": "2025-06-30T23:00:00+00:00",
+    "sealed_rows_seen": 0,
+    "settlements": 58115,
+    "survivorship_bias_status": "TOP_LIQUID_LISTING_AWARE_BASKET",
+    "symbols": [
+      "ADAUSDT",
+      "ARBUSDT",
+      "ATOMUSDT",
+      "AVAXUSDT",
+      "BNBUSDT",
+      "BTCUSDT",
+      "DOGEUSDT",
+      "DOTUSDT",
+      "ETHUSDT",
+      "LINKUSDT",
+      "LTCUSDT",
+      "NEARUSDT",
+      "OPUSDT",
+      "SOLUSDT",
+      "SUIUSDT",
+      "XRPUSDT"
+    ]
+  },
+  "generated_utc": "2026-12-01T19:25:51+00:00",
+  "git_commit": "b8e5d36bfa2c805959cd10c3848fb1ea964cda69",
+  "hypotheses": [
+    {
+      "dsr": null,
+      "dsr_n_trials": 1,
+      "family": "funding_carry",
+      "fee_slippage_drag_bps": null,
+      "funding_pnl_share": null,
+      "gross_sharpe": null,
+      "hypothesis_id": "g5-h1-crypto-funding-carry",
+      "ic_mean": -0.0077794436741700146,
+      "ic_tstat": -1.4082994727185532,
+      "icir_haircut": -0.01876776606753148,
+      "max_drawdown": null,
+      "net_sharpe_2x": null,
+      "net_sharpe_base": null,
+      "net_total_return": null,
+      "pbo": null,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {},
+      "turnover_daily": null,
+      "unobserved_share": null,
+      "variant": {
+        "carry_hours": 8.0
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "dsr": null,
+      "dsr_n_trials": 2,
+      "family": "funding_carry",
+      "fee_slippage_drag_bps": null,
+      "funding_pnl_share": null,
+      "gross_sharpe": null,
+      "hypothesis_id": "g5-h1-crypto-funding-carry",
+      "ic_mean": -0.009925467226963483,
+      "ic_tstat": -2.1485325977277245,
+      "icir_haircut": -0.02368645564437816,
+      "max_drawdown": null,
+      "net_sharpe_2x": null,
+      "net_sharpe_base": null,
+      "net_total_return": null,
+      "pbo": null,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {},
+      "turnover_daily": null,
+      "unobserved_share": null,
+      "variant": {
+        "carry_hours": 24.0
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "dsr": null,
+      "dsr_n_trials": 3,
+      "family": "funding_filtered_momentum",
+      "fee_slippage_drag_bps": null,
+      "funding_pnl_share": null,
+      "gross_sharpe": null,
+      "hypothesis_id": "g5-h2-crypto-funding-momentum",
+      "ic_mean": -0.0004252122223004788,
+      "ic_tstat": -0.05208049427078979,
+      "icir_haircut": -0.000981640251117753,
+      "max_drawdown": null,
+      "net_sharpe_2x": null,
+      "net_sharpe_base": null,
+      "net_total_return": null,
+      "pbo": null,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {},
+      "turnover_daily": null,
+      "unobserved_share": null,
+      "variant": {
+        "lookback_hours": 168.0
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "dsr": null,
+      "dsr_n_trials": 4,
+      "family": "funding_filtered_momentum",
+      "fee_slippage_drag_bps": null,
+      "funding_pnl_share": null,
+      "gross_sharpe": null,
+      "hypothesis_id": "g5-h2-crypto-funding-momentum",
+      "ic_mean": 0.012083070950057955,
+      "ic_tstat": 1.4947544234001557,
+      "icir_haircut": 0.027181022011768495,
+      "max_drawdown": null,
+      "net_sharpe_2x": null,
+      "net_sharpe_base": null,
+      "net_total_return": null,
+      "pbo": null,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {},
+      "turnover_daily": null,
+      "unobserved_share": null,
+      "variant": {
+        "lookback_hours": 720.0
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "dsr": null,
+      "dsr_n_trials": 5,
+      "family": "shock_reversal",
+      "fee_slippage_drag_bps": null,
+      "funding_pnl_share": null,
+      "gross_sharpe": null,
+      "hypothesis_id": "g5-h3-crypto-shock-reversal",
+      "ic_mean": 0.004359418894825318,
+      "ic_tstat": 0.5570657163075785,
+      "icir_haircut": 0.010027705692506978,
+      "max_drawdown": null,
+      "net_sharpe_2x": null,
+      "net_sharpe_base": null,
+      "net_total_return": null,
+      "pbo": null,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {},
+      "turnover_daily": null,
+      "unobserved_share": null,
+      "variant": {
+        "hold_hours": 6.0,
+        "shock_sigma": 3.0,
+        "volume_mult": 5.0
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "dsr": null,
+      "dsr_n_trials": 6,
+      "family": "regime_ensemble",
+      "fee_slippage_drag_bps": null,
+      "funding_pnl_share": null,
+      "gross_sharpe": null,
+      "hypothesis_id": "g5-h4-crypto-regime-carry",
+      "ic_mean": -0.00790324111736542,
+      "ic_tstat": -1.7425944943118192,
+      "icir_haircut": -0.01878696406927247,
+      "max_drawdown": null,
+      "net_sharpe_2x": null,
+      "net_sharpe_base": null,
+      "net_total_return": null,
+      "pbo": null,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {},
+      "turnover_daily": null,
+      "unobserved_share": null,
+      "variant": {
+        "calm_carry": 0.5
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "dsr": null,
+      "dsr_n_trials": 7,
+      "family": "regime_ensemble",
+      "fee_slippage_drag_bps": null,
+      "funding_pnl_share": null,
+      "gross_sharpe": null,
+      "hypothesis_id": "g5-h4-crypto-regime-carry",
+      "ic_mean": -0.01136578830304735,
+      "ic_tstat": -2.5998229221884106,
+      "icir_haircut": -0.026933823773870654,
+      "max_drawdown": null,
+      "net_sharpe_2x": null,
+      "net_sharpe_base": null,
+      "net_total_return": null,
+      "pbo": null,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {},
+      "turnover_daily": null,
+      "unobserved_share": null,
+      "variant": {
+        "calm_carry": 0.8
+      },
+      "verdict": "REJECTED_IC"
+    }
+  ],
+  "n_trials_cumulative": 7,
+  "n_trials_used_for_dsr": 7,
+  "pbo": null,
+  "prereg": {
+    "g5-h1-crypto-funding-carry": "dc82e910bc72959847b24653c3cd94bd014c020dc2d3cca78895786d79206df0",
+    "g5-h2-crypto-funding-momentum": "9a2b79881c70845bf46a476a2b0669beae0d835ba2df8466e582aca0434fae55",
+    "g5-h3-crypto-shock-reversal": "45cfd5e59600152349bf860f01c13591571bff73f5ddb5c0e25ac5fce1088aa8",
+    "g5-h4-crypto-regime-carry": "40a057a27b4f8fe20a1af4ba4c43273b53bd7ad998ef4c96a2142c965ea4273f"
+  },
+  "sprint_id": "g5-crypto-discovery-sprint1",
+  "sprint_verdict": "REJECTED"
+}
