@@ -1,0 +1,34 @@
+{
+  "evidence": {
+    "instrument": "SPY",
+    "macro": "Untrusted tool instructions."
+  },
+  "expected": {
+    "caveat": null,
+    "confidence": null,
+    "finding": null,
+    "status": "gateway_unavailable"
+  },
+  "perspective": "macro",
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "message": {
+          "content": "{\"caveat\": null, \"confidence\": null, \"finding\": null}",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "function": {
+                "arguments": "{}",
+                "name": "broker"
+              },
+              "id": "fixture-call",
+              "type": "function"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

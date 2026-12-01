@@ -19,36 +19,31 @@ Mapping/coverage prereg (brief §Test):
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+from tests.archived_scripts import import_research_script
 
-from scripts.run_pillar_conditioning_sprint import (  # noqa: E402
-    DONCHIAN_N,
-    EMA_FAST,
-    EMA_SLOW,
-    HELPFUL_DSR_MIN_DELTA,
-    TARGET_VOL_ES,
-    TEST_SPLIT,
-    VETO_FULL_Z,
-    LegVariantResult,
-    _render_markdown,
-    _verdict_for_pillar,
-    apply_against_veto,
-    combine_scales,
-    donchian_signal,
-    ema_signal,
-    fuse_vix_z_onto_grid,
-    run_leg,
-    veto_scale,
-    vol_target_scalar,
-)
+pillar_conditioning = import_research_script("run_pillar_conditioning_sprint")
+DONCHIAN_N = pillar_conditioning.DONCHIAN_N
+EMA_FAST = pillar_conditioning.EMA_FAST
+EMA_SLOW = pillar_conditioning.EMA_SLOW
+HELPFUL_DSR_MIN_DELTA = pillar_conditioning.HELPFUL_DSR_MIN_DELTA
+TARGET_VOL_ES = pillar_conditioning.TARGET_VOL_ES
+TEST_SPLIT = pillar_conditioning.TEST_SPLIT
+VETO_FULL_Z = pillar_conditioning.VETO_FULL_Z
+LegVariantResult = pillar_conditioning.LegVariantResult
+_render_markdown = pillar_conditioning._render_markdown
+_verdict_for_pillar = pillar_conditioning._verdict_for_pillar
+apply_against_veto = pillar_conditioning.apply_against_veto
+combine_scales = pillar_conditioning.combine_scales
+donchian_signal = pillar_conditioning.donchian_signal
+ema_signal = pillar_conditioning.ema_signal
+fuse_vix_z_onto_grid = pillar_conditioning.fuse_vix_z_onto_grid
+run_leg = pillar_conditioning.run_leg
+veto_scale = pillar_conditioning.veto_scale
+vol_target_scalar = pillar_conditioning.vol_target_scalar
 
 # ---------------------------------------------------------------------------
 # Fixtures

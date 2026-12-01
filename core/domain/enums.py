@@ -136,12 +136,3 @@ class ExperimentStatus(StrEnum):
     running = "running"
     completed = "completed"
     failed = "failed"
-
-
-class PluginLifecycle(StrEnum):
-    registered = "registered"
-    validated = "validated"
-    initialized = "initialized"
-    started = "started"
-    stopped = "stopped"
-    disposed = "disposed"

@@ -7,7 +7,6 @@ from core.domain.enums import (
     OrderSide,
     OrderStatus,
     OrderType,
-    PluginLifecycle,
     PolicyType,
     PortfolioType,
     RegimeTrend,
@@ -22,7 +21,6 @@ from core.domain.events import Event, EventEnvelope
 from core.domain.experiment import Experiment
 from core.domain.feature import Feature, FeatureSetVersion
 from core.domain.order import Order
-from core.domain.plugin import BasePlugin
 from core.domain.policy import Policy, PolicyCondition, PolicyResult
 from core.domain.portfolio import Portfolio
 from core.domain.position import Position
@@ -37,7 +35,6 @@ __all__ = [
     "Asset",
     "AssetClass",
     "Bar",
-    "BasePlugin",
     "Crypto",
     "Equity",
     "Event",
@@ -50,7 +47,6 @@ __all__ = [
     "OrderSide",
     "OrderStatus",
     "OrderType",
-    "PluginLifecycle",
     "Policy",
     "PolicyCondition",
     "PolicyResult",

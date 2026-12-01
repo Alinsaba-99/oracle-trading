@@ -249,9 +249,9 @@ def main() -> int:
 def _build_signal(name: str) -> Any:
     """Build the qualification signal by name (BL-023 Fase 4 candidates).
 
-    Candidates mirror scripts/probe_signal_candidates.py — same constructors
-    and parameters used for the train-pre-2023 derivation, so the gate
-    verdict applies to the exact signal that the probe called VIABLE.
+    Candidates mirror archive/research-scripts/probe_signal_candidates.py —
+    same constructors and parameters used for the train-pre-2023 derivation,
+    so the gate verdict applies to the exact signal that the probe called VIABLE.
     """
     if name == "ensemble":
         return RegimeAwareEnsemble(

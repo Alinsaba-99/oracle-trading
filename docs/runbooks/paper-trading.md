@@ -1,96 +1,104 @@
 # Runbook — Paper Trading Stack (BL-729..737)
 
-Operational guide for the always-on paper trading stack. Target reader:
-an operator (or future you) who has never seen this repo and needs to
-start, stop, monitor, and troubleshoot the paper runner using this
-document alone.
+Canonical templates: `ops/systemd/oracle-paper.service` and
+`ops/systemd/oracle-ibkr-backfill.{service,timer}`. `ops/systemd/` is the only
+Trading unit directory; the former hourly timer and duplicate daily timer are superseded.
 
-## Architecture (one paragraph)
+**Scope: local/staging simulated USD cash only.** The command-line submit path supports
+full simulated market fills for SPY, QQQ, AAPL and MSFT. The worker entrypoint takes no
+strategy signals and requires a finite `--max-cycles`. Do not schedule it as a continuous
+trader or put real broker credentials in its environment. Shadow, evaluation and funded
+modes are not enabled by this path.
 
-`scripts/run_paper.py` boots `execution/runner.PaperRunner`, a tick loop
-that fetches prices (lake parquet), asks a signal source for order
-intents (currently `NoopSignalSource` — the Lane B adapter ships in
-BL-728), routes them through `PaperOrchestrator`/`PaperBroker`, and
-persists everything to a durable SQLite store (BL-729, WAL mode,
-idempotent fills). Alerts (fills, errors, kill-switch, stale heartbeat)
-are emitted through the `alerting/` package (BL-733/734) — Telegram
-and/or e-mail when credentials are set, logs otherwise. A tearsheet can
-be rendered from the live store at any time (BL-735).
+## Setup on a dedicated staging account
 
-## Start / stop
+1. In a separate migration process, set `ORACLE_PAPER_POSTGRES_DSN` to a migration identity
+   targeting a **new dedicated staging database**. Run
+   `uv run --frozen python -m scripts.migrate_postgres`, then repeat it with `--check`.
+   Do not point these commands at an existing database to repair drift. Preinitialized but
+   unversioned schemas require a reviewed adoption plan; the migration command refuses them.
+2. Provision a new account UUID explicitly. In a separate provisioning environment, set
+   `ORACLE_PAPER_ACCOUNT_ID` and `ORACLE_PAPER_POSTGRES_DSN` for the staging target and run
+   `uv run --frozen python -m scripts.create_paper_account --initial-cash 100000`.
+   Runtime never creates an account or resets its balance.
+3. Use separate identities and scoped secret injection, not a shared `.env` between processes:
+   - **Execution/CLI:** `ORACLE_MODE=paper`, `ORACLE_PAPER_API_KEY`,
+     `ORACLE_PAPER_POSTGRES_DSN` (runtime writer, not migration admin), `ORACLE_PAPER_ACCOUNT_ID`.
+   - **API:** `ORACLE_MODE=paper`, `ORACLE_DEBUG=false`, `ORACLE_PAPER_READ_DSN`,
+     `ORACLE_PAPER_ACCOUNT_ID`, and a scoped HTTP key such as `ORACLE_API_KEY_ROLE_VIEWER=readonly`
+     with `ORACLE_API_KEY_VIEWER` set through secret injection. Omit unused role pairs. The
+     reader needs `USAGE` on the schema and `SELECT` on `schema_migrations`, `accounts`,
+     `orders`, `fills`, `positions`, `paper_cash_entries` and `outbox`, with no ownership or
+     inherited write/DDL rights. Use a dedicated database for this deployment; the API scope
+     is one account, not a database-level multi-tenant policy. Do not give the API writer or
+     broker secrets or give the browser the admin key. Keep the interface private and use TLS
+     outside loopback; a production ingress is not supplied by this smoke setup.
+
+`.env.example` documents variable names only; configuration uses the process environment.
+`ORACLE_PAPER_READ_DSN` never falls back to the writer DSN. `ORACLE_INTEL_SHADOW_DSN` is
+reserved for a separate Intel store and is not used by paper trading. Keep keys/DSNs out of
+command arguments, logs and version control. PostgreSQL is authoritative. SQLite and JSONL
+files are local diagnostic projections, not a backup or a source for the API.
+
+## Bounded smoke and verification
+
+In the configured paper execution environment:
 
 ```bash
-# foreground smoke (2 cycles)
-uv run python scripts/run_paper.py --config config/paper.yaml --db /tmp/paper.db --max-cycles 2
-
-# as a systemd user service (recommended)
-cp ops/systemd/oracle-paper.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now oracle-paper.service
-
-systemctl --user stop oracle-paper.service      # graceful: finishes the current cycle
-journalctl --user -u oracle-paper -f            # live logs
+uv run --frozen oracle trade reconcile
+uv run --frozen python -m scripts.run_paper --config config/paper.yaml --max-cycles 1
 ```
 
-Exit code 2 means three consecutive cycle failures — systemd restarts
-after 10s. Restarts are safe: fill ingestion is idempotent (dedupe on
-`fill_id`), so a crash mid-cycle neither loses nor duplicates fills.
+The smoke uses `NoopSignalSource` and a database read-only transaction: success is not a feed
+freshness test or an authorization to trade. For a manually requested simulated CLI order,
+supply `--client-order-id` and a simulated `--reference-price`; on an uncertain response,
+reconcile or retry with the **same** key. The current market-only path does not support
+resting orders, cancellation, a persistent kill switch, or an external broker.
+
+The optional `ops/systemd/oracle-paper.service` template is a one-shot check, not an
+always-on unit. If adopted in staging, review the checkout path and use a private
+`paper-smoke.env` with mode `0600`; start manually, without `enable` or a restart loop.
+Nothing in this runbook installs, starts or restarts systemd units.
+
+Run `bash -p ops/test_paper_postgres.sh` for isolated runtime tests and see the
+[logical restore drill](paper-postgres-restore.md) for backup verification.
 
 ## IBKR 1m backfill timer (BL-731)
 
-The runner reads prices from `data/lake/normalized`; going-forward data
-is collected by `scripts/backfill_1m_ibkr_paper.py` (IBKR paper gateway,
-port 4002, Read-Only). Install its hourly timer:
-
-```bash
-cp ops/systemd/oracle-backfill.service ops/systemd/oracle-backfill.timer ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now oracle-backfill.timer
-systemctl --user list-timers oracle-backfill.timer
-```
-
-`Persistent=true` catches up missed runs after downtime; the script's
-7-day window makes re-runs idempotent.
+The smoke can read diagnostic prices from `data/lake/normalized`. The independent
+`backfill_1m_ibkr_paper.py` market-data job has historically used the IBKR paper gateway
+(port 4002, read-only). It is not part of the durable order path or required by the
+PostgreSQL tests. The canonical timer is **21:30 UTC daily**. Before a separately
+approved manual install, check that no former backfill timer runs in parallel, the
+checkout and venv paths resolve, and the gateway uses a paper, read-only connection.
+Optional overrides belong in the private `~/.config/oracle/backfill.env` file; the
+service does not load `.env`. `Persistent=true` catches missed runs, and the script's
+seven-day lookback makes retries idempotent. No unit has been installed or started.
 
 ## Configuration
 
-`config/paper.yaml` — symbols, tick interval, store path, heartbeat
-cadence. CLI flags override YAML. See the comments in the file.
+`config/paper.yaml` configures diagnostic symbols, tick interval, projection path and
+heartbeat cadence. A PAPER account's cash comes from the provisioned database, not YAML.
 
-## Monitoring
+## Monitoring and incident response
 
-- **Heartbeat**: every `heartbeat_cycle_s` cycles the runner writes an
-  audit `heartbeat` row; if the last one is older than
-  `heartbeat_timeout_s` (default 900s), a `HEARTBEAT_MISSED` alert fires
-  on the next cycle.
-- **Alerts**: set `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (and/or
-  `EMAIL_*`) in the service environment to receive fill/error/kill-switch
-  notifications. Without credentials the stack degrades to logs — it
-  never crashes for lack of a channel (fail-open).
-- **Store stats**: `scripts/paper_report.py --db data/paper/paper.db`
-  prints fills/orders/equity/heartbeat and writes
-  `docs/reports/paper/paper_tearsheet.html`.
-
-## Troubleshooting
-
-| Symptom | Check | Fix |
-|---|---|---|
-| Missing prices in audit log | lake parquet for symbol exists? backfill timer firing? | check `systemctl --user list-timers`, run backfill script manually |
-| Service restarts repeatedly (exit 2) | `journalctl --user -u oracle-paper` | three cycle failures — usually a missing/corrupt lake path or store lock |
-| No alerts | env credentials set? | channels auto-disable with a warning in the log at startup |
-| Store locked | another runner instance running? | one runner per db_path; check `systemctl --user status oracle-paper` |
-
-## Safety invariants
-
-- The paper runner never places real orders: `PaperBroker` only.
-- Kill-switch: 3 consecutive cycle failures stop the runner with exit 2
-  and emit a CRITICAL alert; systemd restart is bounded by backoff.
-- The store is the source of truth: positions are mirrored from broker
-  state every cycle, so the DB cannot drift after a restart.
+- `GET /api/health` is process liveness. In paper mode `/api/ready` checks the reader's
+  permissions, schema and reconciled account; `503` means take it out of service. Readiness
+  says nothing about strategy approval, quotes or the broker.
+- `/metrics` exposes process-local HTTP request and paper probe counters, without financial
+  values. Metrics collection, multi-instance aggregation and external alert escalation are
+  not deployed. Restrict probe/scrape access at the deployment boundary.
+- The dashboard's **Conto paper** page (`/paper`) reads `/api/v1/paper/account` with a scoped
+  key for one request. Research UI views are not account state. Never use a SQLite summary
+  or checkpoint to reconstruct the authoritative account.
+- On a reconciliation failure or an uncertain write, stop new simulated submissions and
+  preserve the ledger and evidence. Confirm the DSN/identity, schema versions and account
+  UUID. Do not clear the outbox, reset cash, repair the journal by hand or replay under a
+  different key. Escalate mismatch/restore decisions before resuming.
 
 ## Promotion gate
 
-The default signal source is a no-op on purpose. Promoting a strategy to
-paper (BL-732) requires an APPROVED qualification verdict (BL-727,
-gauntlet ADR-017 against the pre-registered variant BL-726 — see
-`docs/research/prereg/BL-726-lane-b-composite-variant.md`).
+The smoke source deliberately emits no intents. G5 and G6 remain rejected; the Lane B
+adapter is not certified. A reviewable [CASH candidate draft](../research/prereg/EF-002-spy-cash-draft.md)
+exists, but is not preregistered or approved. A qualified strategy, a causal feed, replay/paper
+parity, sustained paper evidence and tested incident controls are prerequisites to any rollout.

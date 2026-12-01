@@ -74,11 +74,12 @@ class TestConnect:
 
         class FakeIB:
             def connect(  # type: ignore[unused-ignore,misc]
-                self, host: str, port: int, clientId: int
+                self, host: str, port: int, clientId: int, readonly: bool = False
             ) -> None:
                 connect_args["host"] = host
                 connect_args["port"] = port
                 connect_args["clientId"] = clientId
+                connect_args["readonly"] = readonly
 
             def disconnect(self) -> None: ...
 
@@ -269,7 +270,7 @@ class TestIsConnected:
     async def test_returns_true_after_connect(self, monkeypatch: pytest.MonkeyPatch) -> None:
         class FakeIB:
             def connect(  # type: ignore[unused-ignore,misc]
-                self, host: str, port: int, clientId: int
+                self, host: str, port: int, clientId: int, readonly: bool = False
             ) -> None: ...
 
             def disconnect(self) -> None: ...

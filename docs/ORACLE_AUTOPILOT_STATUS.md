@@ -1,36 +1,40 @@
 # Oracle Autopilot — Execution Status
 
-> Checkpoint operativo. Aggiornato: 2026-09-04 (research Renaissance-parity
-> committata in docs/reports/renaissance-parity-2026-09-04/ + ROADMAP §15 +
-> sprint BL-739..743 pianificato; matrice gate invariata). Precedente
-> aggiornamento 2026-08-21 (BL-OPC-11/12/6, BL-040, BL-095, BL-060, BL-616,
-> BL-024/BL-201 eseguiti con verdetto REJECTED; BL-615 in corso; baseline
-> test fresca).
-> La gerarchia documentale è: ROADMAP (perché) → STATUS (cosa) → BACKLOG
-> (come) → ADR (decisioni) → report (evidenza). Solo STATUS riporta la
-> matrice gate/stato.
+> Checkpoint tecnico **Oracle Lean v4**. La matrice in §3 resta autoritativa
+> per i verdetti. Le prove locali non sono deploy, soak o promozione. Gli esiti
+> operativi locali e GitHub sono riportati separatamente dal checkpoint.
 
-## 1. Identità del checkpoint
+## 1. Identità, Wave e limiti del checkpoint
 
-- **Branch**: `feat/p1-metrics-truth` (main = `b1f0ac7`; merge P1-A +
-  BL-OPC quando si chiude la fase)
-- **HEAD**: `c1d397a` (feat(BL-616): suite integration catena ordini) +
-  working tree con BL-615 in corso (`apps/cli/paper_commands.py`,
-  comando `oracle paper run --spec`)
-- **Working tree**: ✅ il pivot Opzione C è interamente in git
-  (BL-OPC-11 chiuso: commit `e5ef5b6`→`1fe33fd`, suite verde, gitleaks
-  su hook pre-commit); 11 commit il 2026-08-21
-- **Modalità autorizzata**: RESEARCH, REPLAY, PAPER
-- **PAPER, SHADOW, EVALUATION, FUNDED**: PAPER parziale (gate rejected). SHADOW/EVALUATION/FUNDED: DISABLED
+- Trading `refactor/oracle-lean-v2`: baseline Lean v3 `cb766a0`, AC-09 `020ef57`,
+  AC-07 `c0a4eb5`, poi rigenerazione §0. `git show -s --format='%H %T' HEAD`
+  restituisce l'identità esatta; la cattura §0 identifica il tree sorgente.
+- Intel `refactor/oracle-lean-v2-contracts`:
+  `f23625e17de211a41619da85142373caa0f79ece` / tree `666ada438d3f31a13892bf66aeca2c1a2a2231d2`.
+  Questo è anche il pin della CI Trading. Il contratto wire è v1 additivo.
+- PostgreSQL 17.12 e JetStream 2.11.17 usa-e-getta: `full` e `marked` verificano
+  le migrazioni 001–004 e la suite completa senza skip. Conteggi, replay SHA e
+  provenienza nel [run catturato](evidence/ac/run.json).
+- L'equivalenza Stage 1 conserva ordini, rischio e ledger. La prova di cadenza è
+  solo nel fixture. Yahoo non è mai eseguibile; `UNMEASURED` è `null`.
+- Nove pacchetti §0 `OPEN` e `PENDING_HUMAN_SIGN_OFF`. AC-01 resta limitato a
+  cash PAPER, AC-09 al simulatore pending disposable. AC-07: due draft
+  `DRAFT_NOT_FROZEN`, 26 test sintetici, 0 holdout, 0 trial di mercato. Vedere
+  i [limiti nel handoff](../HANDOFF.md).
+- Il replay locale a due processi è riproducibile e resta `BLOCKED`. Nessun
+  soak operativo. La cattura locale non attesta l'esecuzione dei job GitHub.
+- **G5 e G6 = `REJECTED`; Lane B = `REJECTED_TREE_INTEGRITY`; AC-01…AC-09 = APERTI.**
+  **SHADOW / EVALUATION / FUNDED / LIVE = DISABLED.** Intel è osservativo,
+  con `advisory_multiplier = 1.0`.
 
-## 2. Baseline verificata (2026-08-21)
+## 2. Verifiche storiche (2026-08-21, non baseline Lean v2)
 
 | Comando | Esito |
 |---|---|
 | `pytest tests/` | **✅ 3089 passed**, 7 skipped, 0 failed (run completo 2026-08-22, 6m32s; +54 test sessione 2026-08-22: BL-711 tearsheet 3, BL-701/702 corpus 18, BL-706 IC screen 7, BL-707 haircut 8, BL-721 fixtures 18) |
 | Smoke runner canonico | ✅ `oracle paper run --spec` end-to-end: 3 sessioni edge_v2, manifest con sha256 dati/spec/git-commit (`logs/paper_canonical/bl615-smoke.*`) |
 | Lake coverage (`coverage.json`) | ✅ refresh perpetuo systemd attivo (07:00); IBKR 1m cron ora installato (vedi sotto) |
-| IBKR backfill timer | ✅ installato e enabled 2026-08-21 (`~/.config/systemd/user/oracle-ibkr-backfill.timer`, run 18:00 UTC); futures ES/NQ/GC/CL via CONTFUT + equities, 1 run verificato exit 0 |
+| IBKR backfill timer | ✅ template verificato in `ops/systemd/oracle-ibkr-backfill.{service,timer}`; l'installazione user-local va verificata separatamente (runbook) |
 | Live-readiness gaps | ✅ 3/3 chiusi il 2026-08-10 (vedi §5) |
 
 > Storico: il run 2026-08-18 contava 2903 passed; il run 2026-08-21
@@ -88,7 +92,7 @@ Eseguito: `python scripts/run_g6_wp2_paper_sessions.py --sessions 30 --data data
 
 | Lane | Verdetto | Evidenza |
 |---|---|---|
-| **B — Composite value (Piotroski 40% + Greenblatt 40% + Lakonishok 20%, thr 0.65)** | 🟢 **QUALIFICATO (BL-727)** — Preregistrazione BL-726 con stop-loss 5% su SimFin 2020→2025: Sharpe 1.43, Annual Return +19.7%, Total Return +115.6%, MaxDD 11.73%, DSR 0.999 ✅, PSR 0.999 ✅, CPCV OOS median 1.46 ✅, Haircut Sharpe 0.67 ✅, Bear 2022 Sharpe 1.21 ✅. Adapter `LaneBSignalAdapter` pronto (BL-728). Promozione paper sbloccata verso `oracle-paper` | `docs/reports/lane-b-composite/2026-09-03-bl726-qualification.md` |
+| **B — Composite value (Piotroski 40% + Greenblatt 40% + Lakonishok 20%, thr 0.65)** | ❌ **REJECTED (BL-727)** — Il report canonico registra `REJECTED_TREE_INTEGRITY`: il controllo d'integrità dell'albero fallisce e l'IC screen pre-registrato è fallito. Nessuna promozione paper; `LaneBSignalAdapter` non è una qualifica. | `docs/reports/lane-b-composite/2026-09-03-bl726-qualification.{md,json}` |
 | **D — VRP (variance risk premium)** | 🔴 **NO EDGE** — Sharpe -0.08 su SPY+VIX 2010-2025 reale (vs claim deep-research 7.36 = 95× inflated, stesso bug R5 BL-503). 69/798 tail events abbattono premium. Non deployable senza regime filter + tail cap | `docs/reports/lane-d-vrp/2026-08-17-spy-vix-2010-2025.md` |
 | **AI swarm storico** | 🟡 **EDGE CONDIZIONALE** — REDUCE_SIZE 66.7% beat SPY su 2020-2021 (bull bias); Haiku synthesis ~30% vuote. Serve validazione 2022 bear | `docs/reports/ai-swarm/historical-2020-01-01-50tickers.md` |
 | Paper orchestrator | 🟡 MVP — `execution/paper_orchestrator.py` (signal→order→fill, slippage ledger, 14 test); manca real-time loop + adapter Lane B/D | BACKLOG BL-OPC-7 |
@@ -108,7 +112,7 @@ Eseguito: `python scripts/run_g6_wp2_paper_sessions.py --sessions 30 --data data
 
 | Componente | Stato | Evidenza |
 |---|---|---|
-| Registry (BL-700/701/702) | ✅ 46 ipotesi (39 KB + 7 practitioner MoonDev) in 14 YAML `docs/knowledge-base/edge-factory/registry/`; builder deterministico `scripts/build_edge_factory_registry.py` (regen = diff review, vedi nota) | commits b03d943, e95cf6c, f321047 |
+| Registry (BL-700/701/702) | ✅ 46 ipotesi (39 KB + 7 practitioner MoonDev) in 14 YAML `docs/knowledge-base/edge-factory/registry/`; builder deterministico `archive/research-scripts/build_edge_factory_registry.py` (regen = diff review, vedi nota) | commits b03d943, e95cf6c, f321047 |
 | IC screen (BL-706) | ✅ `analytics/research/factory/ic_screen.py` — Spearman non-overlapping + block bootstrap, ICIR>0.05/t>2.5 pre-registrati, haircut 30%, direzione fissata (no sign-flip) | commit 68b5126 |
 | Haircut Sharpe (BL-707) | ✅ `analytics/research/factory/haircut_sharpe.py` — PSR + offset DSR, riusa canonical ADR-021 | commits 95c938b, b2b687c |
 | Tearsheet (BL-711) | ✅ quantstats 0.0.81 (Apache-2.0) + ffn 1.1.5 (MIT), diagnostico-only | commit 45745e5 |
@@ -205,7 +209,7 @@ Vedi `BACKLOG.md` per le task atomiche. Ordine proposto (allineato 2026-08-21):
    NO-GO complessivo (602d2f9) — 0 famiglie qualificate, nessuna
    estensione del portfolio. Nessun cambio gate: G5 resta REJECTED
    finché portfolio v2 non passa (anche BL-OPC-12 resta REJECTED).
-   BL-743 chiuso 2026-09-05: CLI `scripts/set_registry_state.py` +
+   BL-743 chiuso 2026-09-05: CLI ora archiviata (`archive/research-scripts/set_registry_state.py`) +
    26 test unit + verifica ROADMAP §15 + backlog BL-744/745. Piano:
    `docs/plans/2026-09-04-renaissance-parity-sprint.md`.
 

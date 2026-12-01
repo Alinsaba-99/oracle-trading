@@ -7,128 +7,60 @@ authors = [{ name = "Alin Danut Chinaglia Rudaru" }]
 license = { text = "MIT" }
 
 dependencies = [
-    "numpy<2.5",
-    "pandas>=2.2",
     "pydantic>=2.7",
-    "aiosqlite>=0.20",
-    "nats-py>=2.8",
-    "python-dotenv>=1.0",
+    "pydantic-settings>=2.14.2",
     "pyyaml>=6.0",
-    "rich>=13.7",
     "structlog>=24.1",
-    "opentelemetry-api>=1.24",
-    "opentelemetry-sdk>=1.24",
-    "opentelemetry-exporter-otlp>=1.24",
-    "langgraph>=0.1",
-    "fastapi>=0.115",
-    "uvicorn[standard]>=0.32",
-    "pydantic-settings>=2.5",
-    "sse-starlette>=2.1",
-    "ib-insync",
-    "torch",
-    "statsmodels>=0.14.6",
-    "nautilus-trader>=1.230.0",
     "asyncpg>=0.31.0",
-    "deap>=1.4.4",
-    "vectorbt>=0.23.3",
-    "ta-lib>=0.7.1",
-    "lightgbm>=4.7.0",
-    "ccxt>=4.5.64",
-    "pyportfolioopt>=1.6.0",
-    "purgedcv>=0.1.3",
-    "deflated-sharpe",
-    "simfin>=1.0.2",
-    "transformers>=5.15.0",
-    "feedparser>=6.0.14",
-    "vix>=1.0.8",
-    "quantstats>=0.0.81",
-    "ffn>=1.1.5",
+    "nats-py>=2.8",
+    "intel-contracts==0.1.0",
+    "msgspec>=0.18.6,<1",  # wire decoding; also used by intel-contracts
+    "opentelemetry-api>=1.24",
 ]
 
 [project.scripts]
 oracle = "apps.cli.main:main"
+oracle-mcp = "apps.mcp.server:main"
 
 [project.optional-dependencies]
-dev = [
-    "pytest>=8.1",
-    "pytest-asyncio>=0.23",
-    "pytest-cov>=5.0",
-    "ruff>=0.3",
-    "mypy>=1.9",
-    "pre-commit>=3.6",
-    "ipython>=8.22",
-    "ipdb>=0.13",
-]
-
-pybroker = [
-    # NOTE: PyBroker is an INTERNAL-ONLY library; it is NOT on PyPI.
-    # The list below mirrors a typical dev extra to make `uv sync
-    # --extra pybroker` succeed in environments that have already
-    # configured a private index pointing at lib-pybroker.
-    # Without that index configured, the integration tests skip
-    # gracefully (see tests/genetics/test_pybroker_integration.py).
-    "ipdb>=0.13",
-    "ipython>=8.22",
-    "pre-commit>=3.6",
-    "pytest>=8.1",
-    "pytest-asyncio>=0.23",
-    "pytest-cov>=5.0",
-    "ruff>=0.3",
-    "mypy>=1.9",
-]
-
-analytics = [
-    "ta-lib>=0.5",
-    "scipy>=1.12",
-    "scikit-learn>=1.4",
-    "lightgbm>=4.0",
-    "statsmodels>=0.14",
-    "arch>=6.3",
-    "polars>=1.0",
-    "duckdb>=1.0",
-    "pyarrow>=17.0",
-    "hmmlearn>=0.3",
-    "ruptures>=1.1",
-    "httpx>=0.27",
-    "yfinance>=0.1",
-    "pyportfolioopt>=1.5",
-    "vectorbt>=0.23.3",
-]
-
-genetics = [
-    "deap>=1.4",
-]
-
-agents = [
-    "langgraph>=0.1",
-    "langchain>=0.2",
-    "langchain-openai>=0.1",
-    "langchain-anthropic>=0.1",
-    "litellm>=1.83",
-]
-
-execution = [
-    "ccxt>=4.3",
-    "ib_insync>=0.9",
-    "nautilus-trader>=1.180",
-    "asyncpg>=0.29",
-]
-
-dashboard = [
-    "streamlit>=1.34",
-    "plotly>=5.20",
-]
-
 research = [
-    "xgboost>=2.0",
-    "shap>=0.44",
-    "bayesian-optimization>=1.4",
-    "umap-learn>=0.5",
+    "numpy<2.5",
+    "pandas>=2.2",
+    "polars>=1.42.1,<2",
+    "duckdb>=1.5.4",
+    "pyarrow>=17.0",
+    "scipy>=1.12",
+    "statsmodels>=0.14.6",
+    "scikit-learn>=1.4",
+    "lightgbm>=4.7.0",
+    "hmmlearn>=0.3.3",
+    "ruptures>=1.1.10",
+    "ta-lib>=0.7.1",
+    "purgedcv>=0.1.3",
+    "deflated-sharpe",
+    "pyportfolioopt>=1.6.0",
+    "quantstats>=0.0.81",
+    "ffn>=1.1.5",
+    "simfin>=1.0.2",
+    "yfinance>=1.5.1",
+    "httpx>=0.28.1",
+    "vectorbt>=0.23.3",
+    "nautilus-trader>=1.230.0",
+    "torch",
+    "transformers>=5.15.0",
+    "websockets>=15.0.1",
 ]
-
-all = [
-    "oracle[dev,analytics,genetics,agents,execution,dashboard,research]",
+genetics = ["deap>=1.4.4"]
+brokers = ["ib-insync", "ccxt>=4.5.64", "metaapi-cloud-sdk"]
+desk = [
+    "fastapi>=0.115",
+    "starlette>=0.46",
+    "uvicorn[standard]>=0.32",
+    "sse-starlette>=2.1",
+    "httpx>=0.28.1",
+    "mcp>=1.20,<2",
 ]
+telemetry = ["opentelemetry-sdk>=1.24", "opentelemetry-exporter-otlp-proto-http>=1.24"]
 
 [tool.ruff]
 target-version = "py312"
@@ -139,7 +71,7 @@ line-length = 100
 # clonati + note distillate) — non è codice Oracle, non va mantenuto
 # agli standard della codebase (ruff 0.16 formatta anche i blocchi di
 # codice nei .md e rompe la CI su materiale di studio).
-extend-exclude = ["*.conf", "trading-os/video-library/*", "trading-os/knowledge/**"]
+extend-exclude = ["*.conf", "archive", "trading-os/video-library/*", "trading-os/knowledge/**"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "ARG", "C4", "RUF"]
@@ -165,46 +97,19 @@ split-on-trailing-comma = false
 "__init__.py" = ["F401"]
 # Research-lane modules (Opzione C 2026-08): long lines are inside LLM prompt
 # templates and literature citations — rewriting them alters prompt text.
-"analytics/ai_analysts/*.py" = ["E501", "ARG002"]
-"analytics/research/trial_ledger_alerts.py" = ["E501", "ARG001", "SIM113"]
 "analytics/strategy/cta.py" = ["E501", "ARG002"]
 "analytics/strategy/dystopian_stress.py" = ["E501"]
 "analytics/strategy/catalog/value.py" = ["ARG004"]
-"analytics/strategy/lane_d_vrp_backtest.py" = ["N806", "F841"]
-"analytics/strategy/lane_d_vrp.py" = ["SIM105"]
-# Opzione C research scripts (2026-08): long lines in prompts/report text,
-# F401 imports are deliberate availability smoke checks.
-"scripts/run_lane_a_validation.py" = ["E501"]
-"scripts/run_ai_swarm.py" = ["E501"]
-"scripts/run_ai_swarm_historical.py" = ["E501"]
-"scripts/run_ai_swarm_batch.py" = ["E501"]
-"scripts/run_bl024_g6_qualifying.py" = ["E501"]
-"scripts/run_lane_b_backtest.py" = ["E501"]
-"scripts/run_lane_b_composite_compare.py" = ["E501"]
-"scripts/probe_long_prompt.py" = ["E501"]
-"scripts/generate_alert_report.py" = ["E501"]
-"scripts/register_thesis.py" = ["E501"]
-# BL-701/702: hypothesis text (mechanism/why) is Italian prose mined from the
-# KB — wrapping it would break diff-ability against the source documents.
-"scripts/build_edge_factory_registry.py" = ["E501"]
-"scripts/smoke_dsr_packages.py" = ["F401"]
-"scripts/smoke_ibkr.py" = ["SIM105", "SIM108", "F841", "E501"]
 "tests/unit/test_dystopian_stress.py" = ["ARG001"]
 "tests/unit/test_edge_ensemble_v2.py" = ["B007"]
 "tests/unit/test_ingestion_binance_vision.py" = ["ARG001", "ARG002"]
-"tests/unit/test_lane_d_vrp_backtest.py" = ["C408"]
-"tests/unit/test_trial_ledger.py" = ["RUF043"]
 "tests/unit/test_composite_lane_b.py" = ["RUF043"]
-"tests/unit/test_trial_ledger_alerts.py" = ["E501"]
 "execution/brokers/ccxt_broker.py" = ["ARG001", "ARG002"]
 "execution/brokers/ibkr.py" = ["ARG001", "ARG002"]
 "genetics/signal/heikin_ashi.py" = ["F821"]
-"analytics/backtest/pybroker_integration.py" = ["ARG001", "ARG002"]
 "genetics/genome/knn_signal.py" = ["ARG002"]
 "tests/execution/test_ibkr.py" = ["N802", "N803", "N815"]
 "tests/execution/test_ccxt.py" = ["ARG001", "ARG002"]
-"tests/fixtures/plugins/*.py" = ["RUF012"]
-"tests/unit/test_plugin_system.py" = ["RUF012"]
 
 "tests/genetics/test_alpha_library.py" = ["ARG002"]
 "tests/genetics/test_fitness.py" = ["ARG002"]
@@ -216,24 +121,13 @@ split-on-trailing-comma = false
 "tests/unit/test_alerting_channels.py" = ["ARG001", "ARG002"]
 "tests/unit/test_alerting_events.py" = ["ARG001", "ARG002"]
 "tests/unit/test_multi_strategy_ensemble.py" = ["E402", "E501", "E741"]
-"tests/unit/test_alphalens_adapter.py" = ["E501"]
 "tests/unit/test_edgar_loader.py" = ["ARG001", "E501"]
 "tests/unit/test_moondev_kit_factors.py" = ["E501"]
 "tests/unit/test_monitor_prop_rules.py" = ["ARG001", "E501"]
 "tests/unit/test_factory_sprint1.py" = ["ARG001", "E501"]
-"scripts/monitor_prop_rules.py" = ["E501", "B904"]
-"scripts/run_factory_sprint1_qualification.py" = ["E402", "E501", "SIM105", "SIM108"]
-"scripts/run_overnight_drift_sprint.py" = ["E402", "E501", "SIM108"]
-"scripts/run_fx_carry_policy_rate.py" = ["E402", "E501"]
-"analytics/research/factory/alphalens_adapter.py" = ["E501"]
-"scripts/run_bl726_prereg_qualification.py" = ["E402", "E501"]
-"scripts/run_multi_strategy_ensemble.py" = ["E501"]
-"showcase.py" = ["E402", "E501"]
 # Audit-remediation-beta: these tests use many unused arguments on
 # helpers and fixture methods that follow pytest's contract.
 "tests/unit/test_realtime.py" = ["ARG001", "ARG002", "E501"]
-"tests/unit/test_oms_postgres.py" = ["ARG001", "ARG002"]
-"tests/unit/test_ledger_postgres.py" = ["ARG001", "ARG002"]
 "tests/unit/test_contracts.py" = ["ARG001", "ARG002"]
 "tests/unit/test_instruments.py" = ["ARG001", "ARG002"]
 "tests/unit/test_auth.py" = ["ARG002", "RUF043"]
@@ -241,14 +135,8 @@ split-on-trailing-comma = false
 "market/contracts.py" = ["ARG001", "ARG002"]
 "market/sessions.py" = ["ARG001", "ARG002"]
 "market/realtime.py" = ["ARG001"]
-"core/oms_postgres.py" = ["ARG001", "ARG002", "E501"]
-"core/ledger_postgres.py" = ["ARG001"]
-"core/observability.py" = ["ARG001"]
 "tests/policy/test_risk_property.py" = ["ARG001", "ARG002", "SIM103"]
-"tests/unit/test_ledger_oms.py" = ["RUF043"]
-"market/macro.py" = ["E501"]
-"scripts/run_paper_session.py" = ["E501"]
-"scripts/legacy/*.py" = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "ARG", "C4", "RUF"]  # noqa
+"tests/unit/test_replay_store.py" = ["RUF043"]
 # BL-301: sources/pipeline use a UTC alias pattern (UP017, E402) and class-level
 # dicts (RUF012) that pre-date the ruff config. Suppressed to avoid touching
 # unrelated pre-existing code.
@@ -269,27 +157,12 @@ disallow_untyped_defs = true
 disallow_any_unimported = false
 warn_return_any = true
 warn_unused_configs = true
-exclude = ["trading-os/video-library/"]
-
-# Genetics code uses numpy ndarray patterns that trigger no-any-return
-# across many files.  These are pre-existing and tracked separately.
-[[tool.mypy.overrides]]
-module = [
-    "analytics.backtest.pybroker_integration",
-]
-ignore_errors = true
+exclude = ["^archive/", "trading-os/video-library/"]
 
 # ibkr.py needs `# type: ignore[no-untyped-call]` for the untyped ib_insync
 # constructor; pre-commit mypy (without ib_insync stubs) flags it as unused.
 [[tool.mypy.overrides]]
 module = ["execution.brokers.ibkr"]
-disable_error_code = ["unused-ignore"]
-
-# lane_d_vrp.py has the same ib_insync constructor pattern (P0: full strict
-# path made clean on 2026-08-19); the ignore reads as unused to
-# single-file pre-commit runs.
-[[tool.mypy.overrides]]
-module = ["analytics.strategy.lane_d_vrp"]
 disable_error_code = ["unused-ignore"]
 
 # market/realtime.py uses ib_insync (no type stubs available).  Without
@@ -309,7 +182,6 @@ module = [
     "scripts.build_macro_calendar",
     "scripts.ui_extract_design_refs",
     "scripts.monitor_prop_rules",
-    "analytics.research.factory.alphalens_adapter",
     "analytics.fundamental.edgar_loader",
     "analytics.strategy.catalog.funding_rate",
     "analytics.research.factory.registry",
@@ -320,7 +192,6 @@ module = [
     "tests.unit.test_moondev_kit_factors",
     "tests.unit.test_edgar_loader",
     "tests.unit.test_macro_events_calendar",
-    "tests.unit.test_alphalens_adapter",
     "tests.unit.test_dual_channel_policy",
     "tests.unit.test_edge_factory_registry_bl700",
     "tests.unit.test_factory_sprint1",
@@ -365,10 +236,11 @@ exclude_also = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["application*", "core*", "market*", "analytics*", "execution*", "genetics*", "research*", "agents*", "audit*", "policy*", "orchestration*", "alerting*", "apps*"]
-exclude = ["tests*"]
+include = ["application*", "core*", "market*", "analytics*", "execution*", "genetics*", "research*", "desk_analysts*", "audit*", "policy*", "orchestration*", "alerting*", "apps*", "intel_bridge*"]
+exclude = ["tests*", "archive*"]
 
 [tool.uv.sources]
+intel-contracts = { path = "../oracle-intel/packages/intel-contracts", editable = true }
 deflated-sharpe = { git = "https://github.com/mnemox-ai/deflated-sharpe.git" }
 
 [tool.uv]
@@ -383,23 +255,13 @@ build-backend = "setuptools.build_meta"
 
 [dependency-groups]
 dev = [
-    "duckdb>=1.5.4",
-    "hmmlearn>=0.3.3",
-    "httpx>=0.28.1",
     "import-linter>=2.0",
     "mypy>=2.2.0",
-    "polars>=1.42.1",
-    "pydantic-settings>=2.14.2",
+    "pre-commit>=4.6",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.15.20",
-    "ruptures>=1.1.10",
-    "websockets>=15.0.1",
-    "yfinance>=1.5.1",
-]
-genetics = [
-    "deap>=1.4.4"
 ]
 
 # ── Architecture contracts (P0, ARCHITECTURE.md §3.1) ──────────────────
@@ -412,7 +274,8 @@ genetics = [
 #   market, execution           (market -> core only; execution -> core/application)
 #   policy                      (TODO(P2): OrderRequest port in application)
 #   analytics, genetics         (TODO(P2): parity port, SearchStrategy port)
-#   agents                      (intelligence plane)
+#   desk_analysts               (read-only evidence)
+#   intel_bridge                (one-way, observation-only Intel consumer)
 #   apps                        (composition root — unrestricted)
 
 [tool.importlinter]
@@ -424,8 +287,9 @@ root_packages = [
     "policy",
     "analytics",
     "genetics",
-    "agents",
+    "desk_analysts",
     "apps",
+    "intel_bridge",
 ]
 
 # core is the kernel: it must not import any other first-party package.
@@ -440,8 +304,9 @@ forbidden_modules = [
     "policy",
     "analytics",
     "genetics",
-    "agents",
+    "desk_analysts",
     "apps",
+    "intel_bridge",
 ]
 
 # application/contracts are inward-facing types owned by nobody else.
@@ -456,8 +321,9 @@ forbidden_modules = [
     "policy",
     "analytics",
     "genetics",
-    "agents",
+    "desk_analysts",
     "apps",
+    "intel_bridge",
 ]
 
 # market data is below research: it may depend on core only.
@@ -471,8 +337,9 @@ forbidden_modules = [
     "policy",
     "analytics",
     "genetics",
-    "agents",
+    "desk_analysts",
     "apps",
+    "intel_bridge",
 ]
 
 # execution may depend on core and application contracts only.
@@ -485,6 +352,30 @@ forbidden_modules = [
     "policy",
     "analytics",
     "genetics",
-    "agents",
+    "desk_analysts",
     "apps",
 ]
+
+[[tool.importlinter.contracts]]
+name = "execution and policy cannot consume Intel advice"
+type = "forbidden"
+source_modules = ["execution", "policy"]
+forbidden_modules = ["intel_bridge"]
+
+[[tool.importlinter.contracts]]
+name = "Intel observation cannot import financial execution"
+type = "forbidden"
+source_modules = ["intel_bridge"]
+forbidden_modules = ["execution", "policy", "desk_analysts", "apps"]
+
+[[tool.importlinter.contracts]]
+name = "execution and policy cannot consume Desk reports"
+type = "forbidden"
+source_modules = ["execution", "policy"]
+forbidden_modules = ["desk_analysts"]
+
+[[tool.importlinter.contracts]]
+name = "Desk cannot reach trading or compose downstream orders"
+type = "forbidden"
+source_modules = ["desk_analysts"]
+forbidden_modules = ["application", "execution", "policy", "apps", "intel_bridge"]

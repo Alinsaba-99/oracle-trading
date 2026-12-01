@@ -214,7 +214,8 @@ demo account.
 
 ## 8. systemd user service (always-on)
 
-`ops/systemd/oracle-mt5-bridge.service` (created in the BL-723 follow-up):
+`ops/systemd/oracle-mt5-bridge.service` (canonical template; created in the
+BL-723 follow-up):
 
 ```ini
 [Unit]
@@ -233,7 +234,8 @@ TimeoutStopSec=15
 WantedBy=default.target
 ```
 
-Install:
+Install manually only when explicitly operating the user service; this
+documentation change does not install or enable it:
 
 ```bash
 cp ops/systemd/oracle-mt5-bridge.service ~/.config/systemd/user/

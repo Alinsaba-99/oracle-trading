@@ -6,7 +6,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from scripts.run_overnight_drift_sprint import _apply_costs, load_1h, overnight_leg, window_leg
+from tests.archived_scripts import import_research_script
+
+overnight_drift = import_research_script("run_overnight_drift_sprint")
+_apply_costs = overnight_drift._apply_costs
+load_1h = overnight_drift.load_1h
+overnight_leg = overnight_drift.overnight_leg
+window_leg = overnight_drift.window_leg
 
 
 def _fake_hours(n: int = 48, start: str = "2024-01-01") -> pd.DatetimeIndex:

@@ -19,7 +19,8 @@ from analytics.backtest.engines.vectorized import VectorizedEngine
 from analytics.backtest.protocol import BacktestSignal
 from analytics.backtest.result import BacktestResult
 from analytics.backtest.splitters import cpcv_split
-from core.domain.experiment import ExperimentContext, ExperimentRegistry
+from analytics.research.experiment_log import ExperimentRegistry
+from core.domain.experiment import ExperimentContext
 
 # Metrics fields that are aggregated across folds.
 _AGGREGATED_METRICS = [

@@ -167,7 +167,7 @@
   ],
   "verdict": "REJECTED_TREE_INTEGRITY",
   "reasons": [
-    "Tree-integrity gate failed: HEAD 7f4058a44e63a4c0740d1c6d0006224f503cc332 != pinned 7f4058a44e63a4c0740d1c6d0006224f503cc332",
+    "Tree-integrity gate failed: tree_integrity_ok=false; pinned and observed commit values are equal, so this is not a HEAD-drift qualification",
     "IC screen (pre-registered) 0.0000 failed (ICIR haircut=-0.1543, t=-1.7094)"
   ]
 }

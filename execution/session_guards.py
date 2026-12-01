@@ -3,7 +3,7 @@
 Implements M32-015..019 resilience drills:
 
 - ``SignalProviderCircuit`` (M32-015 / M32-016): health-checked wrapper
-  around an external signal source (LLM researcher, Eliza bridge).
+  around an external signal source.
   Trips open after ``failure_threshold`` consecutive failures; signals
   read while OPEN return ``None`` (caller treats as HOLD). Half-open
   after ``recovery_timeout_s``; closes on first success.

@@ -1,21 +1,22 @@
-"""Test del simulatore eval empirico (BL-094, scripts/run_eval_simulation.py)."""
+"""Test del simulatore eval empirico (BL-094, archive/research-scripts/run_eval_simulation.py)."""
 
 from __future__ import annotations
 
 import numpy as np
 
-from scripts.run_eval_simulation import (
-    OUTCOME_BREACH,
-    OUTCOME_DAILY_LOSS,
-    OUTCOME_NO_TRADES,
-    OUTCOME_PASS,
-    OUTCOME_TIMEOUT,
-    eval_day_pnl,
-    generate_attempt_starts,
-    run_signal_eval,
-    simulate_eval_attempt,
-    wilson_ci,
-)
+from tests.archived_scripts import import_research_script
+
+eval_simulation = import_research_script("run_eval_simulation")
+OUTCOME_BREACH = eval_simulation.OUTCOME_BREACH
+OUTCOME_DAILY_LOSS = eval_simulation.OUTCOME_DAILY_LOSS
+OUTCOME_NO_TRADES = eval_simulation.OUTCOME_NO_TRADES
+OUTCOME_PASS = eval_simulation.OUTCOME_PASS
+OUTCOME_TIMEOUT = eval_simulation.OUTCOME_TIMEOUT
+eval_day_pnl = eval_simulation.eval_day_pnl
+generate_attempt_starts = eval_simulation.generate_attempt_starts
+run_signal_eval = eval_simulation.run_signal_eval
+simulate_eval_attempt = eval_simulation.simulate_eval_attempt
+wilson_ci = eval_simulation.wilson_ci
 
 
 def _uptrend(n: int = 1000, start: float = 1000.0, daily: float = 0.0007) -> np.ndarray:

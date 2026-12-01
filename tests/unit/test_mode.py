@@ -71,11 +71,15 @@ class TestGuard:
             OracleMode.PAPER, env={"ORACLE_MODE": "paper", "ORACLE_PAPER_API_KEY": "test-key-123"}
         )
 
-    def test_evaluation_requires_broker_token(self) -> None:
-        with pytest.raises(ModeGuardError, match="ORACLE_EVAL_BROKER_TOKEN"):
+    def test_evaluation_requires_manifest_even_with_credentials(self) -> None:
+        with pytest.raises(ModeGuardError, match="promotion manifest is required"):
             guard(
                 OracleMode.EVALUATION,
-                env={"ORACLE_MODE": "evaluation", "ORACLE_EVAL_API_KEY": "key"},
+                env={
+                    "ORACLE_MODE": "evaluation",
+                    "ORACLE_EVAL_API_KEY": "key",
+                    "ORACLE_EVAL_BROKER_TOKEN": "fixture",
+                },
             )
 
     def test_invalid_mode_string(self) -> None:

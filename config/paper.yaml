@@ -1,7 +1,7 @@
 # BL-730 — Paper runner default config.
 #
 # Loadable with: `PaperRunnerConfig.from_yaml("config/paper.yaml")`
-# CLI:           `python scripts/run_paper.py --config config/paper.yaml`
+# Smoke CLI:     `uv run --frozen python -m scripts.run_paper --max-cycles 1`
 #
 # Mirrors the default field values of `execution.runner.PaperRunnerConfig`.
 # Comments explain each section; unknown keys are ignored on load so
@@ -10,8 +10,8 @@
 # Schema version is informal (forward compat only).
 
 # ---- Storage --------------------------------------------------------------
-# SQLite path for the durable execution store (BL-729). Directory is
-# created automatically.
+# Diagnostic SQLite projection only. PAPER financial state lives in PostgreSQL.
+# Directory is created automatically.
 db_path: data/paper/paper.db
 
 # Optional path to an existing SlippageLedger JSONL — the runner will
@@ -34,7 +34,7 @@ symbols:
 timeframe: 1m
 
 # ---- Risk / sizing --------------------------------------------------------
-# Starting paper cash — equity curve is built against this baseline.
+# Starting cash for isolated research/replay only. PAPER uses the provisioned account.
 starting_cash: 100000
 
 # Heartbeat every N cycles (audit_log kind='heartbeat'). A 60s tick with

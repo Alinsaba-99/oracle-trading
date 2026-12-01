@@ -4,143 +4,20 @@ from __future__ import annotations
 
 import argparse
 from decimal import Decimal
-from typing import Any
-
-
-def _get_broker(broker_type: str = "paper", **kwargs: Any) -> Any:
-    """Create and return a broker instance by type name.
-
-    Args:
-        broker_type: One of ``"paper"``, ``"ibkr"``, ``"ccxt"``.
-        **kwargs: Additional config parameters forwarded to the broker.
-
-    Returns:
-        An initialized broker instance.
-    """
-    from execution.brokers import BrokerConfig
-    from execution.brokers.paper import PaperBroker
-
-    config = BrokerConfig(**kwargs)
-
-    if broker_type == "paper":
-        return PaperBroker(config)
-
-    if broker_type == "ibkr":
-        from execution.brokers.ibkr import IBKRBroker
-
-        return IBKRBroker(config)
-
-    if broker_type == "ccxt":
-        from execution.brokers.ccxt_broker import CCXTBroker
-
-        return CCXTBroker(config)
-
-    msg = f"Unknown broker type: {broker_type!r}. Choose from: paper, ibkr, ccxt."
-    raise ValueError(msg)
-
-
-def _resolve_dsn(explicit: str | None) -> str:
-    """Resolve the PostgreSQL DSN for durable storage (BL-060).
-
-    Explicit ``--dsn`` wins; otherwise the first configured env var
-    (``DATABASE_URL`` → ``ORACLE_POSTGRES__DSN``).  Raises when nothing
-    is configured — durable storage was requested but no DSN exists,
-    and silently downgrading to memory would lose economic state.
-    """
-    from core.config.storage import find_dsn
-
-    if explicit:
-        return explicit
-    dsn = find_dsn()
-    if dsn is None:
-        raise ValueError(
-            "postgres storage requested but no DSN configured "
-            "(set DATABASE_URL or ORACLE_POSTGRES__DSN, or pass --dsn)"
-        )
-    return dsn
-
-
-def _get_order_manager(
-    broker_type: str = "paper",
-    broker_kwargs: dict[str, Any] | None = None,
-    risk_adapter: str = "paper",
-    instrument_id: str | None = None,
-    entry_price: Decimal | None = None,
-    contract_size: Decimal | None = None,
-) -> Any:
-    """Create a broker and OrderManager for the given broker type.
-
-    Wires a mandatory risk manager.  Risk adapter is selectable:
-
-    - ``paper`` (default): ``_PaperRiskAdapter`` — basic validation only,
-      safe for research / paper.
-    - ``propfirm``: ``PropFirmOrderRiskAdapter`` — full prop-firm
-      compliance, requires ``instrument_id``, ``entry_price`` and
-      ``contract_size`` to be provided so the governor can evaluate
-      the order against the loaded ``FirmProgramProfile``.
-
-    Live brokers are still disabled (paper-only G1-006).  Selecting
-    ``propfirm`` here wires the adapter into the OrderManager but
-    only functions correctly when the submitter also provides a
-    ``--stop-price`` (the adapter rejects orders without one).
-    """
-    from execution.order_manager.manager import OrderManager
-
-    broker = _get_broker(broker_type, **(broker_kwargs or {}))
-
-    risk: Any
-    if risk_adapter == "propfirm":
-        from policy.prop_firm.fixtures import TOPSTEP_TC_50K
-        from policy.prop_firm.governor import PropFirmRiskGovernor
-        from policy.prop_firm.order_risk import PropFirmOrderRiskAdapter
-
-        # Initial balance for the governor is the firm program's account
-        # size; the adapter itself updates the live balance via update().
-        governor = PropFirmRiskGovernor(
-            profile=TOPSTEP_TC_50K, initial_balance=float(TOPSTEP_TC_50K.account_size)
-        )
-        adapter = PropFirmOrderRiskAdapter(governor, replay_only=True)
-        if instrument_id is not None and entry_price is not None and contract_size is not None:
-            adapter.update_market(instrument_id, entry_price, contract_size)
-        risk = adapter
-    else:
-        risk = _PaperRiskAdapter()
-
-    return OrderManager(broker, risk_manager=risk)
-
-
-# ---------------------------------------------------------------------------
-# Command handlers
-# ---------------------------------------------------------------------------
-
-
-class _PaperRiskAdapter:
-    """Minimal risk adapter for paper-only CLI operations.
-
-    Performs basic validation (quantity > 0, non-empty instrument) but
-    does **not** enforce prop-firm rules, drawdown limits or contract
-    caps.  This is safe only for paper / research mode.
-
-    Will be replaced by ``PropFirmOrderRiskAdapter`` once market data
-    and contract specs are wired (G2/G4 gates).
-    """
-
-    async def check_order(self, request: Any) -> bool:
-        if request.quantity is not None and request.quantity <= 0:
-            return False
-        return bool(request.instrument_id)
 
 
 async def handle_trade_submit(args: argparse.Namespace) -> int:
-    """Submit an order via CLI.
+    """Submit one simulated market order to the durable paper account."""
+    import asyncpg
+    from pydantic import ValidationError
 
-    Usage:
-        oracle trade submit --instrument SPY --side buy --qty 100
-        oracle trade submit --instrument SPY --side buy --qty 100 --algo vwap
-        oracle trade submit --instrument SPY --side buy --qty 100 --price 450 --order-type limit
-        oracle trade submit --instrument SPY --side buy --qty 100 --dry-run
-        oracle trade submit --instrument SPY --side buy --qty 100 --broker ibkr
-    """
+    from core.domain.guard import ModeGuardError
+    from core.paper_execution_repository import PaperOrderConflictError, PaperStateError
+    from execution.application_service import (
+        PaperExecutionApplicationService,
+        open_paper_repository,
+    )
+    from execution.brokers.paper import PaperBroker
     from execution.order_manager.types import OrderRequest
 
     broker_type: str = getattr(args, "broker", "paper")
@@ -151,17 +28,28 @@ async def handle_trade_submit(args: argparse.Namespace) -> int:
         )
         return 2
 
-    req = OrderRequest(
-        instrument_id=args.instrument,
-        side=args.side,
-        quantity=Decimal(str(args.qty)),
-        order_type=args.order_type or "market",
-        price=Decimal(str(args.price)) if args.price else None,
-        time_in_force=args.time_in_force or "day",
-        execution_algo=args.algo,
-        algo_config=args.algo_config or {},
-        source="cli",
-    )
+    client_id = getattr(args, "client_order_id", None)
+    try:
+        req = OrderRequest(
+            **({"request_id": client_id} if client_id is not None else {}),
+            instrument_id=args.instrument,
+            side=args.side,
+            quantity=Decimal(str(args.qty)),
+            order_type=args.order_type or "market",
+            price=Decimal(str(args.price)) if args.price is not None else None,
+            time_in_force=args.time_in_force or "day",
+            stop_price=(
+                Decimal(str(args.stop_price))
+                if getattr(args, "stop_price", None) is not None
+                else None
+            ),
+            execution_algo=args.algo,
+            algo_config=args.algo_config or {},
+            source="cli",
+        )
+    except (ValidationError, ArithmeticError):
+        print("Invalid order arguments.")
+        return 2
 
     if args.dry_run:
         msg = f"DRY RUN: {req.side} {req.quantity} {args.instrument}"
@@ -171,64 +59,87 @@ async def handle_trade_submit(args: argparse.Namespace) -> int:
         print(msg)
         return 0
 
-    risk_adapter = getattr(args, "risk_adapter", "paper")
-    mgr = _get_order_manager(broker_type, risk_adapter=risk_adapter)
-    result = await mgr.submit(req)
-    print(f"Order {'REJECTED' if result.status == 'rejected' else 'SUBMITTED'}: {result.order_id}")
+    if getattr(args, "risk_adapter", "paper") != "paper":
+        print("Only the bounded paper risk adapter is enabled for CLI paper submissions.")
+        return 2
+    if not client_id or not client_id.strip() or len(client_id) > 128:
+        print("Pass a stable --client-order-id (1–128 characters) for this order and its retries.")
+        return 2
+
+    raw_price = getattr(args, "reference_price", None)
+    prices = {req.instrument_id: Decimal(str(raw_price))} if raw_price is not None else {}
+    try:
+        async with open_paper_repository(readonly=False) as repository:
+            service = PaperExecutionApplicationService(PaperBroker(), repository=repository)
+            receipt = await service.submit(req, reference_prices=prices)
+    except PaperOrderConflictError:
+        print("Paper order REJECTED: client order id already belongs to a different request.")
+        return 1
+    except (ModeGuardError, PaperStateError) as exc:
+        print(f"Paper submission blocked: {exc}")
+        return 2
+    except (asyncpg.PostgresError, OSError, TimeoutError):
+        print("Paper submission unavailable. Retry with the same --client-order-id.")
+        return 2
+
+    result = receipt.order
+    print(f"Paper order {result.status.upper()}: {result.order_id or client_id}")
     if result.error:
-        print(f"  Error: {result.error}")
-    return 0 if result.status in ("submitted", "filled") else 1
+        print(f"  {result.error}")
+    if receipt.replayed:
+        print("  Existing receipt returned.")
+    for fill in receipt.fills:
+        print(f"  Paper fill: {fill.quantity} {req.instrument_id} @ {fill.price}")
+    return 0 if result.status == "filled" else 1
 
 
-async def handle_trade_list(args: argparse.Namespace) -> int:
-    """List open orders."""
-    broker_type: str = getattr(args, "broker", "paper")
-    mgr = _get_order_manager(broker_type)
-    orders = await mgr.open_orders()
-    if not orders:
-        print("No open orders")
-        return 0
-    for o in orders:
-        print(f"  {o.order_id[:8]} | {o.side} {o.quantity} {o.instrument_id} | {o.status}")
+async def _read_paper_orders(order_id: str | None = None) -> int:
+    from uuid import UUID
+
+    import asyncpg
+
+    from core.domain.guard import ModeGuardError
+    from core.paper_execution_repository import PaperStateError
+    from execution.application_service import open_paper_repository
+
+    try:
+        parsed = UUID(order_id) if order_id is not None else None
+    except ValueError:
+        print("Invalid paper order id")
+        return 1
+    try:
+        async with open_paper_repository() as repository, repository.account_transaction() as tx:
+            rows = await tx.orders(parsed)
+    except (ModeGuardError, PaperStateError) as exc:
+        print(f"Paper operation blocked: {exc}")
+        return 2
+    except (asyncpg.PostgresError, OSError, TimeoutError):
+        print("Paper operation unavailable.")
+        return 2
+    if not rows:
+        print("Paper order not found" if parsed else "No paper orders")
+        return int(parsed is not None)
+    for row in rows:
+        print(
+            f"{row['order_id']} | {row['side']} {row['quantity']} "
+            f"{row['instrument_id']} | {row['status']} @ {row['avg_fill_price']}"
+        )
     return 0
 
 
-async def handle_trade_cancel(args: argparse.Namespace) -> int:
-    """Cancel an order by internal ID."""
-    broker_type: str = getattr(args, "broker", "paper")
-    mgr = _get_order_manager(broker_type)
-    ok = await mgr.cancel(args.order_id)
-    if ok:
-        print(f"Cancelled: {args.order_id}")
-        return 0
-    print(f"Order not found or already filled: {args.order_id}")
-    return 1
+async def handle_trade_list(_args: argparse.Namespace) -> int:
+    return await _read_paper_orders()
+
+
+async def handle_trade_cancel(_args: argparse.Namespace) -> int:
+    print("The simulated market-order path does not support cancellation.")
+    return 2
 
 
 async def handle_trade_status(args: argparse.Namespace) -> int:
-    """Check order status by internal ID."""
-    broker_type: str = getattr(args, "broker", "paper")
-    mgr = _get_order_manager(broker_type)
-    await mgr.reconcile()
-    order = mgr.get_order(args.order_id)
-    if order is None:
-        print(f"Order not found: {args.order_id}")
-        return 1
-    print(f"Order ID:   {order.order_id}")
-    print(f"Side:       {order.side.value}")
-    print(f"Quantity:   {order.quantity}")
-    print(f"Instrument: {order.instrument_id}")
-    print(f"Status:     {order.status.value}")
-    print(f"Filled:     {order.filled_quantity}")
-    if order.avg_fill_price is not None:
-        print(f"Avg Price:  {order.avg_fill_price}")
-    return 0
+    return await _read_paper_orders(args.order_id)
 
 
-async def handle_trade_kill(args: argparse.Namespace) -> int:
-    """Cancel ALL open orders."""
-    broker_type: str = getattr(args, "broker", "paper")
-    mgr = _get_order_manager(broker_type)
-    count = await mgr.kill_all()
-    print(f"Cancelled {count} open order(s)")
-    return 0
+async def handle_trade_kill(_args: argparse.Namespace) -> int:
+    print("The simulated market-order path does not implement a kill switch.")
+    return 2

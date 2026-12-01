@@ -69,14 +69,10 @@
 - [x] G3-013 PG ledger production ✅
 - [x] G3-014 Periodic reconcile ✅
 - [~] G3-017 Recovery idempotency dopo restart (in progress; merge commit ffe91b4)
-- [x] **BL-060** P2 — CLI default `--storage=postgres` quando DATABASE_URL presente
-  in .env. ✅ DONE 2026-08-21. `core/config/storage.py::resolve_storage_default()`
-  (env > .env, DATABASE_URL → ORACLE_POSTGRES__DSN); wired in
-  `run_g6_wp2_paper_sessions.py` e `run_regime_paper_smoke.py`; esplicito
-  `--storage memory` vince sempre; fallback memory con warning esplicito.
-  `_resolve_dsn` in `apps/cli/trade_commands.py` fallisce loud se postgres
-  richiesto senza DSN. 14 test (`tests/unit/test_storage_default.py`),
-  connettività PostgresLedger verificata sul DSN di default.
+- [x] **BL-060** P2 — Il precedente autodetect dello storage è stato superato.
+  La CLI paper richiede `ORACLE_PAPER_POSTGRES_DSN` nell’ambiente del processo;
+  l’API richiede una distinta identità `ORACLE_PAPER_READ_DSN`. Nessun fallback
+  a `.env`, a un DSN generico o allo storage in-memory per il paper operativo.
 
 ## G4 Hard risk non bypassabile
 
@@ -671,8 +667,9 @@ Obiettivo: validare 3 lane su dati free prima di spendere budget per architettur
 ### Paper trading end-to-end + G5 re-qualifica (BL-726..737, sessione 2026-09-02)
 
 > 🟢 **ESEGUITO 2026-09-02** (working tree, commit unico pendente):
-> BL-726 ✅ (prereg + manifest sha256 + loader), BL-727 ⬜ (da eseguire
-> su tree pulito dopo il commit), BL-728 ⬜, BL-729 ✅ (store SQLite WAL
+> BL-726 ✅ (prereg + manifest sha256 + loader), BL-727 ✅ eseguito ma
+> **REJECTED_TREE_INTEGRITY** (nessuna promozione), BL-728 ⬜, BL-729 ✅
+> (store SQLite WAL
 > idempotente), BL-730 ✅ (runner always-on + CLI + config), BL-731 ✅
 > (unit systemd + timer in `ops/systemd/`, installazione via runbook),
 > BL-732 ⬜ (bloccata da BL-727 APPROVED + gap vol-target BL-505e),
@@ -902,3 +899,85 @@ costruisce nulla attorno a zero edge. Le finestre tail sono riportate SEMPRE.
 - I task P1 sono sequenziali. I P2/P3 sono paralleli dove indipendenti.
 - Una volta passati a G6-WP2 verde, si procede con G6-WP3 shadow → G7
   cert firm → G8 → poi mutageno gates G10→G14.
+
+## Oracle Intel Bridge — BL-746..750 (2026-11-27)
+
+> Lato consumo delle corsie OSINT pianificate in
+> `oracle-intel/docs/ROADMAP-IG.md` (fasi IG0-exit..IG5, backlog OI-BL-001..027).
+> Il contratto ponte (`ShockSignal` → `AdvisorySignal`, tier T0-T4, ladder
+> Shadow → Risk Veto → Alpha) è già congelato nel bridge doc di oracle-intel:
+> questi item NON alterano la forma, aggiungono il consumo e le protezioni
+> richieste dall'integrazione. Nessuna corsia intel influenza sizing finché
+> IG2 (credibility calibrata) non è chiuso.
+
+- [x] **BL-746** P1 — Consumer `AdvisorySignal` (IG5 bridge, lato trading):
+  struct msgspec/Pydantic frozen con i campi minimi del bridge doc
+  (`signal_id, cluster_id, verify_state, verify_score, source_credibility,
+  novelty_score, direction, half_life_sec, expires_at_ns, assets[]` con
+  `expected_sign` per-asset), decode da `intel.shock.<asset>` con validazione
+  ranges e scarto silenzioso vietato (DLQ + counter).
+  Accettazione: snapshot frozen golden + tripwire field-set come per
+  `ShockSignal`; test su segnale scaduto (`expires_at_ns` passato) → scarto
+  conteggiato; test su `executable == false` per tutti gli asset →
+  `DEFERRED_TO_OPEN`; nessun percorso di consumo senza schema_version
+  compatibile.
+  **DONE (feat/intel-shadow-bridge, shadow-only):** `core/events/intel_bridge.py`
+  (`AdvisorySignal` Pydantic frozen + tripwire field-set), consumer con dedup
+  `signal_id` LRU+TLL pre-gate (fan-out N copie → 1 decisione), poison ring
+  consumer-side (niente publish su INTEL_DLQ: one-way contract), runner NATS
+  `core/events/intel_shadow_runner.py` (durable `trading`, ack/term, degrada
+  senza mai bloccare). Fixtures frozen: `tests/fixtures/bridge_snapshots.json`.
+  Test: `test_intel_bridge.py` (17), `test_intel_shadow_runner.py` (6).
+  NOTA decode: `QuoteSnapshot` produttore ammette bid/ask/mid/spread/staleness
+  `None` su sessione CLOSED — lo specchio consume-side è `float | None` e il
+  gate tratta `staleness None` come defer, non come dato valido.
+- [x] **BL-747** P1 (shadow scope) — Confluence gating come policy consumo
+  (#18): un `AdvisorySignal` influenza sizing/veto solo se (a) `T0_PRIMARY`
+  con `INSTITUTIONAL_CONFIRMED`, oppure (b) due `independence_group` distinti
+  concordi sulla stessa entità entro la finestra di half-life.
+  Accettazione: test che un segnale T1/T2 isolato NON modifica sizing;
+  test che due gruppi indipendenti concordi lo abilitano; il gate è policy
+  nel risk path, non nel consumer.
+  **DONE (parte consumo, BL-747):** `IntelAdvisoryGate` in
+  `core/events/intel_bridge.py` — ordine di valutazione pre-registrato
+  (expiry → quote hygiene defer → update-rule novelty 0 → domain routing
+  `PROP_CME`/`DIRECT_EQUITY_ETF`/`CRYPTO_PERP`, `PREDICTION_MKT` ignorato →
+  per-asset view con `expected_sign×edge_weight`, MAI `direction` scalare).
+  Confidence cap per `verify_state`: `CORROBORATED` 0.5, `INSTITUTIONAL_CONFIRMED`
+  1.0. `advisory_multiplier` pinnato a 1.0 (shadow). Il collegamento al risk
+  path è esplicitamente FUORI scope finché la promotion ladder non passa
+  Shadow → Risk Veto.
+- [x] **BL-748** P2 (measurement scope) — Markout e promotion evidence per
+  corsia (#27 di ROADMAP-IG): ogni vertical intel registrato nel Research
+  Memory con markout pre-registrato (1m/5m/1h/1d) calcolato sull'archivio PIT
+  di oracle-intel; accettazione: report markout per vertical, corsia senza
+  markout positivo bloccata sotto Risk Veto; `PREDICTION_MKT` mai nel sizing
+  equity.
+  **DONE (misurazione, pre-registrazione orizzonti 15m/1h/4h/1d/5d):**
+  `core/events/intel_markout.py` — `IntelSignalOutcomeEvent` su
+  `oracle.intel.outcome.v1` (mai su `INTEL_*`), `PricePoint` PIT
+  no-lookahead (prima quotazione a o dopo l'istante target), `price_t0` solo
+  da quote `executable=True`, righe unmeasured visibili per quote CLOSED,
+  lordo vs netto (costi round-trip bps per venue), summary deterministico
+  per `{event_type|verify_state|horizon}`. Test:
+  `test_intel_markout.py` (9, incl. e2e consumer→markout con fan-out 3
+  copie → 1 solo set di righe). Report su archivio PIT reale e la voce
+  "corsia senza markout positivo bloccata" restano per la fase Risk Veto.
+- [ ] **BL-749** P2 — Pesi per-regime lato consumo (#19): pesi corsia↔regime
+  stimati SOLO su replay archivio, aggiornati a fine sessione (mai
+  intra-sessione); accettazione: report sensitività pesi, configurazione
+  versionata con digest (stile OI-ADR-015), fallback a pesi neutri se
+  l'archivio è <90 giorni.
+- [x] **BL-750** P3 (bridge scope) — Armadio anticagione: watchdog di
+  coerenza bridge — job periodico che verifica che ogni `AdvisorySignal`
+  consumato sia presente nell'archivio intel (per `signal_id`) e che i
+  contatori DLQ del consumer siano coerenti con i segnali scartati;
+  accettazione: mismatch → alert e sospensione automatica del consumo
+  (fail-closed), runbook aggiornato.
+  **DONE (fail-closed bridge watchdog):** `BridgeWatchdog` in
+  `core/events/intel_bridge.py` — disconnessione NATS, feed stale
+  (>6h default), poison/`schema_version` incompatibile → `degraded` con
+  `advisory_multiplier = 1.0` (neutro) + alert una sola volta per transizione
+  (no storm), mai eccezioni verso il motore core. Runbook di esercizio e la
+  verifica d'archivio per `signal_id` (coerenza DLQ vs archivio) restano per
+  la fase Risk Veto.

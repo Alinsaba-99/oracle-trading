@@ -13,10 +13,12 @@ Rules frozen here:
 * ``market`` imports only ``core``.
 * ``execution`` imports only ``core`` and ``application`` (contracts).
 * ``application`` imports nothing first-party (pure contracts).
+* ``intel_bridge`` may read core configuration; it never reaches execution or policy.
 * ``research/orchestration/audit`` are leaf placeholders today.
 
 Remaining known exceptions (tracked, not silently allowed):
 
+* analytics -> application (shared decision/order contracts)
 * analytics -> execution (qualification parity + MetaApi provider, lazy)
 * analytics -> policy (prop-firm challenge simulation)
 * policy -> execution (OrderRequest adapter in order_risk.py)
@@ -45,6 +47,7 @@ FIRST_PARTY = {
     "core",
     "execution",
     "genetics",
+    "intel_bridge",
     "market",
     "orchestration",
     "policy",
@@ -59,12 +62,14 @@ ALLOWED: dict[str, set[str]] = {
     "research": set(),
     "orchestration": set(),
     "alerting": {"core"},  # Lazy-imports core.logging for the structlog bridge.
+    "intel_bridge": {"core"},
     "market": {"core"},
     "execution": {"core", "application"},
     "policy": {"execution"},  # TODO(P2): OrderRequest port in application/contracts
     "analytics": {
         "core",
         "market",
+        "application",  # Shared contracts consumed by strategy adapters.
         "policy",
         "genetics",
         # TODO(P2): qualification parity port + MetaApi provider relocation

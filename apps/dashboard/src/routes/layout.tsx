@@ -6,7 +6,9 @@ import { cn } from '@/lib/utils'
 const navItems = [
   { path: '/', label: 'Dashboard', icon: '◉' },
   { path: '/trades', label: 'Trades', icon: '⇄' },
+  { path: '/paper', label: 'Conto paper', icon: '▤' },
   { path: '/ga', label: 'GA', icon: '◈' },
+  { path: '/intel', label: 'Intel', icon: '⌁' }
 ]
 
 export function Layout() {
@@ -30,6 +32,11 @@ export function Layout() {
         case 'g':
         case '3':
           navigate('/ga')
+          break
+        case 'i':
+        case '4':
+        case '5':
+          navigate('/intel')
           break
       }
     }
@@ -81,7 +88,7 @@ export function Layout() {
         </nav>
         <div className="p-3 border-t border-border hidden lg:block">
           <div className="text-[10px] text-muted-foreground text-center">
-            <kbd className="px-1 py-0.5 rounded bg-muted">1</kbd> <kbd className="px-1 py-0.5 rounded bg-muted">2</kbd> <kbd className="px-1 py-0.5 rounded bg-muted">3</kbd> navigate
+            <kbd className="px-1 py-0.5 rounded bg-muted">1</kbd> <kbd className="px-1 py-0.5 rounded bg-muted">2</kbd> <kbd className="px-1 py-0.5 rounded bg-muted">3</kbd> <kbd className="px-1 py-0.5 rounded bg-muted">4</kbd> navigate
           </div>
         </div>
       </aside>

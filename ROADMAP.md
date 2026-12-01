@@ -124,12 +124,12 @@ Un gate torna REGRESSED quando cambia uno dei seguenti elementi:
 
 ## 4. Confini non negoziabili
 
-- LLM ed ElizaOS sono intelligence e decision support, mai execution authority.
+- LLM e segnali `oracle-intel` sono decision support, mai execution authority.
 - Nessun output LLM può essere inviato direttamente a un broker.
 - Ogni ordine passa da modalità operativa, rule profile, risk kernel e OMS.
 - Il ledger riconciliato è la fonte autorevole per account e posizioni.
 - NATS è trasporto; non è fonte autorevole di ordini, fill o saldo.
-- Redis è cache; una perdita Redis non può perdere stato economico.
+- Le cache sono ricostruibili e non contengono stato economico autorevole.
 - Un dato mancante, stale o non verificabile produce NO_TRADE, PAUSE o FLATTEN.
 - Replay, paper, shadow, evaluation e funded sono ambienti e credenziali separati.
 - Nessun profilo prop-firm incompleto o scaduto può essere AUTO_SUPPORTED.
@@ -150,7 +150,7 @@ economics.
 
 ### I — Intelligence con feedback loop (Mutageno Core)
 
-Investment Committee, LLM gateway, Eliza scouts, memoria, debate, GA,
+Investment Committee, LLM gateway, memoria, debate, GA,
 meta-optimizer, strategy catalog, signal blender, evolution loop.
 Questi moduli possono migliorare decision quality soltanto dopo aver rispettato
 i confini S e D.
@@ -227,7 +227,7 @@ Il sistema **non è statico**: impara, muta, elimina:
 - **Multi-Timeframe Regime Detection**: il regime su 1d vs 1h può essere
   diverso — ogni timeframe ha la propria classificazione.
 - **Investment Committee LLM**: output strutturato, versionato, scadibile.
-- **ElizaOS scouts**: observation firmate, read-only.
+- **Oracle Intel**: segnali esterni in osservazione shadow, privi di autorità esecutiva.
 
 ### O — Operations e UI, trasversale
 
@@ -488,7 +488,7 @@ Le lane seguenti non possono bloccare G2-G4 e non acquisiscono autorità:
 | Lane | Entry | Gate proprio |
 |---|---|---|
 | Investment Committee LLM | G1 | output strutturato, versionato, scadibile e riproducibile |
-| ElizaOS scouts | G1 + provenance G2 | observation firmate, read-only, allowlist e injection defense |
+| Oracle Intel | Osservazione passiva | flusso unidirezionale, nessun ordine e nessun impatto sul sizing |
 | Debate e memory | G5 | beneficio incrementale misurato OOS, nessun simulated reward presentato come reale |
 | Genetic research | G5 | holdout intatto, compute budget e promotion policy |
 | Dashboard | G0 | legge API/ledger autorevoli, nessuna ricostruzione operativa da file locali |
@@ -502,13 +502,13 @@ G3 → G6
 G4 → G6
 G5 → G6 → G7 → G8 → G9
 
-G1 → I[LLM ed Eliza read-only]
+G1 → I[LLM read-only]
 G5 → R[GA e research avanzata]
 I → G6
 R → G7
 ```
 
-LLM, Eliza e GA possono essere rimossi senza rendere insicuro il control plane.
+LLM e GA possono essere rimossi senza rendere insicuro il control plane.
 Non vale il contrario.
 
 ## 9. Sequenza minima aggiornata
@@ -526,13 +526,13 @@ G11 → G12 (Meta-Optimizer real-time)
 G12 → G13 (Evolution Loop automatico)
 G13 → G14 (Edge Discovery autonomo)
 
-G1 → I[LLM ed Eliza read-only]
+G1 → I[LLM read-only]
 G5 → R[GA e research avanzata]
 I → G6
 R → G7
 ```
 
-LLM, Eliza e GA possono essere rimossi senza rendere insicuro il control plane.
+LLM e GA possono essere rimossi senza rendere insicuro il control plane.
 Non vale il contrario.
 
 ## 10. Mutageno Gates — G10 → G14
@@ -857,7 +857,7 @@ per l'inventario fonti verificate.
 | 3 | Composite Lane B vs Legacy AND su SimFin real 185 tickers | ✅ DONE 2026-08-17 | Sharpe 0.93 vs 0.25, alpha +59% vs -32%. Composite adottato come default `use_composite=True`. `docs/reports/lane-b-composite/2026-08-17-compare.md` |
 | 4 | Paper trading orchestrator (signal→order→fill, slippage ledger) | ✅ MVP DONE 2026-08-17 → 🟢 runner always-on BL-730 (2026-09-02) | `execution/paper_orchestrator.py` + 14 test; loop completo `execution/runner.py` + store durevole BL-729 + alerting BL-733/734 + unit systemd BL-731 (`ops/systemd/`) + runbook `docs/runbooks/paper-trading.md` |
 | 5 | Docs update (ADR-020 + ROADMAP Opzione C + BACKLOG items) | ✅ DONE 2026-08-17 | questo ADR-020 + sezione ROADMAP §13 + BACKLOG BL-OPC-1..5 |
-| 6 | Backfill IBKR paper 1m cron (ES/NQ/GC/CL going forward) | 🟡 MVP DONE 2026-08-17 → 🟢 unit+timer pronte BL-731 (2026-09-02) | `scripts/backfill_1m_ibkr_paper.py` validato; unit systemd `ops/systemd/oracle-backfill.{service,timer}` (installazione: vedi runbook); futures = expiry resolution TODO (BL-OPC-6) |
+| 6 | Backfill IBKR paper 1m cron (ES/NQ/GC/CL going forward) | 🟡 MVP DONE 2026-08-17 → 🟢 unit+timer pronte BL-731 (2026-09-02) | `scripts/backfill_1m_ibkr_paper.py` validato; unit systemd `ops/systemd/oracle-ibkr-backfill.{service,timer}` (installazione: vedi runbook); futures = expiry resolution TODO (BL-OPC-6) |
 
 **Verdetto intermedio Opzione C (aggiornato 2026-08-18):**
 - Lane B composite **edge reale confermato** (Sharpe 0.93, alpha +59%) —
@@ -924,3 +924,47 @@ Fonte: ricerca a fonti primarie in
    conservativa dello sprint (sotto DLL 5% / trailing 4%), NON soglia ADR.
 5. **Prereg invariato**: parametri frozen dalla letteratura PRIMA del run;
    soglie gauntlet identiche a Sprint 1/2; risultati negativi committati.
+
+## 16. Direttive Oracle Intel — corsie OSINT (2026-11-27)
+
+Fonte: proposta "20 soluzioni & strategie innovative" (2026-11-27) integrata
+nella roadmap del sibling repo `oracle-intel`
+([`docs/ROADMAP-IG.md`](../oracle-intel/docs/ROADMAP-IG.md), fasi
+IG0-exit→IG5, backlog OI-BL-001..027) e nel BACKLOG lato consumo
+(BL-746..750).
+
+1. **Le corsie sono il cambio di canale richiesto da S0, non un moltiplicatore
+   di rendimento.** Meccanismi non price-based (insider Form 4, outage,
+   AIS, positioning, mercati predittivi) sono la direzione indicata dalle
+   direttive Renaissance-parity §2 per alzare SR(N) sopra la saturazione
+   misurata. Non cambiano gate, soglie né promotion ladder.
+2. **Ordine di attivazione per costo di integrazione e rischio di autoinganno,
+   non per spettacolarità.** IG1 = collector strutturali già in catalogo
+   (EDGAR, status page) + AIS/ADS-B; IG2 = testo, Polymarket/Kalshi,
+   credibility calibration; IG3 = deep feature-only (satellite, arXiv,
+   brevetti); IG4 = pesi per-regime. Nessuna corsia nuova finché IG0-exit
+   non è firmato (chaos/CI/ primo commit su main).
+3. **Il contratto ponte non cambia.** `ShockSignal` → `AdvisorySignal`, tier
+   T0-T4, ladder Shadow → Risk Veto → Alpha, `InfoPriceDivergenceGate` con
+   freshness/expiry/domain restano quelli congelati nel bridge doc di
+   oracle-intel. La confluence gating (#18) diventa policy lato consumo
+   (BL-747): T0 confermato oppure due independence_group concordi, altrimenti
+   il segnale non tocca il sizing.
+4. **Le protezioni proposte sono già ADR di oracle-intel**: doppia marcatura
+   temporale = OI-ADR-002; controlli di integrità = OI-ADR-007 (watchdog
+   fail-closed per sessione); correlazione intelligente = independence_group
+   + cluster dedup + anchoring basket OI-ADR-013; filtri liquidità =
+   `QuoteSnapshot.executable` derivato e `PREDICTION_MKT` fuori dal sizing
+   equity; riallineamento corsie = la mappa corsia→fase di ROADMAP-IG §1.
+5. **Anti-autoinganno intel**: nessuna corsia entra nello scoring senza
+   credibility calibrata (IG2), markout pre-registrato positivo (BL-748) e
+   ladder rispettata. Il numero di corsie attive non è una metrica; lo è la
+   frazione di segnali che supera il veto migliorando il DD senza degradare
+   Sharpe netto. Sprint IG1 con kill criteria: 4 settimane, altrimenti stop
+   e analisi cause, non aggiunta di corsie.
+6. **Rischi riconosciuti**: corsie a bassa frequenza (AIS, hiring, brevetti)
+   hanno few-shot evaluation per costruzione — la promozione richiede finestre
+   PIT lunghe e markout conservativi; i feed social senza filtro bot-farm
+   (OI-BL-015) restano esclusi dallo scoring; le corsie deep (IG3) non
+   emettono mai `ShockSignal` operativo, producono solo feature per la
+   factory edge.

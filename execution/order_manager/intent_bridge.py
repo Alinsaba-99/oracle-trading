@@ -1,4 +1,4 @@
-"""Safe boundary from LLM-authored trade intents to OMS requests."""
+"""Safe boundary from explicitly composed PAPER intents to OMS requests."""
 
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from execution.order_manager.types import OrderRequest
 class TradeIntentBridge:
     """Compile approved intents into requests without submitting them.
 
-    Replay and shadow plans never create executable requests. Paper and live
-    requests still have to pass the OrderManager's deterministic risk gate.
+    Only PAPER requests are rendered. Desk proposals are not trade intents;
+    the deterministic OrderManager risk gate still applies to any request.
     """
 
     def to_order_request(self, intent: TradeIntent, mode: TradingMode) -> OrderRequest | None:
-        if mode in {TradingMode.REPLAY, TradingMode.SHADOW}:
+        if mode is not TradingMode.PAPER or not isinstance(intent, TradeIntent):
             return None
 
         order_type = "market" if intent.execution.order_style is OrderStyle.MARKET else "limit"
@@ -46,6 +46,6 @@ class TradeIntentBridge:
                 "max_slippage_bps": intent.execution.max_slippage_bps,
                 "action": intent.action.value,
             },
-            source="llm_fund_manager",
+            source="paper_strategy",
             strategy_id=intent.decision_id,
         )

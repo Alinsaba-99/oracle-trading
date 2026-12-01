@@ -1,0 +1,25 @@
+{
+  "schema_version": "oracle-dataset-pin-v1",
+  "provider": "Yahoo Finance via yfinance",
+  "provider_symbol": "SPY",
+  "retrieved_at": "2026-11-27T21:07:32.521137+00:00",
+  "pinned_at": "2026-11-27T21:07:32.521137+00:00",
+  "pinned_by": "BL-PIN-SPY-2026-11-28",
+  "dataset": "SPY_1d_cash_raw",
+  "source": "yfinance Ticker.history(period='max', auto_adjust=False)",
+  "pinned_file": "data/pinned/SPY_1d_cash_raw.parquet",
+  "sha256": "ca22f783aef7440982c3735c7ce1aa44932bd34792683e3437def5ebef6f8af3",
+  "rows": 8516,
+  "first_timestamp": "1993-01-29 00:00:00+00:00",
+  "last_timestamp": "2026-11-27 00:00:00+00:00",
+  "rationale": "Raw unadjusted OHLC for CASH-lane simulated fills (EF-002 and successors). The curated lake is auto_adjust=True and rewrites history at every dividend, so it cannot serve as a fill reference.",
+  "limitations": [
+    "Yahoo raw daily bars are exchange-consolidated session OHLC; the opening print is not a guaranteed fill.",
+    "Volume is raw (unadjusted) \u2014 Yahoo semantics.",
+    "Historical session list == bars present; no separate ARCX vintage calendar is pinned (operational calendar is a live runner concern)."
+  ],
+  "uses": [
+    "docs/research/prereg/EF-002-spy-cash-draft.md and successors"
+  ],
+  "consumer_instructions": "Do not refresh in place. A new vintage requires a new pin (new pinned_by) and re-approval of any preregistration referencing the old pin."
+}

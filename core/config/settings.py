@@ -21,15 +21,8 @@ class QuestDBSettings(BaseModel):
 
 
 class PostgresSettings(BaseModel):
-    dsn: str = Field(default="postgresql://oracle:oracle@localhost:5432/oracle")
     pool_size: int = Field(default=10, ge=1)
     timeout: float = Field(default=5.0, ge=0)
-
-
-class PluginSettings(BaseModel):
-    enabled: bool = True
-    paths: list[str] = Field(default=["plugins"])
-    auto_discover: bool = True
 
 
 class AnalyticsSettings(BaseModel):
@@ -54,12 +47,12 @@ class BacktestSettings(BaseModel):
 
 
 class OracleSettings(BaseSettings):
-    """Root settings. Loaded from defaults -> YAML -> env vars."""
+    """Root settings use process env; a dotenv file must be supplied explicitly."""
 
     model_config = SettingsConfigDict(
         env_nested_delimiter="__",
         env_prefix="ORACLE_",
-        env_file=".env",
+        env_file=None,
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -72,6 +65,5 @@ class OracleSettings(BaseSettings):
     nats: NATSSettings = NATSSettings()
     questdb: QuestDBSettings = QuestDBSettings()
     postgres: PostgresSettings = PostgresSettings()
-    plugins: PluginSettings = PluginSettings()
     analytics: AnalyticsSettings = AnalyticsSettings()
     backtest: BacktestSettings = BacktestSettings()

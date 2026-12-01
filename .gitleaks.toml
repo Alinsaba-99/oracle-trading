@@ -30,6 +30,15 @@ description = "Broker account password"
 regex = '''(?i)(?:PASSWORD|PASS|SECRET)(?:['\"\s]*(?:=|:)\s*['\"]?)([a-zA-Z0-9!@#$%^&*()_+]{8,})'''
 tags = ["broker", "credentials"]
 
+# This psql token expands a per-run fixture variable; it is not a SQL literal.
+# Both the exact source line and file must match. All other matches of this
+# rule, including literal assignments in the same file, remain blocking.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^ops/test_database_roles\.sql$''']
+regexTarget = "line"
+regexes = ['''^CREATE ROLE oracle_intel_shadow_writer LOGIN PASSWORD :'password';$''']
+
 [allowlist]
 description = "Allowlisted files and patterns"
 # Le regex di allowlist vengono matchate sulla riga intera (non solo sul

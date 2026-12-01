@@ -25,7 +25,7 @@ from genetics.islands import IslandManager, PopulationStats
 if TYPE_CHECKING:
     import polars as pl
 
-    from core.domain.experiment import ExperimentRegistry
+    from analytics.research.experiment_log import ExperimentRegistry
     from genetics.fitness.evaluator import WalkForwardConfig
 
 
@@ -71,7 +71,6 @@ class GAConfig:
     signal_type: str = "genome"
     checkpoint_dir: str = "checkpoints/"
     min_trades: int = 10
-    use_pybroker: bool = False
     seed_genomes: list[dict[str, float | int | str]] | None = None
 
 
@@ -231,7 +230,6 @@ class GeneticEngine:
                 registry=registry,
                 signal_factory=signal_factory,
                 min_trades=self.config.min_trades,
-                use_pybroker=self.config.use_pybroker,
             )
 
             # ── Process pool for parallel island execution ────────────

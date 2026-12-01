@@ -31,14 +31,22 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
+from application.contracts import OrderIntent
+from execution.application_service import PaperExecutionApplicationService
 from execution.brokers.paper import PaperBroker
-from execution.brokers.types import BrokerFill, BrokerOrder
+from execution.brokers.types import BrokerFill
+from execution.order_manager.types import OrderRequest
+from execution.order_risk import PaperOrderRiskAdapter
+
+# Compatibility with the original module-level import.
+__all__ = ["FillCallback", "OrderIntent", "PaperOrchestrator", "SlippageLedger", "SlippageRecord"]
 
 #: Signature of the optional ``run_once`` callback. Receives the
 #: originating intent, the broker fill, and the computed slippage in
@@ -50,35 +58,6 @@ FillCallback = Callable[["OrderIntent", BrokerFill, int], None]
 def _get_logger() -> logging.Logger:
     """Module-level logger; lazy import keeps stdlib only at module load."""
     return logging.getLogger("oracle.execution.paper_orchestrator")
-
-
-@dataclass(frozen=True)
-class OrderIntent:
-    """One signal-emitted order intent.
-
-    Attributes
-    ----------
-    instrument_id : str
-        Ticker / contract id (e.g. "SPY", "ES=1FUT").
-    side : str
-        "buy" | "sell".
-    quantity : Decimal
-        Number of shares / contracts.
-    backtest_price : Decimal
-        The entry price assumed by the backtest when this signal was generated.
-        Used as the reference for slippage computation.
-    strategy : str
-        Strategy name (e.g. "lane_b_composite", "lane_d_vrp").
-    meta : dict
-        Free-form metadata (signal_score, screen_date, etc).
-    """
-
-    instrument_id: str
-    side: str
-    quantity: Decimal
-    backtest_price: Decimal
-    strategy: str = ""
-    meta: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -144,9 +123,20 @@ class PaperOrchestrator:
     loop (cron / systemd / sleep) is layered on top in a future iteration.
     """
 
-    def __init__(self, broker: PaperBroker, ledger: SlippageLedger) -> None:
+    def __init__(
+        self,
+        broker: PaperBroker,
+        ledger: SlippageLedger,
+        *,
+        execution_service: PaperExecutionApplicationService | None = None,
+    ) -> None:
         self.broker = broker
         self.ledger = ledger
+        # Legacy single-shot callers also use the shared risk→OMS→broker path.
+        # The long-running runner injects its configured service explicitly.
+        self.execution_service = execution_service or PaperExecutionApplicationService(
+            broker, PaperOrderRiskAdapter(reference_equity=Decimal("100000"), allow_short=True)
+        )
 
     async def run_once(
         self,
@@ -171,48 +161,61 @@ class PaperOrchestrator:
         Returns the list of fills produced.
         """
         fills: list[BrokerFill] = []
+        durable = self.execution_service.durable
+        if durable and any(not (intent.intent_id or "").strip() for intent in intents):
+            raise ValueError("Durable paper strategy intents require stable intent_id values")
         for intent in intents:
             price = market_prices.get(intent.instrument_id)
-            if price is None:
-                # Skip — no market price available for this instrument.
+            if price is None or not price.is_finite() or price <= 0:
                 continue
-            await self.broker.on_price_update(price)
-            order = BrokerOrder(
-                broker_order_id="",
-                local_order_id="",
-                namespaced_id="",
+
+            positions = None
+            if not durable:
+                positions = {p.instrument_id: p.quantity for p in await self.broker.positions()}
+            request = OrderRequest(
+                request_id=intent.intent_id or str(uuid4()),
                 instrument_id=intent.instrument_id,
                 side=intent.side,
                 quantity=intent.quantity,
                 order_type="market",
+                source="paper_strategy",
+                strategy_id=intent.strategy,
             )
-            broker_id = await self.broker.submit_order(order)
-            new_fills = await self.broker.get_fills()
-            for fill in new_fills:
-                if fill.broker_order_id == broker_id:
-                    fills.append(fill)
-                    slippage_bps = self._slippage_bps(
-                        intent.backtest_price, fill.price, intent.side
-                    )
-                    if on_fill is not None:
-                        try:
-                            on_fill(intent, fill, slippage_bps)
-                        except Exception:
-                            logger = _get_logger()
-                            logger.exception("on_fill_callback_failed fill_id=%s", fill.fill_id)
-                    record = SlippageRecord(
-                        timestamp=datetime.now(UTC).isoformat(),
-                        strategy=intent.strategy,
-                        instrument_id=intent.instrument_id,
-                        side=intent.side,
-                        quantity=fill.quantity,
-                        backtest_price=intent.backtest_price,
-                        paper_fill_price=fill.price,
-                        slippage_bps=slippage_bps,
-                        broker_order_id=broker_id,
-                        meta=intent.meta,
-                    )
-                    self.ledger.append(record)
+            receipt = await self.execution_service.submit(
+                request, reference_prices=market_prices, positions=positions
+            )
+            if receipt.order.status not in {"submitted", "filled"}:
+                _get_logger().warning(
+                    "paper_intent_rejected instrument=%s reason=%s",
+                    intent.instrument_id,
+                    receipt.order.error,
+                )
+                continue
+            if receipt.replayed:
+                continue  # Durable audit already exists; do not re-emit alerts or fills.
+
+            for fill in receipt.fills:
+                fills.append(fill)
+                slippage_bps = self._slippage_bps(intent.backtest_price, fill.price, intent.side)
+                if on_fill is not None:
+                    try:
+                        on_fill(intent, fill, slippage_bps)
+                    except Exception:
+                        logger = _get_logger()
+                        logger.exception("on_fill_callback_failed fill_id=%s", fill.fill_id)
+                record = SlippageRecord(
+                    timestamp=datetime.now(UTC).isoformat(),
+                    strategy=intent.strategy,
+                    instrument_id=intent.instrument_id,
+                    side=intent.side,
+                    quantity=fill.quantity,
+                    backtest_price=intent.backtest_price,
+                    paper_fill_price=fill.price,
+                    slippage_bps=slippage_bps,
+                    broker_order_id=fill.broker_order_id,
+                    meta=intent.meta,
+                )
+                self.ledger.append(record)
         return fills
 
     @staticmethod

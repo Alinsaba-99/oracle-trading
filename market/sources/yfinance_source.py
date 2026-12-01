@@ -60,7 +60,13 @@ class yfinanceSource(BaseSource):  # noqa: N801
     # ------------------------------------------------------------------
 
     async def fetch_history(
-        self, instrument_id: str, period: str = "1mo", interval: str = "1d"
+        self,
+        instrument_id: str,
+        period: str = "1mo",
+        interval: str = "1d",
+        *,
+        auto_adjust: bool = True,
+        prepost: bool = False,
     ) -> pl.DataFrame:
         """Fetch historical OHLCV data for a single instrument.
 
@@ -91,7 +97,14 @@ class yfinanceSource(BaseSource):  # noqa: N801
 
         loop = asyncio.get_running_loop()
         df = await loop.run_in_executor(
-            None, functools.partial(ticker.history, period=period, interval=interval)
+            None,
+            functools.partial(
+                ticker.history,
+                period=period,
+                interval=interval,
+                auto_adjust=auto_adjust,
+                prepost=prepost,
+            ),
         )
 
         if df is None or df.empty:

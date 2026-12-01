@@ -21,18 +21,19 @@ from decimal import Decimal
 import pytest
 
 from core.domain.enums import OrderType
-from core.ledger import InMemoryLedger
-from core.oms import Fill, InMemoryOMS, Order
 from core.reconciliation import MismatchSeverity, MismatchType, ReconciliationEngine
 from execution.brokers.config import BrokerConfig
 from execution.brokers.paper import PaperBroker
 from execution.order_manager.errors import InvalidOrderError
 from execution.order_manager.manager import OrderManager
 from execution.order_manager.types import FillReport, OrderRequest
+from execution.replay_store import Fill, InMemoryLedger, InMemoryOMS, Order
 from market.contracts import MES
 from policy.prop_firm.fixtures import TOPSTEP_TC_50K
 from policy.prop_firm.governor import PropFirmRiskGovernor
 from policy.prop_firm.order_risk import PropFirmOrderRiskAdapter
+
+pytestmark = pytest.mark.integration
 
 INSTRUMENT = "MES"
 POINT_VALUE = Decimal("5")  # == MES.point_value

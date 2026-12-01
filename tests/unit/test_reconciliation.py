@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from core.reconciliation import MismatchSeverity, MismatchType, ReconciliationEngine
+from execution.replay_store import InMemoryLedger, InMemoryOMS
 
 
 class TestReconciliation:
@@ -33,8 +34,6 @@ class TestReconciliation:
     @pytest.mark.asyncio
     async def test_startup_reconciliation_paper_broker(self) -> None:
         """M32-006: Paper broker startup reconciliation — clean state."""
-        from core.ledger import InMemoryLedger
-        from core.oms import InMemoryOMS
         from execution.brokers.paper import PaperBroker
 
         broker = PaperBroker()
@@ -54,8 +53,6 @@ class TestReconciliation:
         from decimal import Decimal
         from uuid import uuid4
 
-        from core.ledger import InMemoryLedger
-        from core.oms import InMemoryOMS
         from execution.brokers.paper import PaperBroker
         from execution.brokers.types import BrokerOrder
 
@@ -151,6 +148,7 @@ class TestReconciliation:
             return_value=[{"instrument_id": "ES", "side": "long", "quantity": 5}]
         )
         broker.open_orders = AsyncMock(return_value=[])
+        broker.account_summary = AsyncMock(return_value={"cash": 0})
 
         # OMS has order for 2 ES contracts
         oms = MagicMock()
@@ -240,6 +238,7 @@ class TestReconciliation:
         broker = MagicMock()
         broker.positions = AsyncMock(side_effect=Exception("Connection refused"))
         broker.open_orders = AsyncMock(side_effect=Exception("Connection refused"))
+        broker.account_summary = AsyncMock(side_effect=Exception("Connection refused"))
 
         oms = MagicMock()
         oms._orders = {}
@@ -250,9 +249,12 @@ class TestReconciliation:
         engine = ReconciliationEngine(broker, oms, ledger)
         report = await engine.reconcile()
 
-        # Methods catch exceptions individually, report stays clean
-        assert report.is_clean
-        assert report.is_clean  # No mismatches if broker is down
+        # A disconnected broker makes reconciliation untrustworthy. The engine
+        # must report a fatal condition and block new order entry.
+        assert not report.is_clean
+        assert report.has_fatal
+        assert not report.broker_connected
+        assert engine.is_blocked()
 
     @pytest.mark.asyncio
     async def test_cash_mismatch(self) -> None:

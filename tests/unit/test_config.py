@@ -25,6 +25,20 @@ class TestOracleSettings:
         settings = OracleSettings()
         assert settings.nats.url == "nats://test:4222"
 
+    def test_dotenv_requires_an_explicit_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        dotenv = tmp_path / ".env"
+        dotenv.write_text("ORACLE_LOG_LEVEL=DEBUG\nORACLE_NATS__URL=nats://fixture.invalid:4222\n")
+        assert OracleSettings().log_level == "INFO"
+        settings = OracleSettings(_env_file=dotenv)
+        assert settings.log_level == "DEBUG"
+        assert settings.nats.url == "nats://fixture.invalid:4222"
+
+        monkeypatch.setenv("ORACLE_LOG_LEVEL", "WARNING")
+        assert OracleSettings(_env_file=dotenv).log_level == "WARNING"
+
     def test_invalid_environment_raises(self) -> None:
         with pytest.raises(ValidationError):
             OracleSettings(environment="invalid")

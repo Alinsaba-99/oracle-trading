@@ -7,7 +7,7 @@ by ``analytics/qualification/dsr.py`` (purgedcv wrappers) and Sharpe
 from the canonical module (ADR-021).
 
 Synthetic-data tests only — the real SimFin backtest runs in
-``scripts/run_lane_b_qualification.py`` and its report lives in
+``archive/research-scripts/run_lane_b_qualification.py`` and its report lives in
 ``docs/reports/lane-b-composite/``.
 """
 

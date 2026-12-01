@@ -6,13 +6,6 @@ from core.errors.data_errors import IngestionError
 from core.errors.event_errors import EventError, EventPublishError, EventSubscribeError
 from core.errors.logging_errors import LoggingConfigurationError
 from core.errors.nats_errors import NATSConnectionError, NATSDisconnectedError, NATSTimeoutError
-from core.errors.plugin_errors import (
-    PluginDependencyError,
-    PluginError,
-    PluginFatalError,
-    PluginNotFoundError,
-    PluginRegistrationError,
-)
 
 __all__ = [
     "ConfigError",
@@ -28,11 +21,6 @@ __all__ = [
     "NATSTimeoutError",
     "OracleError",
     "OracleFatalError",
-    "PluginDependencyError",
-    "PluginError",
-    "PluginFatalError",
-    "PluginNotFoundError",
-    "PluginRegistrationError",
     "RiskGateError",
     "SafetyError",
 ]

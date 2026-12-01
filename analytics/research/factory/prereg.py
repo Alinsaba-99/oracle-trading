@@ -48,7 +48,10 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
+
+from analytics.research.registry import ResearchArtifactRegistry, TestKind
 
 #: Paths whose modifications invalidate a pre-registration.  Listed as
 #: top-level dirs / files so the verifier does not have to walk every
@@ -64,8 +67,39 @@ _QUALIFICATION_AFFECTING_PATHS: tuple[str, ...] = (
 _HEX_SHA1 = re.compile(r"^[0-9a-f]{40}$")
 
 
+class PreregErrorKind(StrEnum):
+    """Perche' un controllo di pre-registrazione e' fallito.
+
+    Distinguere le cause conta: ``HEAD_MISMATCH`` significa che il codice in
+    qualifica non e' quello promesso, ``DIRTY_TREE`` che il codice promesso
+    c'e' ma ha modifiche locali, ``GIT_FAILED`` che il controllo non ha
+    potuto essere eseguito.  Riportare le prime due come "HEAD drift" — il
+    comportamento fino al 2026-09-17 — ha nascosto un rifiuto per tree
+    sporco dietro un messaggio che si contraddiceva da solo: due hash
+    identici separati da un ``!=``.
+    """
+
+    HEAD_MISMATCH = "HEAD_MISMATCH"
+    DIRTY_TREE = "DIRTY_TREE"
+    GIT_FAILED = "GIT_FAILED"
+    SCHEMA = "SCHEMA"
+
+
 class PreregError(ValueError):
-    """Invalid pre-registration manifest (schema, range, or type error)."""
+    """Invalid pre-registration manifest or failed tree/commit check.
+
+    Parameters
+    ----------
+    message
+        What went wrong, in one sentence.
+    kind
+        Why it went wrong.  Defaults to ``SCHEMA`` because every raise site
+        that does not pass an explicit kind is a manifest-validation raise.
+    """
+
+    def __init__(self, message: str, *, kind: PreregErrorKind = PreregErrorKind.SCHEMA) -> None:
+        super().__init__(message)
+        self.kind = kind
 
 
 @dataclass(frozen=True)
@@ -152,8 +186,20 @@ def load_prereg(path: str | Path) -> Preregistration:
         REJECTED in that case — fixing it requires a new manifest
         version (do NOT edit a frozen manifest in place).
     """
-    p = Path(path)
-    raw = json.loads(p.read_text(encoding="utf-8"))
+    return _parse_prereg(Path(path).read_bytes())
+
+
+def _unique_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise PreregError("Manifest contains duplicate keys")
+        result[key] = value
+    return result
+
+
+def _parse_prereg(payload: bytes) -> Preregistration:
+    raw = json.loads(payload, object_pairs_hook=_unique_keys)
     if not isinstance(raw, dict):
         raise PreregError(f"manifest root must be a mapping, got {type(raw).__name__}")
 
@@ -197,7 +243,8 @@ def _run_git(repo_root: Path, *args: str) -> str:
     if proc.returncode != 0:
         raise PreregError(
             f"git {' '.join(args)} failed in {repo_root}: "
-            f"exit={proc.returncode} stderr={proc.stderr.strip()}"
+            f"exit={proc.returncode} stderr={proc.stderr.strip()}",
+            kind=PreregErrorKind.GIT_FAILED,
         )
     return proc.stdout
 
@@ -235,31 +282,187 @@ def verify_clean_tree(expected_commit: str, repo_root: str | Path = ".") -> None
 
     head = _run_git(root, "rev-parse", "HEAD").strip()
     if head != expected_commit:
-        raise PreregError(f"HEAD {head!r} does not match pre-registered commit {expected_commit!r}")
+        raise PreregError(
+            f"HEAD {head!r} does not match pre-registered commit {expected_commit!r}",
+            kind=PreregErrorKind.HEAD_MISMATCH,
+        )
 
+    _assert_tree_clean(root)
+
+
+def _assert_tree_clean(root: Path) -> None:
+    """Rifiuta un working tree con modifiche nei percorsi sorvegliati.
+
+    Condiviso da :func:`verify_clean_tree` e :func:`verify_prereg_commit`:
+    la stessa regola, scritta una volta.
+
+    Formato porcelain v1: ``XY <path>`` (due caratteri di stato, spazio,
+    path).  Le modifiche tracciate appaiono come ``' M'``, ``'M '``,
+    ``'MM'``, ``'AM'``, ``'A '``; i file non tracciati come ``'??'``.
+    Le modifiche tracciate bloccano **ovunque** nell'albero; i file non
+    tracciati bloccano solo dentro un percorso sorvegliato.
+    """
     porcelain = _run_git(root, "status", "--porcelain").splitlines()
     offending: list[str] = []
     for line in porcelain:
-        # Porcelain v1 format: XY <path> (two status chars + space + path).
-        # Tracked modifications show ' M', 'M ', 'MM', 'AM', 'A ', etc.
-        # Untracked files show '??'.
         if len(line) < 3:
             continue
         xy = line[:2]
         path = line[3:].strip()
-        # Always block tracked modifications anywhere in the tree.
         if xy != "??":
             offending.append(line)
             continue
-        # Untracked files: block only if inside a qualification-affecting path.
         if any(path.startswith(p) for p in _QUALIFICATION_AFFECTING_PATHS):
             offending.append(line)
 
     if offending:
         raise PreregError(
             "working tree not clean in qualification-affecting paths; "
-            "offending entries:\n  " + "\n  ".join(offending)
+            "offending entries:\n  " + "\n  ".join(offending),
+            kind=PreregErrorKind.DIRTY_TREE,
         )
 
 
-__all__ = ["PreregError", "Preregistration", "load_prereg", "verify_clean_tree"]
+def verify_prereg_commit(expected_commit: str, repo_root: str | Path = ".") -> None:
+    """Come :func:`verify_clean_tree`, ma il pin puo' essere un antenato.
+
+    Un manifest di pre-registrazione non puo' pinnare il commit che lo
+    contiene: al momento di scriverlo quel commit non esiste.  Pretendere
+    ``HEAD == pinned`` rende il gate insoddisfacibile per costruzione, e la
+    via d'uscita praticata e' stata ``--allow-head-mismatch`` — cioe' un
+    verdetto registrato come fallito (D1, 2026-09-17).
+
+    Questa funzione preserva esattamente la proprieta' anti-HARKing: il
+    codice nei percorsi sorvegliati e' quello pinnato.  Passa quando
+
+    * ``HEAD == expected_commit``; oppure
+    * ``expected_commit`` e' un antenato di ``HEAD`` **e**
+      ``git diff --name-only expected..HEAD -- <percorsi sorvegliati>``
+      e' vuoto.
+
+    Un commit che tocca un percorso sorvegliato dopo il pin **fallisce**,
+    con ``kind=HEAD_MISMATCH``.  Un working tree sporco **fallisce**, con
+    ``kind=DIRTY_TREE``.  Nessuna soglia cambia: cambia il proxy, da
+    un'uguaglianza byte a byte insoddisfacibile alla proprieta' che il gate
+    dichiara di voler garantire.
+
+    Ammendamento approvato dall'utente il 2026-09-17 (spec di distillazione
+    §1.5).  ``verify_clean_tree`` resta invariata: l'antenanza e' ammessa
+    solo qui, e solo per il pin di un manifest.
+
+    Parameters
+    ----------
+    expected_commit
+        40-char hex SHA-1 pinnato dal manifest.
+    repo_root
+        Path to the repository root (default current directory).
+
+    Raises
+    ------
+    PreregError
+        ``HEAD_MISMATCH`` quando il pin non e' HEAD ne' un suo antenato con
+        i percorsi sorvegliati invariati; ``DIRTY_TREE`` quando il working
+        tree ha modifiche tracciate o file non tracciati dentro un percorso
+        sorvegliato; ``GIT_FAILED`` quando git non risponde.
+    """
+    root = Path(repo_root)
+    if not _HEX_SHA1.match(expected_commit):
+        raise PreregError(f"expected_commit must be a 40-char hex SHA-1, got {expected_commit!r}")
+
+    head = _run_git(root, "rev-parse", "HEAD").strip()
+    if head != expected_commit:
+        ancestor = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", expected_commit, head],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if ancestor.returncode != 0:
+            raise PreregError(
+                f"HEAD {head!r} does not match pre-registered commit {expected_commit!r} "
+                f"and is not a descendant of it",
+                kind=PreregErrorKind.HEAD_MISMATCH,
+            )
+        touched = _run_git(
+            root,
+            "diff",
+            "--name-only",
+            f"{expected_commit}..{head}",
+            "--",
+            *_QUALIFICATION_AFFECTING_PATHS,
+        ).strip()
+        if touched:
+            raise PreregError(
+                f"HEAD {head!r} descends from pre-registered commit {expected_commit!r} "
+                f"but changes qualification-affecting paths:\n  "
+                + "\n  ".join(touched.splitlines()),
+                kind=PreregErrorKind.HEAD_MISMATCH,
+            )
+
+    _assert_tree_clean(root)
+
+
+def register_verified_prereg(
+    registry: ResearchArtifactRegistry,
+    path: str | Path,
+    *,
+    hypothesis_id: str,
+    dataset_pin_sha256: str,
+    test_kind: TestKind,
+    repo_root: str | Path = ".",
+    holdout_sha256: str | None = None,
+) -> str:
+    """Append a prereg without changing the historical tree qualification policy."""
+    payload = Path(path).read_bytes()
+    manifest = _parse_prereg(payload)
+    # Bind trial identities to the immutable manifest, never to CLI-supplied guesses.
+    identity = (dataset_pin_sha256, test_kind, holdout_sha256)
+    if identity != tuple(
+        manifest.extra.get(k) for k in ("dataset_pin_sha256", "test_kind", "holdout_sha256")
+    ):
+        raise PreregError("Dataset, test kind and holdout must match the frozen manifest")
+    verify_prereg_commit(manifest.code_commit, repo_root)
+    return registry.register_prereg(
+        hypothesis_id,
+        payload,
+        git_commit=manifest.code_commit,
+        dataset_pin_sha256=dataset_pin_sha256,
+        test_kind=test_kind,
+        holdout_sha256=holdout_sha256,
+    )
+
+
+def describe_tree_failure(kind: PreregErrorKind, message: str, head: str, pinned: str) -> str:
+    """One-line reason for a tree-integrity failure, naming the real cause.
+
+    The qualification runner embeds this in its report.  Before 2026-09-17 it
+    printed ``HEAD <head> != pinned <pinned>`` unconditionally — even when the
+    two hashes were identical, because both failure modes produced the same
+    message.  A report that contradicts itself is worse than one that is
+    silent: it says a cause was diagnosed when none was.
+
+    ``DIRTY_TREE`` therefore states that HEAD *matches* the pin and that the
+    offending entries are local changes, and never emits a ``!=``.
+    """
+    if kind is PreregErrorKind.HEAD_MISMATCH:
+        return f"Tree-integrity gate failed (HEAD_MISMATCH): HEAD {head} != pinned {pinned}"
+    if kind is PreregErrorKind.DIRTY_TREE:
+        return (
+            f"Tree-integrity gate failed (DIRTY_TREE): HEAD {head} == pinned {pinned}, "
+            f"but the working tree has local changes in qualification-affecting paths "
+            f"— {message}"
+        )
+    return f"Tree-integrity gate failed ({kind}): {message}"
+
+
+__all__ = [
+    "PreregError",
+    "PreregErrorKind",
+    "Preregistration",
+    "describe_tree_failure",
+    "load_prereg",
+    "register_verified_prereg",
+    "verify_clean_tree",
+    "verify_prereg_commit",
+]

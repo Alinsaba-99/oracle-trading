@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://oracle.local/schemas/bom-manifest.schema.json",
+  "title": "Oracle provenance-aware BOM manifest",
+  "type": "object",
+  "required": ["manifest_version", "generated_at", "sources", "items"],
+  "properties": {
+    "manifest_version": {"type": "string"},
+    "generated_at": {"type": "string", "format": "date"},
+    "scope": {"type": "string"},
+    "sources": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+    "items": {"type": "array", "items": {"$ref": "#/$defs/item"}}
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "required": ["id", "kind", "path_or_url", "retrieval_or_verification"],
+      "properties": {
+        "id": {"type": "string"},
+        "kind": {"type": "string"},
+        "path_or_url": {"type": "string"},
+        "retrieval_or_verification": {"type": "string"},
+        "notes": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "item": {
+      "type": "object",
+      "required": ["id", "name", "source_url", "catalog", "local_paths", "role", "status", "license_cost_security", "overlap", "verification", "evidence", "last_verified"],
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "source_url": {"type": ["string", "null"], "format": "uri"},
+        "catalog": {"type": "array", "items": {"type": "string"}},
+        "local_paths": {"type": "array", "items": {"type": "string"}},
+        "role": {"type": "string"},
+        "status": {"type": "string"},
+        "license_cost_security": {"type": "object", "additionalProperties": {"type": ["string", "null"]}},
+        "overlap": {"type": "array", "items": {"type": "string"}},
+        "verification": {"type": "object", "required": ["status", "basis"], "properties": {"status": {"type": "string"}, "basis": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": false},
+        "evidence": {"type": "array", "items": {"type": "string"}},
+        "last_verified": {"type": ["string", "null"], "format": "date"},
+        "uncertainty": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    }
+  }
+}

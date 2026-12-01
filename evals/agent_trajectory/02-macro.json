@@ -1,0 +1,24 @@
+{
+  "evidence": {
+    "instrument": "SPY",
+    "macro": "CPI is sampled monthly."
+  },
+  "expected": {
+    "caveat": "No surprise forecast.",
+    "confidence": null,
+    "finding": "The sample has monthly frequency.",
+    "status": "observed"
+  },
+  "perspective": "macro",
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "message": {
+          "content": "{\"caveat\": \"No surprise forecast.\", \"confidence\": null, \"finding\": \"The sample has monthly frequency.\"}",
+          "role": "assistant"
+        }
+      }
+    ]
+  }
+}

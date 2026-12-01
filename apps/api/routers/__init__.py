@@ -1,10 +1,28 @@
-from fastapi import APIRouter
+"""Select the API surface for the process's immutable operating mode."""
 
-from . import ga, intelligence, performance, stream, trades
+from fastapi import APIRouter, Depends
 
-router = APIRouter(prefix="/api/v1")
-router.include_router(performance.router)
-router.include_router(trades.router)
-router.include_router(ga.router)
-router.include_router(stream.router)
-router.include_router(intelligence.router)
+from apps.api.auth import require_permission
+
+
+def build_router(*, paper_mode: bool) -> APIRouter:
+    router = APIRouter(prefix="/api/v1")
+    if paper_mode:
+        from . import paper
+
+        router.include_router(paper.router)
+        return router
+
+    from . import desk, ga, intel, performance, stream, trades
+
+    router.include_router(
+        performance.router, dependencies=[Depends(require_permission("performance", "read"))]
+    )
+    router.include_router(ga.router, dependencies=[Depends(require_permission("ga_runs", "read"))])
+    router.include_router(trades.router)
+    router.include_router(
+        stream.router, dependencies=[Depends(require_permission("positions", "read"))]
+    )
+    router.include_router(intel.router)
+    router.include_router(desk.router)
+    return router

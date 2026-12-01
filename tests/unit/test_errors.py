@@ -13,11 +13,6 @@ from core.errors import (
     NATSTimeoutError,
     OracleError,
     OracleFatalError,
-    PluginDependencyError,
-    PluginError,
-    PluginFatalError,
-    PluginNotFoundError,
-    PluginRegistrationError,
 )
 
 
@@ -59,24 +54,6 @@ class TestConfigErrors:
 
     def test_validation_error(self):
         assert issubclass(ConfigValidationError, ConfigError)
-
-
-class TestPluginErrors:
-    def test_plugin_error_is_oracle_error(self):
-        assert issubclass(PluginError, OracleError)
-
-    def test_not_found(self):
-        assert issubclass(PluginNotFoundError, PluginError)
-
-    def test_registration_error(self):
-        assert issubclass(PluginRegistrationError, PluginError)
-
-    def test_dependency_error(self):
-        assert issubclass(PluginDependencyError, PluginError)
-
-    def test_fatal_is_not_oracle_error(self):
-        assert not issubclass(PluginFatalError, OracleError)
-        assert issubclass(PluginFatalError, OracleFatalError)
 
 
 class TestEventErrors:

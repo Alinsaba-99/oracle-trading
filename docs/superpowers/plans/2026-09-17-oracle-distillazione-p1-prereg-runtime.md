@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Il fix a `prereg.py` tocca **solo messaggio e classificazione**: `verify_clean_tree` deve continuare a rifiutare sia HEAD diverso sia working tree sporco nei percorsi sorvegliati. Nessuna soglia cambia.
+- Il fix a `prereg.py` tocca messaggio e classificazione (Task 1-2) e, per la **Decisione A** già chiusa dall'utente, aggiunge `verify_prereg_commit` con controllo per antenanza (Task 3). `verify_clean_tree` resta **invariata** e deve continuare a rifiutare sia HEAD diverso sia working tree sporco nei percorsi sorvegliati. Nessuna soglia cambia. L'antenanza è ammessa **solo** in `verify_prereg_commit`: nessun'altra funzione del gate la accetta.
 - Nessun parametro di Lane B cambia: `composite_weights=[0.40, 0.40, 0.20]`, `composite_threshold=0.65`, `top_n_holdings=15`, `per_idea_stop_loss_pct=0.05`, `rebalance_months=3`, finestra `2020-01-01 → 2025-08-14`, bear `2022-01-01 → 2022-12-31`. Il manifest v2 cambia `schema_version` e `code_commit`, **nient'altro**.
 - Il re-run di Task 4 gira **senza** `--allow-head-mismatch`. Se il gate fallisce, il verdetto resta fallito e si scrive.
 - Vietato toccare `policy/prop_firm/fixtures.py` (PROJECT.md, serve un ADR).
@@ -46,23 +46,25 @@
 
 ---
 
-## ⚠️ DECISIONE APERTA — da chiudere prima di Task 3
+## ✅ DECISIONE CHIUSA — A (2026-09-17)
 
-Il re-run fallirà **di nuovo** se non si risolve questo, ed è esattamente il meccanismo che ha prodotto D1.
+**L'utente ha scelto A.** Il piano è eseguibile per intero: Task 3 non è più bloccato. L'amendamento è registrato in `docs/superpowers/specs/2026-09-17-oracle-distillation-design.md` §1.5 e nella clausola §2.2, che ora recita «nessun cambio alle *soglie*» invece di «nessun cambio alla logica».
 
-`verify_clean_tree` pretende `HEAD == code_commit`. Ma il manifest v2 deve pinnare un commit che **contiene il manifest stesso**: chicken-and-egg. Un prereg che pina un commit non può mai essere committato senza invalidarsi. La volta scorsa è finita con `--allow-head-mismatch`, cioè un verdetto inutilizzabile.
+Il problema che A risolve: `verify_clean_tree` pretende `HEAD == code_commit`. Ma il manifest v2 deve pinnare un commit che **contiene il manifest stesso**: chicken-and-egg. Un prereg che pina un commit non può mai essere committato senza invalidarsi. La volta scorsa è finita con `--allow-head-mismatch`, cioè un verdetto inutilizzabile.
 
-Tre opzioni, e **una è l'unica praticabile**:
+Le tre opzioni, e perché ne resta una:
 
-| | Come | Problema |
+| | Come | Esito |
 |---|---|---|
-| **A** | `verify_prereg_commit`: passa se `HEAD == pinned` **oppure** se `pinned` è antenato di `HEAD` **e** `git diff --name-only pinned..HEAD -- <percorsi sorvegliati>` è vuoto | Nessuno. La proprietà anti-HARKing è preservata esattamente: il codice che calcola il risultato è quello pinnato. Cambia la *logica* del gate, quindi serve il tuo assenso. |
+| **A ✅ scelta** | `verify_prereg_commit`: passa se `HEAD == pinned` **oppure** se `pinned` è antenato di `HEAD` **e** `git diff --name-only pinned..HEAD -- <percorsi sorvegliati>` è vuoto | La proprietà anti-HARKing è preservata esattamente: il codice che calcola il risultato è quello pinnato. Il pin è un antenato solo perché il commit amendato del manifest lo contiene — e il diff fra i due tocca `docs/research/prereg/`, che non è sorvegliato. |
 | **B** | Pinnare a mano il commit del manifest dopo averlo creato con `git commit --amend` | **Non funziona.** L'amend riscrive lo SHA del commit che contiene il manifest, quindi `HEAD != pinned` di nuovo. |
 | **C** | Continuare con `--allow-head-mismatch` | È ciò che ha prodotto un report con `REJECTED_TREE_INTEGRITY` e un messaggio che si contraddice. Ricrea il problema. |
 
-**Raccomandazione: A.** Restringe il gate a ciò che il gate dichiara di voler garantire — «il codice nei percorsi sorvegliati non è cambiato dal pin» — invece di un proxy (uguaglianza byte a byte di HEAD) che non è soddisfacibile in pratica. Non indebolisce nulla: un commit che tocca `analytics/strategy/`, `analytics/research/`, `analytics/qualification/`, `analytics/metrics/` o `analytics/fundamental/simfin_loader.py` dopo il pin **fa ancora fallire**. E un working tree sporco **fa ancora fallire**.
+**Cosa A non fa.** Non tocca una sola soglia: `composite_threshold=0.65`, `top_n_holdings=15`, `per_idea_stop_loss_pct=0.05`, la finestra e il bear 2022 restano identici alla v1. Non allarga l'insieme sorvegliato: un commit che tocca `analytics/strategy/`, `analytics/research/`, `analytics/qualification/`, `analytics/metrics/` o `analytics/fundamental/simfin_loader.py` dopo il pin **fa ancora fallire**, con `kind=HEAD_MISMATCH`. Un working tree sporco **fa ancora fallire**, con `kind=DIRTY_TREE`. Non tocca `verify_clean_tree`, che resta invariata e continua a rifiutare sia HEAD diverso sia tree sporco.
 
-La spec dice «mai la logica del gate»: la frase era rivolta a non allargare le soglie per far passare Lane B. L'opzione A non tocca una sola soglia. **Ma è una modifica alla logica, quindi la decidi tu, non l'agente notturno.** Se dici no, Task 3 va riscritto e Task 4 si esegue accettando che il verdetto porti la nota di bypass.
+**Cosa A cambia, e perché era autorizzabile.** Cambia il *proxy*: da un'uguaglianza byte a byte di HEAD — insoddisfacibile per costruzione, e quindi non un gate ma una trappola che spinge al bypass — alla proprietà che il gate dichiara di voler garantire. Un gate che nessun albero conforme può soddisfare non protegge nulla: garantisce solo che ogni verdetto porti la nota di bypass, che è esattamente il difetto D1.
+
+**Vincolo ereditato, non negoziabile.** `verify_prereg_commit` è l'unica funzione che accetta l'antenanza. `verify_clean_tree` non cambia, e nessun'altra soglia del gate di qualifica viene toccata in questo piano.
 
 ---
 
@@ -429,9 +431,7 @@ Dove il payload viene costruito, aggiungere i due campi dentro `metadata`:
 E sostituire la riga che costruisce `reasons` per il tree con:
 
 ```python
-        reasons.append(
-            _tree_reason(tree_kind, tree_message, head=head, pinned=prereg.code_commit)
-        )
+reasons.append(_tree_reason(tree_kind, tree_message, head=head, pinned=prereg.code_commit))
 ```
 
 - [ ] **Step 4: Run tests to verify they pass**
@@ -461,7 +461,7 @@ ottenuto con il gate verde."
 
 ## Task 3: Controllo di commit per antenanza + manifest v2
 
-> **Bloccato dalla Decisione Aperta in testa al piano.** Non partire senza la risposta.
+> **Sbloccato.** La Decisione Aperta è stata chiusa con **A** (2026-09-17). Procedere.
 
 **Files:**
 - Modify: `analytics/research/factory/prereg.py` (aggiunge `verify_prereg_commit`)
@@ -495,12 +495,19 @@ def test_verify_prereg_commit_accepts_exact_head() -> None:
 def test_verify_prereg_commit_accepts_ancestor_with_clean_watched_paths() -> None:
     """Un antenato i cui percorsi sorvegliati sono invariati deve passare."""
     log = subprocess.run(
-        ["git", "log", "--format=%H", "-20"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+        ["git", "log", "--format=%H", "-20"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.split()
     for sha in log[1:]:
         diff = subprocess.run(
             ["git", "diff", "--name-only", f"{sha}..HEAD", "--", *WATCHED],
-            cwd=REPO_ROOT, capture_output=True, text=True, check=True,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout.strip()
         if not diff:
             verify_prereg_commit(sha, repo_root=REPO_ROOT)
@@ -589,7 +596,11 @@ def verify_prereg_commit(expected_commit: str, repo_root: str | Path = ".") -> N
                 kind=PreregErrorKind.HEAD_MISMATCH,
             )
         touched = _run_git(
-            root, "diff", "--name-only", f"{expected_commit}..{head}", "--",
+            root,
+            "diff",
+            "--name-only",
+            f"{expected_commit}..{head}",
+            "--",
             *_QUALIFICATION_AFFECTING_PATHS,
         ).strip()
         if touched:
@@ -711,9 +722,11 @@ Il `code_commit` non è conoscibile prima del commit. Procedura:
    (il commit amendato) e il diff fra i due tocca solo
    `docs/research/prereg/`, che non è un percorso sorvegliato.
 
-> Se la Decisione Aperta è stata chiusa con "no", questo passo non funziona
-> e Task 4 va eseguito con `--allow-head-mismatch`, accettando che il
-> verdetto porti `tree_bypass_used=true`. **Fermarsi e chiedere.**
+> **Decisione A chiusa: questo passo è valido.** Se al passo 4 l'amend dovesse
+> spostare anche un percorso sorvegliato, il diff non sarebbe vuoto e il gate
+> fallirebbe — correttamente. In quel caso non aggiungere
+> `--allow-head-mismatch`: separare le modifiche al codice (commit normale,
+> pinnato) da quelle al manifest (commit successivo).
 
 - [ ] **Step 6: Verify the manifest loads and the gate passes**
 
@@ -839,11 +852,7 @@ def _result(**over: object) -> LaneBBacktestResult:
         "hit_rate": 0.6,
         "benchmark_return": 0.1,
         "alpha_vs_benchmark": 0.1,
-        "rebalance_dates": [
-            datetime(2020, 1, 1),
-            datetime(2020, 4, 1),
-            datetime(2020, 7, 1),
-        ],
+        "rebalance_dates": [datetime(2020, 1, 1), datetime(2020, 4, 1), datetime(2020, 7, 1)],
         "rebalance_composite_scores": [0.71, 0.68, float("nan")],
     }
     base.update(over)
@@ -957,8 +966,8 @@ E dopo la riga che appende `holdings_per_rebalance`:
 E nel punto in cui si costruisce `LaneBBacktestResult(...)`, aggiungere i due argomenti:
 
 ```python
-            rebalance_dates=rebalance_dates_out,
-            rebalance_composite_scores=rebalance_scores_out,
+rebalance_dates = (rebalance_dates_out,)
+rebalance_composite_scores = (rebalance_scores_out,)
 ```
 
 - [ ] **Step 4: Run tests to verify they pass**
@@ -1179,9 +1188,7 @@ class _Recorder:
 
 
 def _run(source: EodSignalSource, symbols, prices, positions):  # type: ignore[no-untyped-def]
-    return asyncio.run(
-        source.generate_intents(symbols=symbols, prices=prices, positions=positions)
-    )
+    return asyncio.run(source.generate_intents(symbols=symbols, prices=prices, positions=positions))
 
 
 # ---------------------------------------------------------------------------
@@ -1228,9 +1235,7 @@ def test_schedule_from_monthly_rebalance_dates() -> None:
 def test_source_emits_nothing_on_a_non_rebalance_day() -> None:
     rec = _Recorder(out=["intent"])
     src = EodSignalSource(
-        RebalanceSchedule([date(2020, 1, 2)]),
-        build_target=rec,
-        today=lambda: date(2020, 1, 3),
+        RebalanceSchedule([date(2020, 1, 2)]), build_target=rec, today=lambda: date(2020, 1, 3)
     )
     assert _run(src, ["A"], {"A": Decimal("1")}, {"A": Decimal("0")}) == []
     assert rec.calls == []
@@ -1239,9 +1244,7 @@ def test_source_emits_nothing_on_a_non_rebalance_day() -> None:
 def test_source_emits_on_a_rebalance_day() -> None:
     rec = _Recorder(out=["intent"])
     src = EodSignalSource(
-        RebalanceSchedule([date(2020, 1, 2)]),
-        build_target=rec,
-        today=lambda: date(2020, 1, 2),
+        RebalanceSchedule([date(2020, 1, 2)]), build_target=rec, today=lambda: date(2020, 1, 2)
     )
     assert _run(src, ["A"], {"A": Decimal("1")}, {"A": Decimal("0")}) == ["intent"]
     assert len(rec.calls) == 1
@@ -1250,9 +1253,7 @@ def test_source_emits_on_a_rebalance_day() -> None:
 def test_source_passes_prices_and_positions_through() -> None:
     rec = _Recorder()
     src = EodSignalSource(
-        RebalanceSchedule([date(2020, 1, 2)]),
-        build_target=rec,
-        today=lambda: date(2020, 1, 2),
+        RebalanceSchedule([date(2020, 1, 2)]), build_target=rec, today=lambda: date(2020, 1, 2)
     )
     prices = {"A": Decimal("12.5")}
     positions = {"A": Decimal("3")}
@@ -1276,9 +1277,7 @@ def test_source_counts_cycles_and_rebalances() -> None:
 def test_source_counts_only_rebalance_days() -> None:
     day = {"d": date(2020, 1, 2)}
     src = EodSignalSource(
-        RebalanceSchedule([date(2020, 1, 2)]),
-        build_target=_Recorder(),
-        today=lambda: day["d"],
+        RebalanceSchedule([date(2020, 1, 2)]), build_target=_Recorder(), today=lambda: day["d"]
     )
     _run(src, ["A"], {"A": Decimal("1")}, {})
     day["d"] = date(2020, 1, 3)
@@ -1331,10 +1330,7 @@ from execution.paper_orchestrator import OrderIntent
 
 __all__ = ["EodSignalSource", "RebalanceSchedule"]
 
-TargetBuilder = Callable[
-    [date, dict[str, Decimal], dict[str, Decimal]],
-    list[OrderIntent],
-]
+TargetBuilder = Callable[[date, dict[str, Decimal], dict[str, Decimal]], list[OrderIntent]]
 """``(as_of, prices, positions) -> intents``.
 
 ``as_of`` e' il giorno di rebalance, ``prices`` il prezzo corrente per
@@ -1404,11 +1400,7 @@ class EodSignalSource:
     """
 
     def __init__(
-        self,
-        schedule: RebalanceSchedule,
-        *,
-        build_target: TargetBuilder,
-        today: Callable[[], date],
+        self, schedule: RebalanceSchedule, *, build_target: TargetBuilder, today: Callable[[], date]
     ) -> None:
         self._schedule = schedule
         self._build_target = build_target
@@ -1532,29 +1524,27 @@ Expected: FAIL — `assert hasattr(LaneBBacktester, 'prepare_signal_bundle')` �
 In `analytics/strategy/lane_b_backtester.py`, aggiungere il metodo pubblico subito sopra `def run(`:
 
 ```python
-    def prepare_signal_bundle(
-        self, *, start_date: datetime, end_date: datetime
-    ) -> pl.DataFrame:
-        """Costruisce il frame dei segnali fondamentali PIT per la finestra.
+def prepare_signal_bundle(self, *, start_date: datetime, end_date: datetime) -> pl.DataFrame:
+    """Costruisce il frame dei segnali fondamentali PIT per la finestra.
 
-        E' il frame che :meth:`run` consuma nel proprio loop di rebalance
-        e che :meth:`analytics.strategy.lane_b_adapter.LaneBSignalAdapter.screen_universe`
-        richiede come argomento ``merged``. Prima del 2026-09-17 esisteva
-        solo dentro ``run``, in helper privati: il percorso di produzione
-        non aveva modo di ottenere gli stessi segnali del percorso di
-        qualifica.
+    E' il frame che :meth:`run` consuma nel proprio loop di rebalance
+    e che :meth:`analytics.strategy.lane_b_adapter.LaneBSignalAdapter.screen_universe`
+    richiede come argomento ``merged``. Prima del 2026-09-17 esisteva
+    solo dentro ``run``, in helper privati: il percorso di produzione
+    non aveva modo di ottenere gli stessi segnali del percorso di
+    qualifica.
 
-        Averlo pubblico garantisce che la qualifica e il paper usino la
-        stessa costruzione, invece di due copie destinate a divergere.
+    Averlo pubblico garantisce che la qualifica e il paper usino la
+    stessa costruzione, invece di due copie destinate a divergere.
 
-        Returns
-        -------
-        pl.DataFrame
-            Colonne richieste da ``screen_universe``: ``SimFinId``,
-            ``publish_date``, ``f_score``, ``magic_formula_rank``,
-            ``return_12m``.
-        """
-        raise NotImplementedError
+    Returns
+    -------
+    pl.DataFrame
+        Colonne richieste da ``screen_universe``: ``SimFinId``,
+        ``publish_date``, ``f_score``, ``magic_formula_rank``,
+        ``return_12m``.
+    """
+    raise NotImplementedError
 ```
 
 Poi spostare dentro questo metodo il corpo che oggi sta in `run()` fra la costruzione di `merged` e la riga `rebalances = self._generate_rebalance_dates(...)`, e in `run()` sostituirlo con:
@@ -1818,9 +1808,7 @@ def main() -> int:
         recente con ``publish_date <= as_of`` dal bundle gia' costruito.
         """
         target = adapter.screen_universe(
-            as_of_date=datetime.combine(as_of, time.min),
-            merged=merged,
-            prices=price_frame,
+            as_of_date=datetime.combine(as_of, time.min), merged=merged, prices=price_frame
         )
         return adapter.generate_rebalance_intents(
             current_positions=positions,
@@ -1873,7 +1861,11 @@ Expected: exit 0, `[lane-b] cicli=3 rebalance=3` (la schedule dry contiene un so
 
 Se l'adapter richiede dati SimFin non disponibili in locale, lo smoke fallisce su quello: **non aggirarlo con un target fittizio**. Annotare il gap nel report di Task 8 e lasciare il runner cablato — il cablaggio è il deliverable, il segnale reale dipende da `data/simfin/`.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Register the script and commit**
+
+`scripts/run_paper_lane_b.py` è un entrypoint operativo, quindi va registrato nel gate di ammissione di **P2 Task 8**: aggiungerlo a `ALLOWED` in `tests/unit/test_scripts_admission.py` e alla tabella di `scripts/README.md`.
+
+Se P2 non è ancora stato eseguito, il gate non esiste e non c'è niente da aggiornare — ma allora va aggiunto **quando P2 atterra**, e P2 Task 8 Step 3 lo dice. Il test `test_no_unclassified_script` fallisce finché la voce manca: è il comportamento progettato, non un ostacolo.
 
 ```bash
 git add config/paper_lane_b.yaml scripts/run_paper_lane_b.py tests/unit/test_eod_source.py
@@ -1943,7 +1935,8 @@ senza bypass, con i numeri letti dal report."
 
 | Requisito spec | Task |
 |---|---|
-| §3 Fase 0a — fix `prereg.py` (messaggio + classificazione, mai la logica) | 1, 2 |
+| §3 Fase 0a — fix `prereg.py` (messaggio + classificazione) | 1, 2 |
+| §1.5 Amendamento — pin verificato per antenanza, percorsi sorvegliati invariati | 3 |
 | §3 Fase 0a — manifest riemesso (riapertura v2, §7 della v1) | 3 |
 | §3 Fase 0a — re-run senza `--allow-head-mismatch` | 4 |
 | §3 Fase 0a — correzione di `STATUS.md` | 10 |
@@ -1952,7 +1945,12 @@ senza bypass, con i numeri letti dal report."
 | §3 Fase 0d — runtime EOD riusando `execution/runner.py` | 7, 8, 9 |
 | §3 Fase 0d — sostituire clock e signal source, non il runner | 7 (test `runner_accepts_the_eod_source_unmodified`) |
 
-Nessun requisito di P1 resta senza task. **Non coperti da questo piano** (appartengono a P2/P3, per §3.1): igiene, i due contratti CI, split del CLI, verifica G7-CFD, archivio, ricerca esterna.
+Nessun requisito di P1 resta senza task. **Non coperti da questo piano**, e scritti altrove per §3.1:
+
+- `docs/superpowers/plans/2026-09-17-oracle-distillazione-p2-igiene-contratti.md` — Fase 1 + Fase 2 (igiene fisica e documentale, i due contratti CI, split del CLI);
+- `docs/superpowers/plans/2026-09-17-oracle-distillazione-p3-g7-ricerca-distillazione.md` — Fase 0b (verifica G7-CFD) + Fase 3 (archivio, ricerca esterna, sostituzioni).
+
+P1, P2 e P3 sono indipendenti nell'esecuzione: P1 non è prerequisito di P2, e P3 è bloccato solo dalla verifica esterna di 0b.
 
 **2. Placeholder scan**
 

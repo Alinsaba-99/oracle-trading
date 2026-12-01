@@ -1,18 +1,21 @@
 """Tests for BL-301.b Binance Vision historical archive adapter.
 
-Smoke tests use mocked ZIP payloads derived from the real Binance Vision
-CSV schema (12 columns, no header on spot, header on futures/um).
-Network-dependent smoke tests are marked ``@pytest.mark.network`` and
-are skipped in CI unless ``--network`` is passed.
+Tests use in-memory ZIP payloads following the Binance Vision CSV schema
+(12 columns, no header on spot, header on futures/um).
+
+Operator-only live probe, outside pytest: fetch BTCUSDT spot 1m bars for
+2024-01-01 through 2024-01-02 from the January monthly archive (~2 MB).
 """
 
 from __future__ import annotations
 
 import io
 import zipfile
-from datetime import date
+from collections.abc import Iterator
+from datetime import UTC, date, datetime
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 
 import pytest
 
@@ -52,6 +55,15 @@ def _make_zip(csv_body: bytes, name: str = "BTCUSDT-1m-2024-01.csv") -> bytes:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(name, csv_body)
     return buf.getvalue()
+
+
+@pytest.fixture(autouse=True)
+def archive_urlopen() -> Iterator[MagicMock]:
+    """Fail closed on any HTTP call without an explicit fixture response."""
+    with patch(
+        "market.ingestion.sources.urlopen", side_effect=AssertionError("unexpected HTTP request")
+    ) as opener:
+        yield opener
 
 
 @pytest.fixture
@@ -237,17 +249,28 @@ class TestFetchRangeParsing:
         assert len(bars) == 2
         assert bars[0].open == Decimal("42314.00")
 
-    def test_404_skipped_silently(self, spot_adapter: BinanceVisionHistorical) -> None:
-        from urllib.error import HTTPError
+    def test_404_skipped_silently(
+        self, spot_adapter: BinanceVisionHistorical, archive_urlopen: MagicMock
+    ) -> None:
+        archive_urlopen.side_effect = HTTPError(
+            spot_adapter._monthly_url("BTCUSDT", "1m", date(2024, 1, 1)),
+            404,
+            "Not Found",
+            None,
+            None,
+        )
 
-        def fake_get(url: str, **kwargs):  # type: ignore[no-untyped-def]
-            raise HTTPError(url, 404, "Not Found", {}, io.BytesIO(b""))  # type: ignore[arg-type]
+        bars = list(spot_adapter.fetch_range("BTCUSDT", "1m", date(2024, 1, 1), date(2024, 1, 5)))
 
-        with patch.object(spot_adapter, "_get", side_effect=fake_get):
-            bars = list(
-                spot_adapter.fetch_range("BTCUSDT", "1m", date(2010, 1, 1), date(2010, 1, 5))
-            )
-        # 2010-01 has no Binance Vision archive (pre-listing); skip without error
+        archive_urlopen.assert_called_once()
+        assert bars == []
+
+    def test_pre_listing_range_makes_no_request(
+        self, spot_adapter: BinanceVisionHistorical, archive_urlopen: MagicMock
+    ) -> None:
+        bars = list(spot_adapter.fetch_range("BTCUSDT", "1m", date(2010, 1, 1), date(2010, 1, 5)))
+
+        archive_urlopen.assert_not_called()
         assert bars == []
 
     def test_start_clamped_to_earliest_listing(
@@ -280,30 +303,32 @@ class TestFetchRangeParsing:
         assert "/futures/um/monthly/klines/" in url
 
 
-# ---------------------------------------------------------------------------
-# Network smoke test (gated, skipped by default)
-# ---------------------------------------------------------------------------
-
-
-NETWORK = (
-    pytest.mark.skipif(
-        not pytest.config.getoption("--network", default=False)
-        if hasattr(pytest, "config")
-        else True,
-        reason="Network smoke test — run with --network flag",
+def test_fetch_spot_archive_through_mocked_http(
+    spot_adapter: BinanceVisionHistorical, archive_urlopen: MagicMock
+) -> None:
+    """Serve a monthly ZIP through urlopen and keep only the requested days."""
+    archive_urlopen.side_effect = None
+    response = archive_urlopen.return_value.__enter__.return_value
+    response.status = 200
+    response.read.return_value = _make_zip(
+        SPOT_KLINES_BODY
+        # January 2 at 23:59 is in the window; January 3 at midnight is not.
+        + b"1704239940000,42500.00,42550.00,42400.00,42525.00,1.25,"
+        b"1704239999999,53156.25,10,1.00,42525.00,0\n"
+        b"1704240000000,42525.00,42575.00,42510.00,42550.00,2.00,"
+        b"1704240059999,85100.00,12,1.75,74462.50,0\n"
     )
-    if False
-    else pytest.mark.skip(reason="Run manually: pytest -m network")
-)
 
-
-@NETWORK
-def test_network_smoke_btcusdt_1m_2024_01(spot_adapter: BinanceVisionHistorical) -> None:
-    """Live download of BTCUSDT 1m for 2024-01-01..02. ~2MB ZIP.
-
-    Run: pytest tests/unit/test_ingestion_binance_vision.py -m network
-    """
     bars = list(spot_adapter.fetch_range("BTCUSDT", "1m", date(2024, 1, 1), date(2024, 1, 2)))
-    assert len(bars) > 0
-    assert bars[0].timestamp.year == 2024
-    assert bars[0].open > Decimal("1000")
+
+    archive_urlopen.assert_called_once()
+    (request,) = archive_urlopen.call_args.args
+    assert request.full_url == (
+        "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/1m/BTCUSDT-1m-2024-01.zip"
+    )
+    assert archive_urlopen.call_args.kwargs == {"timeout": 120}
+    assert len(bars) == 4
+    assert bars[0].timestamp == datetime(2024, 1, 1, tzinfo=UTC)
+    assert bars[0].open == Decimal("42283.58")
+    assert bars[-1].timestamp == datetime(2024, 1, 2, 23, 59, tzinfo=UTC)
+    assert bars[-1].close == Decimal("42525.00")

@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse, PlainTextResponse
 
+from apps.api.auth import require_permission
 from apps.api.services.trade_service import list_trades
 
 router = APIRouter(prefix="/trades", tags=["trades"])
 
 
-@router.get("")
+@router.get("", dependencies=[Depends(require_permission("trades", "read"))])
 async def get_trades(
     limit: int = Query(20, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -26,7 +27,7 @@ async def get_trades(
     return result
 
 
-@router.get("/export")
+@router.get("/export", dependencies=[Depends(require_permission("trades", "read"))])
 async def export_trades(
     format: str = "csv",  # noqa: ARG001
     engine: str | None = None,
@@ -58,7 +59,7 @@ async def export_trades(
     return PlainTextResponse(buf.getvalue(), media_type="text/csv")
 
 
-@router.get("/positions")
+@router.get("/positions", dependencies=[Depends(require_permission("positions", "read"))])
 async def get_positions() -> JSONResponse:
     """Return open positions.
 

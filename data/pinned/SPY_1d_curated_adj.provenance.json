@@ -1,0 +1,23 @@
+{
+  "schema_version": "oracle-dataset-pin-v1",
+  "provider": "Yahoo Finance via yfinance",
+  "provider_symbol": "SPY",
+  "retrieved_at": "2026-11-27T21:07:32.521137+00:00",
+  "pinned_at": "2026-11-27T21:07:32.521137+00:00",
+  "pinned_by": "BL-PIN-SPY-2026-11-28",
+  "dataset": "SPY_1d_curated_adj",
+  "source_file": "data/lake/curated/SPY_1d.parquet",
+  "pinned_file": "data/pinned/SPY_1d_curated_adj.parquet",
+  "sha256": "39fa771805d0e7cbe965b8b91c1e76db44a253e5e38555d0796a3edf82f9c9b6",
+  "rows": 6718,
+  "first_timestamp": "2000-01-03 00:00:00",
+  "last_timestamp": "2026-09-25 00:00:00",
+  "rationale": "Byte-pin of the existing curated auto_adjust=True series, frozen as the diagnostic total-return reference. It rewrites history at every dividend and must never be an order price or a sizing input.",
+  "limitations": [
+    "Adjusted (auto_adjust=True) \u2014 diagnostic use only."
+  ],
+  "uses": [
+    "benchmark diagnostics; never order/fill/sizing inputs"
+  ],
+  "consumer_instructions": "If the curated file is refreshed, re-pin with a new vintage entry; do not overwrite this pin."
+}

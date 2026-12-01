@@ -13,8 +13,9 @@ from decimal import Decimal
 
 import pytest
 
-from core.ledger import InMemoryLedger
-from core.oms import Fill, InMemoryOMS, Order
+from execution.replay_store import Fill, InMemoryLedger, InMemoryOMS, Order
+
+pytestmark = pytest.mark.integration
 
 
 class TestOrderToLedgerFlow:

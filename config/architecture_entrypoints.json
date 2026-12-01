@@ -1,0 +1,57 @@
+{
+  "apps/api/main.py": {
+    "kind": "asgi",
+    "reference": "infra/docker/Dockerfile",
+    "target": "apps.api.main:app"
+  },
+  "apps/cli/main.py": {
+    "kind": "cli",
+    "reference": "pyproject.toml",
+    "target": "apps.cli.main:main"
+  },
+  "apps/mcp/server.py": {
+    "kind": "mcp",
+    "reference": "pyproject.toml",
+    "target": "apps.mcp.server:main"
+  },
+  "intel_bridge/shadow_runner.py": {
+    "kind": "daemon",
+    "reference": "ops/systemd/oracle-intel-shadow.service",
+    "target": "intel_bridge.shadow_runner"
+  },
+  "market/ingestion/__main__.py": {
+    "kind": "cli",
+    "reference": "docs/DATA_SOURCES.md",
+    "target": "market.ingestion"
+  },
+  "market/ingestion/audit_lake_metadata.py": {
+    "kind": "ops_tool",
+    "reference": "scripts/refresh_lake.py",
+    "target": "market.ingestion.audit_lake_metadata"
+  },
+  "market/ingestion/build_curated_contracts.py": {
+    "kind": "ops_tool",
+    "reference": "scripts/refresh_lake.py",
+    "target": "market.ingestion.build_curated_contracts"
+  },
+  "market/ingestion/resample_lake.py": {
+    "kind": "ops_tool",
+    "reference": "scripts/refresh_lake.py",
+    "target": "market.ingestion.resample_lake"
+  },
+  "ops/check_integration_results.py": {
+    "kind": "ops_tool",
+    "reference": "ops/test_paper_postgres.sh",
+    "target": "ops/check_integration_results.py"
+  },
+  "ops/import_research_backup.py": {
+    "kind": "ops_tool",
+    "reference": "docs/runbooks/research-desk.md",
+    "target": "ops.import_research_backup"
+  },
+  "ops/replay_fingerprint.py": {
+    "kind": "ops_tool",
+    "reference": "ops/check_replay_determinism.sh",
+    "target": "ops/replay_fingerprint.py"
+  }
+}

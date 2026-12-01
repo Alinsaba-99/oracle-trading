@@ -28,6 +28,7 @@ from uuid import uuid4
 
 from execution.brokers.base import BaseBroker
 from execution.brokers.config import BrokerConfig
+from execution.brokers.paper_engine import RealisticPaperFillEngine
 from execution.brokers.types import BrokerFill, BrokerOrder, BrokerPosition
 
 
@@ -38,8 +39,16 @@ class PaperBroker(BaseBroker):
     unless a test drives ``on_price_update`` with an explicit series.
     """
 
-    def __init__(self, config: BrokerConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: BrokerConfig | None = None,
+        fill_engine: RealisticPaperFillEngine | None = None,
+        seed: int = 42,
+    ) -> None:
         super().__init__(config)
+        self._fill_engine = fill_engine
+        self._random_seed = seed
+        self._rng = random.Random(seed)
         self._orders: dict[str, BrokerOrder] = {}
         self._fills: list[BrokerFill] = []
         self._positions: dict[str, Decimal] = {}
@@ -71,7 +80,7 @@ class PaperBroker(BaseBroker):
         """
         # Simulated latency before the price update reaches the broker
         if self._config.paper_latency_ms > 0:
-            jitter = random.uniform(0.5, 1.5) * self._config.paper_latency_ms
+            jitter = self._rng.uniform(0.5, 1.5) * self._config.paper_latency_ms
             await asyncio.sleep(jitter / 1000)
 
         new_price = Decimal(str(price))
@@ -102,7 +111,7 @@ class PaperBroker(BaseBroker):
         """
         # Simulated latency before the order reaches the broker
         if self._config.paper_latency_ms > 0:
-            jitter = random.uniform(0.5, 1.5) * self._config.paper_latency_ms
+            jitter = self._rng.uniform(0.5, 1.5) * self._config.paper_latency_ms
             await asyncio.sleep(jitter / 1000)
 
         self._order_counter += 1
@@ -270,12 +279,10 @@ class PaperBroker(BaseBroker):
     # M32-013: snapshot / restore (restart recovery)
     # ------------------------------------------------------------------
     def snapshot(self) -> dict[str, Any]:
-        """Serialize broker state for durable persistence.
-
-        Returns a JSON-safe dict capturing resting orders, fills, positions,
-        bracket linkage, and daily counters. Use ``restore`` to rehydrate.
-        """
+        """Serialize broker state for replay and deterministic simulation restore."""
         return {
+            "random_seed": self._random_seed,
+            "rng_state": self._rng.getstate(),
             "order_counter": self._order_counter,
             "current_price": str(self._current_price),
             "session_date": self._session_date.isoformat() if self._session_date else None,
@@ -288,10 +295,19 @@ class PaperBroker(BaseBroker):
             },
         }
 
+    @staticmethod
+    def _restore_rng_state(state: Any) -> Any:
+        """Restore tuple-shaped PRNG state stored as JSON list values."""
+        if isinstance(state, list):
+            return tuple(PaperBroker._restore_rng_state(item) for item in state)
+        return state
+
     @classmethod
     def restore(cls, snapshot: dict[str, Any], config: BrokerConfig | None = None) -> PaperBroker:
         """Rehydrate a PaperBroker from a ``snapshot()`` dict."""
-        broker = cls(config)
+        broker = cls(config, seed=int(snapshot.get("random_seed", 42)))
+        if "rng_state" in snapshot:
+            broker._rng.setstate(cls._restore_rng_state(snapshot["rng_state"]))
         broker._order_counter = int(snapshot.get("order_counter", 0))
         broker._current_price = Decimal(str(snapshot.get("current_price", "100")))
         sd = snapshot.get("session_date")
@@ -309,6 +325,14 @@ class PaperBroker(BaseBroker):
             for parent, children in snapshot.get("bracket_children", {}).items()
         }
         return broker
+
+    def state_fingerprint(self) -> str:
+        """Hash a stable representation used for replay parity assertions."""
+        import hashlib
+        import json
+
+        payload = json.dumps(self.snapshot(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     async def account_summary(self) -> dict[str, Any]:
         """Return a summary of cash / balance.
@@ -400,7 +424,7 @@ class PaperBroker(BaseBroker):
             return None
         return self._fill(order, current)
 
-    def _fill(self, order: BrokerOrder, trigger_price: Decimal) -> BrokerFill:
+    def _fill(self, order: BrokerOrder, trigger_price: Decimal) -> BrokerFill | None:
         """Mark an order filled at ``trigger_price`` with slippage; spawn
         bracket children if this is an entry; apply OCO if this is a child.
 
@@ -410,6 +434,37 @@ class PaperBroker(BaseBroker):
           of the order quantity is filled; the remainder stays submitted.
         - **Commission**: per-contract fee from config.
         """
+        if self._fill_engine is not None:
+            result = self._fill_engine.simulate_fill(
+                order.instrument_id,
+                float(trigger_price),
+                int(order.quantity),
+                order.order_type,
+                limit_price=float(order.price) if order.price is not None else None,
+                side=order.side,
+            )
+            if not result.filled:
+                return None
+            fill_qty = min(order.quantity, result.fill_quantity)
+            if order.parent_order_id is None and (
+                order.stop_price is not None or order.take_profit_price is not None
+            ):
+                self._spawn_bracket(order)
+            fill = BrokerFill(
+                broker_order_id=order.broker_order_id,
+                fill_id=str(uuid4()),
+                quantity=fill_qty,
+                price=result.fill_price,
+                commission=result.commission,
+            )
+            self._fills.append(fill)
+            order.filled_quantity += fill_qty
+            order.quantity -= fill_qty
+            if order.quantity <= 0:
+                order.quantity = Decimal("0")
+                order.status = "filled"
+            return fill
+
         # -- Spread: buy at ask, sell at bid --------------------------------
         half_spread = Decimal(str(self._config.paper_spread_bps)) / Decimal("20000")
         if order.side == "buy":
@@ -418,7 +473,7 @@ class PaperBroker(BaseBroker):
             base_price = trigger_price * (Decimal("1") - half_spread)
 
         # -- Slippage: random component -------------------------------------
-        slip = 1 + (random.uniform(-1, 1) * self._config.paper_slippage_bps / 10000)
+        slip = 1 + (self._rng.uniform(-1, 1) * self._config.paper_slippage_bps / 10000)
         fill_price = (base_price * Decimal(str(slip))).quantize(Decimal("0.01"))
 
         # -- Determine fill quantity (partial fill support) -----------------
@@ -426,10 +481,10 @@ class PaperBroker(BaseBroker):
         fill_qty = original_qty
         if (
             self._config.paper_partial_fill_prob > 0
-            and random.random() < self._config.paper_partial_fill_prob
+            and self._rng.random() < self._config.paper_partial_fill_prob
             and original_qty > 1
         ):
-            ratio = random.uniform(0.5, 0.99)
+            ratio = self._rng.uniform(0.5, 0.99)
             fill_qty = (original_qty * Decimal(str(ratio))).quantize(
                 Decimal("1"), rounding="ROUND_HALF_UP"
             )

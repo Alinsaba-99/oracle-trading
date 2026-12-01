@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import structlog
 
-from core.logging.config import configure_logging
+from core.logging.config import TraceContext, configure_logging, setup_logging
 
-__all__ = ["configure_logging", "get_logger"]
+__all__ = ["TraceContext", "configure_logging", "get_logger", "setup_logging"]
 
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:

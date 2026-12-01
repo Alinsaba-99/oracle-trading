@@ -1,0 +1,14 @@
+[Unit]
+Description=Oracle IBKR paper gateway read-only 1m backfill
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/_repos/oracle-trading
+Environment=IBKR_HOST=127.0.0.1 IBKR_PORT=4002 UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1
+EnvironmentFile=-%h/.config/oracle/backfill.env
+ExecStart=%h/_repos/oracle-trading/.venv/bin/python -u scripts/backfill_1m_ibkr_paper.py --days 7
+TimeoutStartSec=600
+UMask=0077
+NoNewPrivileges=yes

@@ -108,12 +108,12 @@ experiments/*.db.*-bak
 experiments.db
 
 # Data lake bars: 2.7 GB, rebuildable from the 1m parquet via
-# scripts/resample_lake.py.
+# python -m market.ingestion.resample_lake.
 data/lake/**/*.parquet
 # Lake metadata is MACHINE STATE (P0, F-05b): coverage/lineage/ingestion
 # JSONs are rewritten on every ingestion run and were previously tracked,
 # producing constant git churn and misleading diffs.  The lake's shape
-# stays reviewable via `uv run python scripts/lake_status.py` and the
+# stays reviewable via `uv run python -m market.ingestion.cli status` and the
 # audit test (tests/unit/test_lake_metadata_audit.py).
 # NB: data/lake/plans/*.conf stays TRACKED — it is a human-edited backfill
 # plan (config), not machine state.
@@ -121,7 +121,7 @@ data/lake/metadata/
 
 # Raw downloaded source data (557 MB+, re-downloadable via SimFin API key):
 data/simfin/
-# Lane B screening run outputs (regenerable via scripts/run_lane_b_screen.py):
+# Lane B screening outputs (archive/research-scripts/run_lane_b_screen.py):
 data/lane-b/
 
 # Pinned datasets (track for reproducibility — see data/pinned/*provenance.json)
@@ -135,3 +135,15 @@ data/lane-b/
 trading-os/knowledge/moondev-repos/*/
 trading-os/video-library/transcripts/
 trading-os/video-library/edge_cookies.txt
+
+data/ohlcv_intraday/**/*.parquet
+
+# Generated local health/radar snapshots and explicitly unreviewed MCP drafts.
+/reports/health/
+/reports/radar/
+/reports/proposals/
+/docs/ADR/drafts/
+
+# User-specific IDE settings are never an input to hermetic Git/architecture checks.
+/.claude/settings.local.json
+/trading-os/.claude/settings.local.json

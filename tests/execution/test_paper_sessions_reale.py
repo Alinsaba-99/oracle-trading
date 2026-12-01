@@ -4,12 +4,45 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from typing import Any
 from unittest.mock import patch
 
 import pandas as pd
 import pytest
 
-from scripts.run_paper_sessions_reale import _apply_fill, _evaluate_gate, _run_one_session
+from tests.archived_scripts import import_research_script
+
+paper_replay = import_research_script("run_paper_sessions_reale")
+_apply_fill = paper_replay._apply_fill
+_evaluate_gate = paper_replay._evaluate_gate
+_run_one_session = paper_replay._run_one_session
+
+
+class _DeterministicRandom:
+    """Stub for ``PaperBroker`` instance RNG (BL-OPC seed refactor).
+
+    ``PaperBroker`` draws slippage, partial fills and latency jitter from
+    ``random.Random`` instances instead of module-level ``random`` functions,
+    so patching the module no longer reaches the fills. The stub returns
+    fixed draws: ``uniform(...) -> 0.0`` kills slippage and latency jitter,
+    ``random() -> 1.0`` keeps partial fills out, mirroring the intent of the
+    original module-level patch while leaving commissions observable.
+    """
+
+    def __init__(self, seed: int) -> None:
+        self.seed = seed
+
+    def getstate(self) -> list[Any]:
+        return [3, (0, 0), None]
+
+    def setstate(self, state: Any) -> None:  # noqa: ARG002 — interface parity
+        return None
+
+    def uniform(self, a: float, b: float) -> float:  # noqa: ARG002 — interface parity
+        return 0.0
+
+    def random(self) -> float:
+        return 1.0
 
 
 def test_apply_fill_reversal_realizes_es_point_value() -> None:
@@ -60,10 +93,7 @@ async def test_flatten_commission_is_included_in_net_pnl() -> None:
     closes = [6.0, 5.0, 4.0, 3.0, 6.0, 8.0]
     timestamps = list(pd.date_range("2026-01-01", periods=len(closes), freq="h", tz="UTC"))
 
-    with (
-        patch("execution.brokers.paper.random.uniform", return_value=0.0),
-        patch("execution.brokers.paper.random.random", return_value=1.0),
-    ):
+    with patch("execution.brokers.paper.random.Random", _DeterministicRandom):
         result = await _run_one_session(
             session_id=1,
             trading_date=date(2026, 1, 1),

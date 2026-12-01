@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from decimal import Decimal
 from importlib.metadata import version
 from typing import TYPE_CHECKING
 
@@ -30,16 +31,21 @@ def main() -> None:
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
+    manifest_parser = subparsers.add_parser("manifest", help="Read-only promotion evidence")
+    manifest_sub = manifest_parser.add_subparsers(dest="manifest_action", required=True)
+    verify = manifest_sub.add_parser("verify", help="Verify canonical manifest JSON")
+    verify.add_argument("--manifest", required=True, help="Path to the sealed manifest JSON")
+    verify.add_argument("--runtime", action="store_true", help="Also compare measured runtime")
+
+    research_parser = subparsers.add_parser("research", help="Offline research verification")
+    research_sub = research_parser.add_subparsers(dest="research_action", required=True)
+    research_sub.add_parser("ac07-verify-spec", help="Validate unfrozen drafts without data access")
+
     # config validate
     config_parser = subparsers.add_parser("config", help="Configuration management")
     config_sub = config_parser.add_subparsers(dest="config_action")
     validate_parser = config_sub.add_parser("validate", help="Validate config file")
     validate_parser.add_argument("--file", type=str, default=None, help="Path to config file")
-
-    # plugins list
-    plugins_parser = subparsers.add_parser("plugins", help="Plugin management")
-    plugins_sub = plugins_parser.add_subparsers(dest="plugins_action")
-    plugins_sub.add_parser("list", help="List registered plugins")
 
     # nats ping
     nats_parser = subparsers.add_parser("nats", help="NATS event bus")
@@ -78,25 +84,14 @@ def main() -> None:
     compare_parser.add_argument("id1", type=str, help="First result ID")
     compare_parser.add_argument("id2", type=str, help="Second result ID")
 
-    # agent run / debate / status
-    agent_parser = subparsers.add_parser("agent", help="Multi-Agent System")
-    agent_sub = agent_parser.add_subparsers(dest="agent_action", help="MAS command")
-
-    # agent run
-    agent_run_parser = agent_sub.add_parser("run", help="Run full MAS analysis pipeline")
-    agent_run_parser.add_argument("--instrument", type=str, default="SPY", help="Instrument symbol")
-    agent_run_parser.add_argument("--json", action="store_true", help="JSON output")
-    agent_run_parser.add_argument("--table", action="store_true", help="Table output")
-    agent_run_parser.add_argument("--verbose", action="store_true", help="Verbose output")
-
-    # agent debate
-    agent_debate_parser = agent_sub.add_parser("debate", help="Run debate-only analysis")
-    agent_debate_parser.add_argument(
-        "--instrument", type=str, default="SPY", help="Instrument symbol"
+    # Read-only Desk (agent remains an alias for the familiar CLI grouping).
+    agent_parser = subparsers.add_parser("agent", aliases=["desk"], help="Read-only Desk reports")
+    agent_sub = agent_parser.add_subparsers(dest="agent_action", help="Desk command")
+    agent_run_parser = agent_sub.add_parser("run", help="Analyze explicit evidence; output JSON")
+    agent_run_parser.add_argument(
+        "--evidence", required=True, help="Path to a DeskEvidence JSON document"
     )
-
-    # agent status
-    agent_sub.add_parser("status", help="Show configured agents and status")
+    agent_sub.add_parser("status", help="Check gateway configuration without connecting")
 
     # trade submit / list / cancel / status / kill
     trade_parser = subparsers.add_parser("trade", help="Trade execution")
@@ -110,11 +105,17 @@ def main() -> None:
     trade_submit_parser.add_argument(
         "--side", type=str, required=True, choices=["buy", "sell"], help="Order side"
     )
-    trade_submit_parser.add_argument("--qty", type=float, required=True, help="Order quantity")
+    trade_submit_parser.add_argument("--qty", type=Decimal, required=True, help="Order quantity")
     trade_submit_parser.add_argument(
         "--algo", type=str, default=None, help="Execution algo (vwap, twap, iceberg)"
     )
     trade_submit_parser.add_argument("--price", type=float, default=None, help="Limit price")
+    trade_submit_parser.add_argument(
+        "--reference-price", type=Decimal, help="Simulated quote for a new paper order"
+    )
+    trade_submit_parser.add_argument(
+        "--client-order-id", help="Stable idempotency key, required when submitting to paper"
+    )
     trade_submit_parser.add_argument(
         "--order-type",
         type=str,
@@ -211,19 +212,23 @@ def main() -> None:
         print(f"oracle v{ver}")
         sys.exit(0)
 
-    if args.command == "config":
+    if args.command == "manifest":
+        from apps.cli.manifest_commands import handle_manifest_verify
+
+        sys.exit(handle_manifest_verify(args))
+    elif args.command == "research":
+        from apps.cli.research_commands import handle_ac07_verify_spec
+
+        sys.exit(handle_ac07_verify_spec())
+    elif args.command == "config":
         _handle_config(args)
-    elif args.command == "plugins":
-        _handle_plugins(args)
     elif args.command == "nats":
         _handle_nats(args)
     elif args.command == "backtest":
         _handle_backtest(args)
-    elif args.command == "agent":
+    elif args.command in ("agent", "desk"):
         if args.agent_action == "run":
             _handle_agent_run(args)
-        elif args.agent_action == "debate":
-            _handle_agent_debate(args)
         elif args.agent_action == "status":
             _handle_agent_status(args)
         else:
@@ -273,20 +278,6 @@ def _handle_config(args: argparse.Namespace) -> None:
         print(f"Log level: {settings.log_level}")
         print(f"NATS: {settings.nats.url}")
         sys.exit(0)
-
-
-def _handle_plugins(_args: argparse.Namespace) -> None:
-    from core.plugin import PluginDiscovery
-
-    discovery = PluginDiscovery()
-    plugins = discovery.discover_all()
-    if plugins:
-        print(f"Found {len(plugins)} plugin(s):")
-        for p in plugins:
-            print(f"  - {p.__name__}")
-    else:
-        print("No plugins found")
-    sys.exit(0)
 
 
 def _handle_nats(_args: argparse.Namespace) -> None:
@@ -427,11 +418,11 @@ def _handle_backtest_run(args: argparse.Namespace) -> None:
 
 def _handle_backtest_list(args: argparse.Namespace) -> None:
     """List previous backtest experiments (``oracle backtest list``)."""
-    from core.domain.experiment import ExperimentRegistry
+    from analytics.research.experiment_log import ExperimentRegistry
 
     registry = ExperimentRegistry()
     try:
-        experiments = registry.list()
+        experiments = registry.list_contexts()
     except Exception as exc:
         print(f"Could not read experiment registry: {exc}", file=sys.stderr)
         sys.exit(1)
@@ -460,7 +451,7 @@ def _handle_backtest_list(args: argparse.Namespace) -> None:
 
 def _handle_backtest_compare(args: argparse.Namespace) -> None:
     """Compare two backtest results (``oracle backtest compare``)."""
-    from core.domain.experiment import ExperimentRegistry
+    from analytics.research.experiment_log import ExperimentRegistry
 
     registry = ExperimentRegistry()
 
@@ -494,21 +485,12 @@ def _handle_backtest_compare(args: argparse.Namespace) -> None:
 
 
 def _handle_agent_run(args: argparse.Namespace) -> None:
-    """Run full MAS analysis pipeline (``oracle agent run``)."""
+    """Run read-only desk analysis (``oracle agent run``)."""
     import asyncio
 
     from apps.cli.agent_commands import handle_agent_run
 
     sys.exit(asyncio.run(handle_agent_run(args)))
-
-
-def _handle_agent_debate(args: argparse.Namespace) -> None:
-    """Run debate-only analysis (``oracle agent debate``)."""
-    import asyncio
-
-    from apps.cli.agent_commands import handle_agent_debate
-
-    sys.exit(asyncio.run(handle_agent_debate(args)))
 
 
 def _handle_agent_status(args: argparse.Namespace) -> None:
@@ -564,46 +546,32 @@ def _handle_trade_kill(args: argparse.Namespace) -> None:
 
 
 def _handle_trade_reconcile(args: argparse.Namespace) -> None:
-    """Run ReconciliationEngine and report mismatches.
+    """Reconcile the configured durable paper account."""
+    import asyncio
 
-    Builds a fresh broker, OMS, and ledger; runs reconciliation; prints
-    a human-readable summary.  Exits 0 if clean, 1 if --fail-on-mismatch
-    and any mismatch is found, 2 on unexpected error.
-    """
-    import asyncio as _asyncio
+    import asyncpg
 
-    from apps.cli.trade_commands import _get_broker
-    from core.ledger import InMemoryLedger
-    from core.oms import InMemoryOMS
-    from core.reconciliation import ReconciliationEngine
+    from core.domain.guard import ModeGuardError
+    from core.paper_execution_repository import PaperStateError
+    from execution.application_service import open_paper_repository
 
-    async def _run() -> int:
-        broker_type = getattr(args, "broker", "paper")
-        broker = _get_broker(broker_type)
-        oms = InMemoryOMS()
-        ledger = InMemoryLedger()
-        report = await ReconciliationEngine(broker, oms, ledger).reconcile()
-        if report.is_clean:
-            print("✅ Reconciliation clean — broker ↔ OMS ↔ ledger in sync")
-            return 0
-        print(
-            f"⚠️  {len(report.mismatches)} mismatches "
-            f"({report.fatal_count} fatal, {report.recoverable_count} recoverable)"
-        )
-        for m in report.mismatches:
-            print(
-                f"  - [{m.severity.value}] {m.mismatch_type.value}: {m.description} "
-                f"(broker={m.broker_value} oracle={m.oracle_value} diff={m.diff})"
-            )
-        if getattr(args, "fail_on_mismatch", False):
+    async def run() -> int:
+        if args.broker != "paper":
+            print("Only the simulated paper account is supported.", file=sys.stderr)
+            return 2
+        try:
+            async with open_paper_repository():
+                pass  # Opening the repository checks the canonical account invariants.
+        except (ModeGuardError, PaperStateError) as exc:
+            print(str(exc), file=sys.stderr)
             return 1
+        except (asyncpg.PostgresError, OSError, TimeoutError):
+            print("Paper reconciliation unavailable.", file=sys.stderr)
+            return 2
+        print("Paper reconciliation clean (PostgreSQL orders, fills, cash, positions, outbox).")
         return 0
 
-    try:
-        sys.exit(_asyncio.run(_run()))
-    except Exception as e:  # pragma: no cover - CLI guard
-        print(f"ERROR: reconciliation failed: {e}", file=sys.stderr)
-        sys.exit(2)
+    sys.exit(asyncio.run(run()))
 
 
 if __name__ == "__main__":

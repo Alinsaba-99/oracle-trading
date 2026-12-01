@@ -28,3 +28,17 @@ b98af407ca0550665cc94ff4a095965d5bd1f967:integrations/eliza-intelligence/README.
 #    un deployment reale deve usare un secrets manager e nessun default
 #    (già previsto in ARCHITECTURE.md §8). Voce in scadenza 2026-08-31.
 2c2b254ad738b864ab9818d6e5585a77afe5eb74:infra/docker/docker-compose.yml:broker-password:66
+
+# Oracle Lean v2: exact historical false positives rechecked 2026-11-30 UTC.
+# 53cae37: SQL/CLI template placeholders and per-run synthetic Docker fixture credentials.
+# No stored credential value; do not add future findings to this list automatically.
+53cae37ba2c1d5fad6aa3482de234f5fb3bd4f4f:ops/test_database_roles.sql:broker-password:3
+53cae37ba2c1d5fad6aa3482de234f5fb3bd4f4f:ops/test_database_roles.sql:broker-password:4
+53cae37ba2c1d5fad6aa3482de234f5fb3bd4f4f:ops/test_database_roles.sql:broker-password:5
+53cae37ba2c1d5fad6aa3482de234f5fb3bd4f4f:ops/test_database_roles.sql:broker-password:6
+53cae37ba2c1d5fad6aa3482de234f5fb3bd4f4f:ops/test_paper_postgres.sh:broker-password:43
+53cae37ba2c1d5fad6aa3482de234f5fb3bd4f4f:ops/test_paper_postgres.sh:broker-password:59
+53cae37ba2c1d5fad6aa3482de234f5fb3bd4f4f:ops/test_paper_postgres.sh:broker-password:66
+
+# ba006d3: quoted human-readable PASS line from disposable restore cleanup.
+ba006d3505bf358bba9e10e99da5963dc47fbc31:scripts/verify_paper_restore.sh:broker-password:83

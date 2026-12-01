@@ -1,167 +1,280 @@
-"""BL-023 T4/T5 — Runner data-source paths + legacy parity.
+"""BL-023 — M31 replay source, fail-closed gate, and causal slice contracts.
 
-Verifies ENG F-02/F-04/F-14/F-19:
-- `--data-source lake` reads the lake directly (6522 bars), not the
-  503-bar legacy cache (cache-shadow guard)
-- `slice_period` semantics: no bars after period.end, warmup BEFORE period
-- legacy parity: the refactored script reproduces the historical run's
-  numbers on the 250-bar legacy dataset (tolerance-bounded)
+The maintained CLI is tested with the tracked ES pin and with generated monthly
+lake partitions. The current live ES bar count and historical live-lake verdict
+are operator diagnostics, not assertions about a fixture or a fresh checkout.
 """
 
 from __future__ import annotations
 
-import re
+import json
+import os
 import subprocess
 import sys
+from argparse import Namespace
+from collections import Counter
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
-from analytics.qualification.periods import select_replay_periods, slice_period
-
-REPO = Path(__file__).resolve().parent.parent.parent
-# Both the lake and the M31 legacy cache are gitignored machine state
-# (P0, F-05); on a fresh CI checkout they are absent and the dependent
-# tests skip instead of failing.  The pinned dataset stays tracked
-# (data/pinned/ES_1d_m31.parquet).
-_LAKE_ES_1D = REPO / "data" / "lake" / "normalized" / "symbol=ES" / "tf=1d"
-_LEGACY_ES_1D = REPO / "data" / "ohlcv" / "ES_1d.parquet"
-_lake_required = pytest.mark.skipif(
-    not _LAKE_ES_1D.exists(), reason="data lake not present (gitignored)"
+from analytics.backtest import providers
+from analytics.qualification.models import (
+    GateDecision,
+    MacroSurpriseEvent,
+    QualificationReport,
+    ReplayPeriod,
+    ReplayRegime,
+    ReplayVariant,
 )
-_legacy_cache_required = pytest.mark.skipif(
-    not _LEGACY_ES_1D.exists(), reason="legacy ES_1d cache not present (gitignored)"
-)
+from analytics.qualification.periods import slice_period
+from scripts import run_replay_qualification as official_runner
+from tests.archived_scripts import ARCHIVE_ROOT, REPO_ROOT
+from tests.fixtures.normalized_lake import daily_bars, write_normalized_partitions
+
+_OFFICIAL = REPO_ROOT / "scripts" / "run_replay_qualification.py"
+_PIN = REPO_ROOT / "data/pinned/ES_1d_m31.parquet"
+_PROVENANCE = _PIN.with_suffix(".provenance.json")
+_CONFIG = REPO_ROOT / "config/qualification/m31.yaml"
+_PROFILE = REPO_ROOT / "data/prop_firm/topstep_tc_50k.json"
+_LAKE_START = datetime(2001, 1, 1, tzinfo=UTC)
+_LAKE_ROWS = 6537
 
 
-def _legacy_data() -> pl.DataFrame:
-    """250-bar daily ES-like series (legacy M31 dataset shape)."""
-    start = datetime(2020, 1, 1, tzinfo=UTC)
-    closes = [3000.0 + i * 0.5 + (i % 7) * 2 for i in range(250)]
-    return pl.DataFrame(
-        {
-            "timestamp": [start + timedelta(days=i) for i in range(250)],
-            "open": [c - 1 for c in closes],
-            "high": [c + 3 for c in closes],
-            "low": [c - 3 for c in closes],
-            "close": closes,
-            "volume": [1000.0] * 250,
-        }
-    )
+def _read_json(path: Path) -> dict[str, Any]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(payload, dict)
+    return payload
 
 
-def test_slice_period_never_exceeds_period_end() -> None:
-    data = _legacy_data()
-    selection = select_replay_periods(data, window_bars=40)
-    period = selection.periods[0]
-    sliced = slice_period(data, period, warmup_bars=100)
-    # BL-023 F-02: slice_period filters <= period.end — no calendar-days bug.
-    assert sliced["timestamp"].max() is not None
-    assert sliced["timestamp"].max() <= period.end  # type: ignore[operator]
-    # warmup comes BEFORE the period start (F-03).
-    assert sliced["timestamp"].min() is not None
-    assert sliced["timestamp"].min() < period.start  # type: ignore[operator]
+def _macro_file(path: Path, *releases: datetime) -> Path:
+    events = [
+        MacroSurpriseEvent(
+            event_time=release,
+            available_at=release + timedelta(minutes=1),
+            indicator=f"Synthetic CPI {release.date()}",
+            actual=3.5,
+            consensus=3.0,
+            source="synthetic-fixture",
+            source_sha256="a" * 64,
+            retrieved_at=release + timedelta(minutes=5),
+        )
+        for release in releases
+    ]
+    payload = {"events": [event.model_dump(mode="json") for event in events]}
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
 
 
-def test_slice_period_warmup_length() -> None:
-    data = _legacy_data()
-    selection = select_replay_periods(data, window_bars=40)
-    period = selection.periods[0]
-    sliced = slice_period(data, period, warmup_bars=100)
-    in_period = sliced.filter(pl.col("timestamp") <= period.end)
-    assert in_period.height >= 40
-
-
-@_lake_required
-def test_lake_read_returns_6522_not_503() -> None:
-    # BL-023 F-04: the cache data/ohlcv/ES/1d.parquet has 503 bars and must
-    # NOT shadow the lake. Direct lake read is the only trusted path.
-    # The lake is LIVE (daily ingestion) — assert a floor, not exact count
-    # (2026-08-04: 6523 bars; grows each trading day).
-    from analytics.backtest.providers import read_from_lake
-
-    df = read_from_lake("ES", "1d")
-    assert df is not None
-    assert df.height >= 6523
-
-
-@_legacy_cache_required
-def test_legacy_parity_run_18a6836_smoke() -> None:
-    """Refactor smoke: script runs end-to-end on legacy data without
-    regressions (the full numeric parity vs 18a6836 is pinned in the
-    BL-023 Fase 1 diff, not in a unit test)."""
+def _run_cli(script: Path, work_dir: Path, *args: str, expected_exit: int) -> str:
+    # Keep all relative data paths under tmp_path; only Git's HEAD comes from the checkout.
+    git_dir = subprocess.check_output(
+        ["git", "rev-parse", "--absolute-git-dir"], cwd=REPO_ROOT, text=True
+    ).strip()
     result = subprocess.run(
         [
             sys.executable,
-            str(REPO / "scripts" / "run_m31_rerun.py"),
-            "--data-source",
-            "legacy",
-            "--data",
-            str(REPO / "data/ohlcv/ES_1d.parquet"),
-            "--periods-slice",
-            "1",
-            "--quantities",
-            "1",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=600,
-        cwd=REPO,
-    )
-    # Exit 0 (APPROVED), 1 (REJECTED) or 2 (INVALID — macro blocker present
-    # on the legacy 250-bar dataset without macro events, which is the
-    # CORRECT guard behaviour BL-023 F-10) — but never a crash.
-    assert result.returncode in (0, 1, 2), (
-        f"stdout={result.stdout[-800:]}\nstderr={result.stderr[-800:]}"
-    )
-
-
-@_lake_required
-def test_official_runner_has_bl023_fix_stack() -> None:
-    """BL-023 F-05/P3d: the consolidated official runner must expose the
-    full BL-023 fix stack (lake source, ATR stop, warmup >= 100, macro
-    events, per-timeframe annualization) so the deprecated duplicate can
-    stay deprecated."""
-    result = subprocess.run(
-        [
-            sys.executable,
-            str(REPO / "scripts" / "run_replay_qualification.py"),
-            "--data-source",
-            "lake",
-            "--symbol",
-            "ES",
-            "--timeframe",
-            "1d",
-            "--stop-mode",
-            "atr",
-            "--atr-multiple",
-            "1.0",
-            "--warmup-bars",
-            "100",
+            str(script),
+            *args,
             "--json-output",
-            "/tmp/m31-consolidated.json",
+            str(work_dir / "report.json"),
             "--markdown-output",
-            "/tmp/m31-consolidated.md",
+            str(work_dir / "report.md"),
         ],
+        cwd=work_dir,
+        env={**os.environ, "GIT_DIR": git_dir},
         capture_output=True,
         text=True,
-        timeout=600,
-        cwd=REPO,
+        timeout=180,
+        check=False,
     )
-    # The official runner runs the lake (6523 bars) with the macro events
-    # present in the repo, so 6/6 regimes are selected and the gate is
-    # exercised end-to-end. Exit 0 with a REJECTED verdict (the ensemble
-    # signal makes 0 trades on M31 windows — documented finding) is the
-    # expected honest outcome; exit 2 would mean blockers (regression).
-    # ADR-016 §6: default top-3 windows per regime. The macro regime
-    # provides as many independent windows as the data supports (13 events
-    # clustered in 2008-09 and 2019-10 -> 2 windows at window_bars=1000),
-    # so the honest N is 17, not 18 — assert the upgrade (5 regimes x 3
-    # + macro >= 1) rather than a brittle exact count.
-    assert result.returncode == 0, f"stdout={result.stdout[-800:]}\nstderr={result.stderr[-800:]}"
-    assert "M31 decision: REJECTED" in result.stdout
-    match = re.search(r"Periods: (\d+)", result.stdout)
-    assert match, result.stdout
-    assert 15 <= int(match.group(1)) <= 18, result.stdout
+    assert result.returncode == expected_exit, f"stdout={result.stdout}\nstderr={result.stderr}"
+    return result.stdout
+
+
+@pytest.fixture
+def es_lake(tmp_path: Path) -> tuple[pl.DataFrame, Path]:
+    """Write authentic lake partitions alongside a plausible, 503-bar stale cache."""
+    lake = tmp_path / "data/lake"
+    data = daily_bars(_LAKE_ROWS, start=_LAKE_START)
+    write_normalized_partitions(lake, data, symbol="ES")
+    metadata = lake / "metadata"
+    metadata.mkdir()
+    (metadata / "coverage.json").write_text('{"ES|1d": {"rows": 13042}}', encoding="utf-8")
+    cache = tmp_path / "data/ohlcv/ES/1d.parquet"
+    cache.parent.mkdir(parents=True)
+    data.head(503).with_columns(pl.col("timestamp").dt.replace_time_zone(None)).write_parquet(cache)
+    return data, cache
+
+
+@pytest.mark.parametrize("warmup_bars", [0, 100, 250])
+def test_slice_period_includes_exact_prior_bars_and_no_future(warmup_bars: int) -> None:
+    # Weekends are absent: warmup is a bar count, not a calendar-day subtraction.
+    data = daily_bars(360, start=datetime(2020, 1, 1, tzinfo=UTC)).filter(
+        pl.col("timestamp").dt.weekday() <= 5
+    )
+    timestamps = data["timestamp"].to_list()
+    period = ReplayPeriod(
+        name="causal-window",
+        regime=ReplayRegime.BULL,
+        start=timestamps[115],
+        end=timestamps[154],
+        selection_metric="fixture",
+        selection_score=1.0,
+    )
+    sliced = slice_period(data.reverse(), period, warmup_bars=warmup_bars)
+    assert sliced["timestamp"].to_list() == timestamps[max(0, 115 - warmup_bars) : 155]
+    # A future price shock must not change the returned bars, including warmup.
+    changed = data.with_columns(
+        pl.when(pl.col("timestamp") > period.end)
+        .then(99999.0)
+        .otherwise(pl.col("close"))
+        .alias("close")
+    )
+    assert_frame_equal(slice_period(changed, period, warmup_bars=warmup_bars), sliced)
+
+
+def test_lake_loader_rejects_sub_floor_partitions_not_just_a_missing_lake(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "lake"
+    write_normalized_partitions(root, daily_bars(503, start=_LAKE_START), symbol="ES")
+    monkeypatch.setattr(providers, "NORM_ROOT", root / "normalized")
+    args = Namespace(data_source="lake", symbol="ES", timeframe="1d")
+    with pytest.raises(
+        ValueError, match=r"^Lake ES\|1d row-count below floor: got 503, expected >= 6534"
+    ):
+        official_runner._load_data(args)
+
+
+def test_official_runner_lake_overrides_stale_cache_and_exercises_full_gate(
+    tmp_path: Path, es_lake: tuple[pl.DataFrame, Path]
+) -> None:
+    bars, cache = es_lake
+    releases = tuple(_LAKE_START + timedelta(days=day, hours=13) for day in (800, 1600))
+    macro = _macro_file(tmp_path / "macro.json", *releases)
+    # Use a signal that trades on these synthetic bars so the authority gates run.
+    stdout = _run_cli(
+        _OFFICIAL,
+        tmp_path,
+        "--data-source",
+        "lake",
+        "--data",
+        str(cache),
+        "--symbol",
+        "ES",
+        "--timeframe",
+        "1d",
+        "--config",
+        str(_CONFIG),
+        "--prop-profile-evidence",
+        str(_PROFILE),
+        "--macro-events",
+        str(macro),
+        "--stop-mode",
+        "atr",
+        "--atr-multiple",
+        "1.0",
+        "--warmup-bars",
+        "100",
+        "--signal",
+        "ema_trend",
+        expected_exit=0,
+    )
+    report = QualificationReport.model_validate_json((tmp_path / "report.json").read_bytes())
+    assert report.evidence.data_hash == f"lake:ES:1d:{bars.height}rows"
+    assert report.evidence.point_in_time_data_verified
+    assert report.evidence.macro_surprise_data_verified
+    assert report.evidence.qualification_engine_certified
+    assert report.summary.orders_persisted > 0
+    assert report.decision is GateDecision.REJECTED, report.reasons
+    assert "M31 decision: REJECTED" in stdout
+    assert "Decisione: **REJECTED**" in (tmp_path / "report.md").read_text(encoding="utf-8")
+
+    assert Counter(period.regime for period in report.periods) == {
+        regime: 2 if regime is ReplayRegime.MACRO_SURPRISE else 3 for regime in ReplayRegime
+    }
+    assert report.summary.period_count == 17
+    for regime in ReplayRegime:
+        windows = sorted((p for p in report.periods if p.regime is regime), key=lambda p: p.start)
+        assert all(left.end < right.start for left, right in pairwise(windows))
+    assert {p.available_at for p in report.periods if p.regime is ReplayRegime.MACRO_SURPRISE} == {
+        release + timedelta(minutes=1) for release in releases
+    }
+
+    variants = {variant.name for variant in ReplayVariant.factorial()}
+    assert len(variants) == report.summary.executed_variant_count == 8
+    assert report.summary.observation_count == len(report.observations) == 17 * 8
+    assert {(obs.period_name, obs.variant_name) for obs in report.observations} == {
+        (period.name, variant) for period in report.periods for variant in variants
+    }
+    assert all(obs.metrics.bars == 40 for obs in report.observations)
+
+
+def test_official_runner_on_frozen_pin_blocks_without_macro_evidence(tmp_path: Path) -> None:
+    macro = _macro_file(tmp_path / "macro.json")
+    stdout = _run_cli(
+        _OFFICIAL,
+        tmp_path,
+        "--data-source",
+        "legacy",
+        "--data",
+        str(_PIN),
+        "--data-provenance",
+        str(_PROVENANCE),
+        "--config",
+        str(_CONFIG),
+        "--prop-profile-evidence",
+        str(_PROFILE),
+        "--macro-events",
+        str(macro),
+        "--windows-per-regime",
+        "1",
+        "--require-pass",
+        expected_exit=2,
+    )
+    report = QualificationReport.model_validate_json((tmp_path / "report.json").read_bytes())
+    assert report.evidence.data_hash == _read_json(_PROVENANCE)["sha256"]
+    assert report.decision is GateDecision.BLOCKED
+    assert "M31 decision: BLOCKED" in stdout
+    assert "Decisione: **BLOCKED**" in (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert not report.evidence.macro_surprise_data_verified
+    assert any(reason.startswith("Macro surprise regime missing:") for reason in report.reasons)
+    assert {p.regime for p in report.periods} == set(ReplayRegime) - {ReplayRegime.MACRO_SURPRISE}
+    assert report.summary.period_count == 5
+    assert report.summary.executed_variant_count == 8
+    assert report.summary.observation_count == 40
+
+
+def test_archived_legacy_smoke_reports_honest_n_on_frozen_pin(tmp_path: Path) -> None:
+    """Check the archived compatibility path and its reported N, not historical return parity."""
+    macro = _macro_file(tmp_path / "macro.json", datetime(2026, 1, 15, 13, tzinfo=UTC))
+    _run_cli(
+        ARCHIVE_ROOT / "run_m31_rerun.py",
+        tmp_path,
+        "--data-source",
+        "legacy",
+        "--data",
+        str(_PIN),
+        "--macro-events",
+        str(macro),
+        "--periods-slice",
+        "5",
+        "--quantities",
+        "1",
+        "2",
+        expected_exit=1,
+    )
+    report = _read_json(tmp_path / "report.json")
+    assert report["decision"] == "REJECTED"
+    assert report["errors"] == []
+    assert report["metadata"]["n_bars"] == 250
+    assert report["metadata"]["periods_per_year"] == 252
+    assert report["metadata"]["data_hash"] == _read_json(_PROVENANCE)["sha256"]
+    assert report["metrics"]["unique_curves"] == report["thresholds"]["unique_curves"] == 10
+    assert report["metrics"]["observations"] == 80
+    assert "Curve uniche | 10" in (tmp_path / "report.md").read_text(encoding="utf-8")
