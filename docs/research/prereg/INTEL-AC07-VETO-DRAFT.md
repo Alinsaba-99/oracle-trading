@@ -1,7 +1,8 @@
 # INTEL-AC07-VETO — protezione del drawdown senza perdita eccessiva di Sharpe
 
-**DRAFT_NOT_FROZEN — proposta per review, non preregistrazione esecutiva.**
-Nessun holdout identificato/acquisito/aperto, nessun trial eseguito o registrato,
+**DRAFT_NOT_FROZEN · AC-07: OPEN — non esecutiva.**
+**Revisore: PENDING_HUMAN_SIGN_OFF · 0 holdout aperti · 0 trial di mercato.**
+Nessun holdout identificato/acquisito/aperto, nessun trial di mercato eseguito o registrato,
 nessuna stima osservata. [AC-07](../../ACCEPTANCE_CRITERIA_LIVE_PROMOTION.md#ac-07--pre-registrare-lablation-separare-test-alpha-e-test-veto)
 resta aperto. Questo test non è il test alpha; non condivide il suo holdout
 confermativo né quello di EF-002 e non è condizionato dal risultato di alpha.
@@ -156,6 +157,89 @@ massimo, senza tuning confermativo. Nessun PASS su PBO non definito o serie
 Sharpe degenere; `null` e blocco salvo specifica approvazione ex ante. Questi
 controlli di selezione non rimpiazzano MaxDD e non inferiorità.
 
+## Parametri di progetto e decisioni del revisore
+
+`min_sessions=750`, `min_observations=750`, `min_eligible_signals=300`
+(candidati V0 deduplicati per identità-evento/asset/seduta),
+`min_coverage_ratio=0,90` globale sulle opportunità eleggibili. I pavimenti di
+salute del feed 95% e copertura per strato 80% valgono in aggiunta. Sono design
+quantitativi, non numerosità osservate. MDE di progetto: **ΔMaxDD +2,00 pp** e
+**ΔSharpe 0,00** a entrambi i costi, cioè +1,00 pp e +0,10 oltre le null.
+
+CSCV: sei sottoperiodi cronologici, tutte le 20 assegnazioni simmetriche
+3/3 di sviluppo, minimo due candidati distinti; pubblicare il numero degli
+split utilizzabili. CPCV 6/2: 15 split, fino a 5 percorsi completi, con
+purge di feature/label/eventi che si sovrappongono ed embargo indicato sopra.
+Sharpe di riferimento PSR 0; DSR usa il conteggio cumulativo veto, inclusi i
+fallimenti. Distinguere trial non valutabili e ipotesi di selezione; niente
+sostituzioni opportunistiche di PBO/DSR.
+
+Il bootstrap proposto ricampiona **blocchi cronologici non sovrapposti**, non
+singoli giorni. Spezza il calendario in blocchi di 10 sedute, unisce i vicini
+se un `cluster_id` Intel attraversa il confine (dal primo all'ultimo giorno
+UTC coperto), conserva l'ordine interno e usa gli stessi pesi per controllo,
+trattamento e due regimi di costo. Riporta `(ΣL)²/ΣL²` e i limiti percentili
+5% e 95% (unilaterali); meno del 95% di repliche definite rende il limite non
+misurato. Nessun endpoint è misurato se manca il percorso NAV abbinato.
+L'harness sintetico verifica soglie globali e aritmetica, non la calibrazione
+su sviluppo, i gate ADR o le verifiche per strato del run reale.
+
+Prima del freeze il revisore deve: (1) approvare perimetro del veto, co-primarie,
+margini, calendario/cutoff e universi; (2) accettare modello fill/no-fill,
+budget hard, benchmark, costi e parità; (3) validare qualità e copertura incluse
+salute feed, cluster e potenza/calibrazione congiunta su solo sviluppo; (4)
+approvare DSR/PSR, CSCV/PBO e CPCV con registro completo dei tentativi; (5)
+nominare custode indipendente e fissare finestre e pin disgiunti da alpha ed
+EF-002, verifica dei byte, log accessi e apertura unica. Nessuna scelta è già
+firmata.
+
+### Specifica verificabile offline
+
+<!-- AC07_SPEC_BEGIN -->
+```json
+{
+  "status": "DRAFT_NOT_FROZEN",
+  "criterion_status": "OPEN",
+  "holdout_freeze_sha256": "UNASSIGNED",
+  "holdout_seal_id": "UNASSIGNED",
+  "custodian": "PENDING_HUMAN",
+  "opened_at": "NEVER",
+  "single_open": true,
+  "market_trials": 0,
+  "planned_sessions": 750,
+  "overfit": {
+    "min_dsr": 0.95,
+    "min_psr": 0.95,
+    "pbo_upper_exclusive": 0.5,
+    "cscv_groups": 6,
+    "min_distinct_candidates": 2,
+    "cpcv_groups": 6,
+    "cpcv_test_groups": 2,
+    "embargo_sessions": 5,
+    "power_simulations": 5000
+  },
+  "design": {
+    "test_kind": "veto",
+    "min_sessions": 750,
+    "min_observations": 750,
+    "min_eligible_signals": 300,
+    "min_coverage_ratio": 0.9,
+    "min_clusters": 100,
+    "min_effective_blocks": 60,
+    "block_sessions": 10,
+    "bootstrap_reps": 20000,
+    "seed": 42072,
+    "one_sided_confidence": 0.95,
+    "min_joint_power": 0.8,
+    "min_dd_improvement_pp": 1,
+    "sharpe_noninferiority_margin": 0.1,
+    "mde_dd_improvement_pp": 2,
+    "mde_sharpe_delta": 0
+  }
+}
+```
+<!-- AC07_SPEC_END -->
+
 ### Holdout sigillato — campi intenzionalmente vuoti
 
 | Campo da compilare solo nella futura preregistrazione approvata | Valore |
@@ -163,7 +247,11 @@ controlli di selezione non rimpiazzano MaxDD e non inferiorità.
 | Intervallo prospettico e cutoff UTC, disgiunti da alpha/EF-002 | |
 | SHA-256 del manifest congelato e pin input/holdout | |
 | Custode indipendente e data autorizzata di apertura | |
-| Log accessi e ricevuta dell'unica apertura | |
+| `holdout_freeze_sha256` | `UNASSIGNED` |
+| `holdout_seal_id` (SHA-256 dei byte, riserva esclusiva nel registro) | `UNASSIGNED` |
+| `custodian` | `PENDING_HUMAN` |
+| `opened_at` | `NEVER` |
+| Log accessi e ricevuta dell'unica apertura | Nessun accesso; `single-open` obbligatorio |
 
 Il custode, non l'analista, mantiene il sigillo dei byte e il log; pin immutabili
 per codice, dati e criteri e una sola apertura verificata. Nessuna osservazione

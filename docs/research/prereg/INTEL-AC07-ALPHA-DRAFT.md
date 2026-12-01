@@ -1,7 +1,8 @@
 # INTEL-AC07-ALPHA — valore incrementale del segnale
 
-**DRAFT_NOT_FROZEN — proposta per review, non preregistrazione esecutiva.**
-Nessun holdout identificato/acquisito/aperto, nessun trial eseguito o registrato,
+**DRAFT_NOT_FROZEN · AC-07: OPEN — non esecutiva.**
+**Revisore: PENDING_HUMAN_SIGN_OFF · 0 holdout aperti · 0 trial di mercato.**
+Nessun holdout identificato/acquisito/aperto, nessun trial di mercato eseguito o registrato,
 nessuna stima osservata. [AC-07](../../ACCEPTANCE_CRITERIA_LIVE_PROMOTION.md#ac-07--pre-registrare-lablation-separare-test-alpha-e-test-veto)
 resta aperto. Questo protocollo non include il veto e non riusa il suo campione
 confermativo né quello di EF-002.
@@ -138,6 +139,93 @@ path OOS e dispersione. Nessuna ricerca di parametri sul holdout; quando
 un controllo è indefinito si riporta `null` e si blocca la qualifica in assenza
 di una decisione distinta ex ante. Non creare varianti per fabbricare PBO.
 
+## Parametri di progetto e decisioni del revisore
+
+`min_sessions=750`, `min_observations=750`, `min_eligible_signals=300`
+(candidati direzionali deduplicati per identità-evento/asset/seduta),
+`min_coverage_ratio=0,90` globale. Non contare revisioni, minuti ripetuti o
+fan-out come cluster distinti. L'alternativa di progetto (MDE assoluto) è
+**+2,50 bps/seduta base, +1,50 bps/seduta a 2×**, cioè +1,50 bps oltre
+ciascuna soglia nulla. Su sviluppo, almeno 5.000 repliche esterne con gli
+stessi blocchi nei quattro percorsi; il limite inferiore Monte Carlo al 95%
+della potenza congiunta deve essere ≥80%. La stima analitica sopra è solo per
+la primaria, non sostituisce la prova congiunta né la verifica al confine
+per errore di I tipo ≤5% oltre incertezza Monte Carlo.
+
+CSCV: sei sottoperiodi cronologici, tutte le 20 assegnazioni simmetriche
+3/3 su sviluppo, minimo due candidati realmente distinti, con purge/embargo
+e conteggio esplicito degli split invalidi. CPCV 6/2: 15 split (fino a 5
+percorsi completi); pubblicare la distribuzione OOS completa e fermarsi se
+non ricostruibile. DSR usa il numero cumulativo distinto per alpha, inclusi
+i falliti; dichiarare separatamente le serie ammissibili per PBO. PSR ha
+Sharpe di riferimento 0. Nessun gate ADR può essere sostituito dal bootstrap.
+
+Il bootstrap proposto ricampiona **blocchi cronologici non sovrapposti**, non
+singoli giorni. Spezza il calendario in blocchi di 10 sedute, unisce i vicini
+se un `cluster_id` Intel attraversa il confine (dal primo all'ultimo giorno
+UTC coperto), conserva l'ordine interno e usa gli stessi pesi per controllo,
+trattamento e due regimi di costo. Riporta l'effettivo `(ΣL)²/ΣL²` e i limiti
+percentili 5% e 95% (unilaterali); meno del 95% di repliche definite rende il
+limite non misurato. Nessun endpoint è misurato se manca il percorso NAV
+abbinato. L'harness sintetico verifica soglie globali e aritmetica; non stima la
+potenza su sviluppo né esegue i gate ADR o le verifiche per strato del run reale.
+
+Prima del freeze il revisore deve: (1) approvare ipotesi/endpoint, soglie,
+regola di entrata, calendario/cutoff, universi e conteggi; (2) accettare modello
+fill/no-fill, budget hard, benchmark, costi e parità; (3) validare i limiti di
+copertura/qualità, mappa dei cluster e sizing con potenza e calibrazione su solo
+sviluppo; (4) approvare DSR/PSR, CSCV/PBO e CPCV con registro completo dei tentativi;
+(5) nominare custode indipendente e definire finestre/pin disgiunti da veto e
+EF-002, verifica dei byte, log accessi e apertura unica. Nessuna scelta è già
+firmata.
+
+### Specifica verificabile offline
+
+<!-- AC07_SPEC_BEGIN -->
+```json
+{
+  "status": "DRAFT_NOT_FROZEN",
+  "criterion_status": "OPEN",
+  "holdout_freeze_sha256": "UNASSIGNED",
+  "holdout_seal_id": "UNASSIGNED",
+  "custodian": "PENDING_HUMAN",
+  "opened_at": "NEVER",
+  "single_open": true,
+  "market_trials": 0,
+  "planned_sessions": 750,
+  "overfit": {
+    "min_dsr": 0.95,
+    "min_psr": 0.95,
+    "pbo_upper_exclusive": 0.5,
+    "cscv_groups": 6,
+    "min_distinct_candidates": 2,
+    "cpcv_groups": 6,
+    "cpcv_test_groups": 2,
+    "embargo_sessions": 5,
+    "power_simulations": 5000
+  },
+  "design": {
+    "test_kind": "alpha",
+    "min_sessions": 750,
+    "min_observations": 750,
+    "min_eligible_signals": 300,
+    "min_coverage_ratio": 0.9,
+    "min_clusters": 100,
+    "min_effective_blocks": 60,
+    "block_sessions": 10,
+    "bootstrap_reps": 20000,
+    "seed": 42071,
+    "one_sided_confidence": 0.95,
+    "min_joint_power": 0.8,
+    "min_base_bps": 1,
+    "min_stress_bps": 0,
+    "mde_base_bps": 2.5,
+    "mde_stress_bps": 1.5
+  }
+}
+```
+<!-- AC07_SPEC_END -->
+
 ## Holdout sigillato — campi intenzionalmente vuoti
 
 | Campo da compilare solo nella futura preregistrazione approvata | Valore |
@@ -145,7 +233,11 @@ di una decisione distinta ex ante. Non creare varianti per fabbricare PBO.
 | Intervallo prospettico e cutoff UTC | |
 | SHA-256 del manifest congelato e pin input/holdout | |
 | Custode indipendente e data autorizzata di apertura | |
-| Log accessi e ricevuta dell'unica apertura | |
+| `holdout_freeze_sha256` | `UNASSIGNED` |
+| `holdout_seal_id` (SHA-256 dei byte, riserva esclusiva nel registro) | `UNASSIGNED` |
+| `custodian` | `PENDING_HUMAN` |
+| `opened_at` | `NEVER` |
+| Log accessi e ricevuta dell'unica apertura | Nessun accesso; `single-open` obbligatorio |
 
 Il custode congela prima criterio, codice e input di sviluppo; sigilla i byte
 confermativi senza mostrarli agli analisti, attesta separazione temporale e

@@ -138,20 +138,55 @@ class UnqualifiedRecord:
     payload_json: str
 
 
-class ResearchArtifactRegistry:
-    """File-backed SQLite WAL; each write is isolated, reads never create a file."""
+def _require_exclusive_seal(conn: sqlite3.Connection, prereg: str, seal_id: str) -> None:
+    # BEGIN IMMEDIATE serializes reservation with sealing/trial writes. Check both
+    # relations to cover legacy databases and all hypotheses, including EF-002.
+    if conn.execute(
+        """SELECT 1 FROM preregs WHERE holdout_sha256=? AND prereg_sha256<>?
+           UNION ALL SELECT 1 FROM holdout_seals WHERE holdout_sha256=? AND prereg_sha256<>?""",
+        (seal_id, prereg, seal_id, prereg),
+    ).fetchone():
+        raise RegistryError("Holdout seal ID cannot be shared between preregistrations")
 
-    def __init__(self, path: str | Path = DEFAULT_REGISTRY) -> None:
-        self.path = Path(path).absolute()
+
+class ResearchArtifactRegistry:
+    """SQLite WAL in production; an explicit in-memory variant for synthetic trials."""
+
+    def __init__(self, path: str | Path | None = DEFAULT_REGISTRY) -> None:
+        self.path = Path(path).absolute() if path is not None else None
+        self._fixture = sqlite3.connect(":memory:") if self.path is None else None
+        if self._fixture is not None:
+            with self._write():
+                pass
+
+    @property
+    def synthetic_only(self) -> bool:
+        return self._fixture is not None
+
+    def close(self) -> None:
+        if self._fixture is not None:
+            self._fixture.close()
+
+    @contextmanager
+    def _writer_connection(self) -> Iterator[sqlite3.Connection]:
+        if self._fixture is not None:
+            yield self._fixture
+        else:
+            assert self.path is not None
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with closing(sqlite3.connect(self.path, timeout=10)) as conn:
+                yield conn
 
     @contextmanager
     def _write(self) -> Iterator[sqlite3.Connection]:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(self.path, timeout=10)) as conn:
+        with self._writer_connection() as conn:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys=ON")
             conn.execute("PRAGMA recursive_triggers=ON")
-            if conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
+            if (
+                not self.synthetic_only
+                and conn.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal"
+            ):
                 raise RegistryError("Research registry requires SQLite WAL")
             conn.execute("PRAGMA synchronous=FULL")
             conn.executescript(_SCHEMA)
@@ -174,7 +209,14 @@ class ResearchArtifactRegistry:
 
     @contextmanager
     def _read(self) -> Iterator[sqlite3.Connection | None]:
-        if not self.path.is_file():
+        if self._fixture is not None:
+            self._fixture.execute("PRAGMA query_only=ON")
+            try:
+                yield self._fixture
+            finally:
+                self._fixture.execute("PRAGMA query_only=OFF")
+            return
+        if self.path is None or not self.path.is_file():
             yield None
             return
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=5)) as conn:
@@ -198,12 +240,20 @@ class ResearchArtifactRegistry:
         git_commit: str,
         test_kind: TestKind,
         holdout_sha256: str | None = None,
+        holdout_seal_id: str | None = None,
     ) -> str:
-        """Store exact bytes after the caller has verified the manifest and tree."""
+        """Append a prereg; the seal ID is content-addressed, never an alias."""
         if not manifest:
             raise RegistryError("A prereg must have frozen input bytes")
+        if holdout_seal_id is not None and holdout_sha256 not in (None, holdout_seal_id):
+            raise RegistryError("Holdout seal ID must equal its content digest")
+        seal_id = holdout_seal_id if holdout_seal_id is not None else holdout_sha256
+        if seal_id is not None:
+            _hex(seal_id)
         digest = sha256(manifest).hexdigest()
         with self._write() as conn:
+            if seal_id is not None:
+                _require_exclusive_seal(conn, digest, seal_id)
             conn.execute(
                 "INSERT INTO preregs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
@@ -212,11 +262,44 @@ class ResearchArtifactRegistry:
                     _hex(dataset_pin_sha256),
                     _hex(git_commit, 40),
                     _kind(test_kind),
-                    _hex(holdout_sha256) if holdout_sha256 is not None else None,
+                    seal_id,
                     manifest,
                     _stamp(),
                 ),
             )
+        return digest
+
+    def ensure_synthetic_prereg(
+        self, manifest: bytes, *, dataset_pin_sha256: str, test_kind: TestKind
+    ) -> str:
+        """Index fixture inputs, without creating a frozen/qualified market preregistration."""
+        if not self.synthetic_only or not manifest:
+            raise RegistryError("Fixture indexing requires an in-memory registry and manifest")
+        hypothesis = f"AC-07-fixture:{_kind(test_kind)}"
+        digest = sha256(manifest).hexdigest()
+        with self._write() as conn:
+            if not conn.execute(
+                "SELECT 1 FROM hypotheses WHERE hypothesis_id=?", (hypothesis,)
+            ).fetchone():
+                conn.execute(
+                    "INSERT INTO hypotheses VALUES (?, ?, ?)",
+                    (hypothesis, "Synthetic harness fixture, not market data", _stamp()),
+                )
+            if not conn.execute(
+                "SELECT 1 FROM preregs WHERE prereg_sha256=?", (digest,)
+            ).fetchone():
+                conn.execute(
+                    "INSERT INTO preregs VALUES (?, ?, ?, ?, ?, NULL, ?, ?)",
+                    (
+                        digest,
+                        hypothesis,
+                        _hex(dataset_pin_sha256),
+                        "0" * 40,
+                        test_kind,
+                        manifest,
+                        _stamp(),
+                    ),
+                )
         return digest
 
     @staticmethod
@@ -229,11 +312,14 @@ class ResearchArtifactRegistry:
         return row
 
     def seal_holdout(self, prereg_sha256: str, holdout: bytes) -> str:
+        if self.synthetic_only:
+            raise RegistryError("Synthetic registry cannot seal or open holdout bytes")
         digest = sha256(holdout).hexdigest()
         with self._write() as conn:
             pin = self._prereg(conn, prereg_sha256)
             if not holdout or pin["holdout_sha256"] != digest:
                 raise RegistryError("Holdout bytes do not match the preregistered pin")
+            _require_exclusive_seal(conn, prereg_sha256, digest)
             conn.execute(
                 "INSERT INTO holdout_seals VALUES (?, ?, ?)", (prereg_sha256, digest, _stamp())
             )
@@ -252,6 +338,8 @@ class ResearchArtifactRegistry:
         verdict: str,
         holdout: bytes | None = None,
     ) -> Trial:
+        if self.synthetic_only and holdout is not None:
+            raise RegistryError("Synthetic registry cannot seal or open holdout bytes")
         expected = (
             _label(hypothesis_id),
             _hex(dataset_pin_sha256),
@@ -265,6 +353,7 @@ class ResearchArtifactRegistry:
             if tuple(pin[field] for field in fields) != expected:
                 raise RegistryError("Trial does not match its preregistration")
             if pin["holdout_sha256"] is not None:
+                _require_exclusive_seal(conn, prereg_sha256, pin["holdout_sha256"])
                 seal = conn.execute(
                     "SELECT holdout_sha256 FROM holdout_seals WHERE prereg_sha256=?",
                     (prereg_sha256,),
@@ -373,6 +462,8 @@ class ResearchArtifactRegistry:
         self, backup: Path, source: Literal["experiments", "trial_ledger", "r4_search"]
     ) -> int:
         """Copy a legacy SQLite snapshot, atomically; never upgrade it into qualified evidence."""
+        if self.path is None:
+            raise RegistryError("Synthetic registry cannot import legacy data")
         source_path = backup.resolve(strict=True)
         if source_path == self.path.resolve() or not source_path.is_file():
             raise RegistryError("Specify a separate, regular SQLite backup")
