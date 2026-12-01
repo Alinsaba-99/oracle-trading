@@ -10,18 +10,25 @@ These tests pin the math of the v1 multi-strategy ensemble backtest:
 - five_pct_diagnostics gives sensible outputs on synthetic monthly returns
 - blender produces positive Sharpe, MaxDD < 10%, and 36 monthly observations
   on a synthetic GBM universe
+- each default asset can be loaded from normalized daily partitions
+
+Whether those assets are currently populated in the operator's lake is a
+separate inventory diagnostic, not a unit-test result.
 """
 
 from __future__ import annotations
 
 import math
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
-from tests.archived_scripts import REPO_ROOT, import_research_script
+from tests.archived_scripts import import_research_script
+from tests.fixtures.normalized_lake import write_normalized_partitions
 
 mse = import_research_script("run_multi_strategy_ensemble")
 
@@ -564,12 +571,46 @@ def test_default_legs_cover_all_three_strategy_families() -> None:
     assert "alpha101" in families
 
 
-def test_default_assets_are_in_lake() -> None:
-    """The default assets must have data in the normalised lake."""
-    for asset in mse.DEFAULT_ASSETS:
-        path = REPO_ROOT / "data/lake/normalized" / f"symbol={asset}" / "tf=1d"
-        if not path.exists():
-            pytest.skip(f"lake data for {asset} not present in this env")
+_DEFAULT_ASSETS = ("ES", "BTCUSDT", "ETHUSDT", "EURUSD", "SPY")
+
+
+def test_default_legs_cover_declared_assets() -> None:
+    assert tuple(mse.DEFAULT_ASSETS) == _DEFAULT_ASSETS
+    assert {leg["asset"] for leg in mse.DEFAULT_LEGS} == set(_DEFAULT_ASSETS)
+
+
+@pytest.fixture
+def asset_bars(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, pl.DataFrame]:
+    root = tmp_path / "data/lake"
+    frames = {}
+    for seed, asset in enumerate(_DEFAULT_ASSETS, start=1):
+        bars = _synthetic_ohlcv(seed=seed, n=36)
+        frames[asset] = bars
+        write_normalized_partitions(root, bars.reverse(), symbol=asset)
+    monkeypatch.setattr(mse, "ROOT", tmp_path)
+    return frames
+
+
+@pytest.mark.parametrize("asset", _DEFAULT_ASSETS)
+def test_loads_default_asset_across_month_boundaries(
+    asset: str, asset_bars: dict[str, pl.DataFrame]
+) -> None:
+    start, end = datetime(2020, 1, 30), datetime(2020, 2, 2)
+    data = mse.load_asset_1d(asset, start, end)
+    assert data.height == 4  # Both bounds are inclusive.
+    assert_frame_equal(data, asset_bars[asset].slice(29, 4))
+
+
+def test_missing_asset_fails_without_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Even a valid daily file for the requested asset in the cache is not lake data.
+    cache = tmp_path / "data/ohlcv/ES"
+    cache.mkdir(parents=True)
+    _synthetic_ohlcv(n=36).write_parquet(cache / "1d.parquet")
+    monkeypatch.setattr(mse, "ROOT", tmp_path)
+    with pytest.raises(FileNotFoundError, match="no lake data for ES"):
+        mse.load_asset_1d("ES", datetime(2020, 1, 1), datetime(2020, 2, 2))
 
 
 def test_periods_per_year_is_252_daily() -> None:

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-from hashlib import sha256
 from pathlib import Path
 
 from audit.repo_health import (
@@ -85,7 +84,7 @@ def test_entrypoints_require_an_exact_verified_target(tmp_path: Path) -> None:
     )
 
 
-def test_artifacts_hashed_without_promoting_or_following_symlinks(tmp_path: Path) -> None:
+def test_incomplete_artifacts_cannot_promote_or_follow_symlinks(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     docs = tmp_path / "docs"
     evidence = docs / "evidence/ac/AC-01"
@@ -111,13 +110,8 @@ def test_artifacts_hashed_without_promoting_or_following_symlinks(tmp_path: Path
     rows = ac_matrix(tmp_path)["criteria"]
     assert len(rows) == 9 and all(row["status"] == "OPEN" for row in rows)
     first = rows[0]
-    assert first["verified_open_in_matrix"] and first["evidence_status"] == "REVIEW_REQUIRED"
-    assert first["artifacts"] == [
-        {
-            "path": "docs/evidence/ac/AC-01/result.json",
-            "sha256": sha256(b'{"passed":3}').hexdigest(),
-        }
-    ]
+    assert first["verified_open_in_matrix"] and first["evidence_status"] == "MISSING"
+    assert not first["artifacts"] and first["manual_review"] is None
 
 
 def test_contract_schema_parity_and_honest_missing_sibling(tmp_path: Path) -> None:

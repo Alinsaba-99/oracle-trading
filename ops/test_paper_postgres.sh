@@ -48,14 +48,15 @@ for _ in {1..60}; do
     if docker_local exec "$pg" pg_isready -qh 127.0.0.1 -U bootstrap -d postgres; then break; fi
     sleep 1
 done
-docker_local exec "$pg" pg_isready -h 127.0.0.1 -U bootstrap -d postgres
+docker_local exec "$pg" pg_isready -qh 127.0.0.1 -U bootstrap -d postgres
+printf '%s\n' 'PG_READY_INSIDE_DISPOSABLE_CONTAINER'
 pg_binding=$(docker_local port "$pg" 5432/tcp)
 js_binding=$(docker_local port "$js" 4222/tcp)
 [[ $pg_binding =~ ^127\.0\.0\.1:([0-9]+)$ ]]; pg_port=${BASH_REMATCH[1]}
 [[ $js_binding =~ ^127\.0\.0\.1:([0-9]+)$ ]]; js_port=${BASH_REMATCH[1]}
 (( pg_port > 1024 && pg_port != 5432 && js_port > 1024 && js_port != 4222 ))
 dsn() { printf 'postgresql://%s:%s@127.0.0.1:%s/%s' "$1" "$password" "$pg_port" "$db"; }
-docker_local exec -i "$pg" psql -XU bootstrap -d postgres \
+docker_local exec -i "$pg" psql -XqU bootstrap -d postgres \
     -v "password=$password" -v "dbname=$db" < ops/test_database_roles.sql
 docker_local exec "$pg" postgres --version
 docker_local exec "$js" nats-server --version
@@ -66,13 +67,13 @@ isolated ORACLE_PAPER_POSTGRES_DSN="$migration_dsn" uv run --frozen python -m sc
 docker_local exec -i "$pg" env "PGPASSWORD=$password" \
     psql -Xh 127.0.0.1 -U oracle_migrator -d "$db" < ops/test_database_grants.sql
 
-printf '$ ORACLE_TEST_PAPER_DSN=<disposable> uv run --frozen pytest '; printf '%q ' "${selection[@]}"; printf '\n'
+printf '$ ORACLE_TEST_PAPER_DSN=<disposable> uv run --frozen pytest '; printf '%q ' "${selection[@]}"; printf '%s\n' '-o junit_family=xunit1 --junitxml <disposable>'
 status=0
 isolated ORACLE_TEST_RUN_ID="$run_id" ORACLE_TEST_PAPER_DSN="$(dsn oracle_paper_writer)" \
     ORACLE_TEST_MIGRATION_DSN="$migration_dsn" ORACLE_TEST_READER_DSN="$(dsn oracle_reader)" \
     ORACLE_TEST_INTEL_DSN="$(dsn oracle_intel_writer)" \
     ORACLE_TEST_NATS_URL="nats://$password@127.0.0.1:$js_port" \
-    uv run --frozen pytest "${selection[@]}" --junitxml "$scratch/results.xml" || status=$?
+    uv run --frozen pytest "${selection[@]}" -o junit_family=xunit1 --junitxml "$scratch/results.xml" || status=$?
 if [[ -n ${ORACLE_TEST_JUNIT:-} && -f $scratch/results.xml ]]; then
     cp -- "$scratch/results.xml" "$ORACLE_TEST_JUNIT"
 fi

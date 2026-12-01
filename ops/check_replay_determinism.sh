@@ -1,9 +1,14 @@
 #!/bin/bash -p
 # Diagnostic only: byte-for-byte reproducibility, not approval of replay or trading.
 set -euo pipefail
-[[ $# == 1 ]] || { printf 'Usage: %s <fresh-output-directory>\n' "$0" >&2; exit 2; }
-out=$(realpath -m -- "$1")
-mkdir -- "$out"
+[[ $# -le 1 ]] || { printf 'Usage: %s [fresh-output-directory]\n' "$0" >&2; exit 2; }
+if [[ $# == 1 ]]; then
+    out=$(realpath -m -- "$1")
+    mkdir -- "$out"
+else
+    out=$(mktemp -d /tmp/oracle-replay.XXXXXXXX)
+fi
+printf 'Replay output: %s\n' "$out"
 cd -- "$(dirname -- "$0")/.."
 sha256sum --check ops/replay-inputs.sha256
 for seed in 1 9999; do

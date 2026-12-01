@@ -1,0 +1,137 @@
+{
+  "commands": {
+    "audit": {
+      "command": "env -i PATH=/home/alin/_repos/oracle-trading/.venv/bin:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin:/home/alin/.config/CherryStudio/Toolchain/mise/shims:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin HOME=/tmp/oracle-v3-ac.xlRvGW8T/run LANG=C.UTF-8 TZ=UTC UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1 UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never UV_CACHE_DIR=/tmp/oracle-v3-ac.xlRvGW8T/run/uv-cache GIT_OPTIONAL_LOCKS=0 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 POLARS_MAX_THREADS=4 ORACLE_AUDIT_SYSTEMD_USER_DIR=/tmp/oracle-v3-ac.xlRvGW8T/run/unit-fixture uv run --frozen python scripts/audit_repo_health.py",
+      "exit_code": 0
+    },
+    "full": {
+      "command": "env -i PATH=/home/alin/_repos/oracle-trading/.venv/bin:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin:/home/alin/.config/CherryStudio/Toolchain/mise/shims:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin HOME=/tmp/oracle-v3-ac.xlRvGW8T/run LANG=C.UTF-8 TZ=UTC UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1 UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never UV_CACHE_DIR=/tmp/oracle-v3-ac.xlRvGW8T/run/uv-cache GIT_OPTIONAL_LOCKS=0 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 POLARS_MAX_THREADS=4 ORACLE_TEST_JUNIT=/tmp/oracle-v3-ac.xlRvGW8T/run/full.xml bash -p ops/test_paper_postgres.sh full",
+      "exit_code": 0
+    },
+    "marked": {
+      "command": "env -i PATH=/home/alin/_repos/oracle-trading/.venv/bin:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin:/home/alin/.config/CherryStudio/Toolchain/mise/shims:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin HOME=/tmp/oracle-v3-ac.xlRvGW8T/run LANG=C.UTF-8 TZ=UTC UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1 UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never UV_CACHE_DIR=/tmp/oracle-v3-ac.xlRvGW8T/run/uv-cache GIT_OPTIONAL_LOCKS=0 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 POLARS_MAX_THREADS=4 ORACLE_TEST_JUNIT=/tmp/oracle-v3-ac.xlRvGW8T/run/marked.xml bash -p ops/test_paper_postgres.sh marked",
+      "exit_code": 0
+    },
+    "offline": {
+      "command": "env -i PATH=/home/alin/_repos/oracle-trading/.venv/bin:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin:/home/alin/.config/CherryStudio/Toolchain/mise/shims:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin HOME=/tmp/oracle-v3-ac.xlRvGW8T/run LANG=C.UTF-8 TZ=UTC UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1 UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never UV_CACHE_DIR=/tmp/oracle-v3-ac.xlRvGW8T/run/uv-cache GIT_OPTIONAL_LOCKS=0 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 POLARS_MAX_THREADS=4 bash -p ops/evidence_offline.sh /tmp/oracle-v3-ac.xlRvGW8T/run uv run --frozen pytest tests/ -q -m 'not integration and not slow' -rs -o junit_family=xunit1 --junitxml /tmp/oracle-v3-ac.xlRvGW8T/run/offline.xml",
+      "exit_code": 0
+    },
+    "prices": {
+      "command": "env -i PATH=/home/alin/_repos/oracle-trading/.venv/bin:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin:/home/alin/.config/CherryStudio/Toolchain/mise/shims:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin HOME=/tmp/oracle-v3-ac.xlRvGW8T/run LANG=C.UTF-8 TZ=UTC UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1 UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never UV_CACHE_DIR=/tmp/oracle-v3-ac.xlRvGW8T/run/uv-cache GIT_OPTIONAL_LOCKS=0 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 POLARS_MAX_THREADS=4 bash -p ops/evidence_offline.sh /tmp/oracle-v3-ac.xlRvGW8T/run uv run --frozen pytest tests/unit/test_intel_intraday_refresh.py tests/unit/test_intel_markout.py -v -o junit_family=xunit1 --junitxml /tmp/oracle-v3-ac.xlRvGW8T/run/prices.xml",
+      "exit_code": 0
+    },
+    "replay": {
+      "command": "env -i PATH=/home/alin/_repos/oracle-trading/.venv/bin:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin:/home/alin/.config/CherryStudio/Toolchain/mise/shims:/home/alin/.local/bin:/home/alin/.bun/bin:/home/alin/.npm-global/bin:/home/alin/go/bin:/home/alin/.xkcode/bin:/home/alin/.cargo/bin:/home/alin/.opencode/bin:/tmp/.mount_cherryEOEHCG:/tmp/.mount_cherryEOEHCG/usr/sbin:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/lib/jvm/default/bin:/usr/bin/site_perl:/usr/bin/vendor_perl:/usr/bin/core_perl:/home/alin/.cherrystudio/bin HOME=/tmp/oracle-v3-ac.xlRvGW8T/run LANG=C.UTF-8 TZ=UTC UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1 UV_OFFLINE=1 UV_PYTHON_DOWNLOADS=never UV_CACHE_DIR=/tmp/oracle-v3-ac.xlRvGW8T/run/uv-cache GIT_OPTIONAL_LOCKS=0 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 POLARS_MAX_THREADS=4 bash -p ops/evidence_offline.sh /tmp/oracle-v3-ac.xlRvGW8T/run bash -p ops/check_replay_determinism.sh /tmp/oracle-v3-ac.xlRvGW8T/run/replay",
+      "exit_code": 0
+    }
+  },
+  "counts": {
+    "full": {
+      "errors": 0,
+      "executed": 64,
+      "failed": 0,
+      "selected": 64,
+      "skipped": 0
+    },
+    "marked": {
+      "errors": 0,
+      "executed": 64,
+      "failed": 0,
+      "selected": 64,
+      "skipped": 0
+    },
+    "offline": {
+      "errors": 0,
+      "executed": 3509,
+      "failed": 0,
+      "selected": 3509,
+      "skipped": 0
+    },
+    "prices": {
+      "errors": 0,
+      "executed": 51,
+      "failed": 0,
+      "selected": 51,
+      "skipped": 0
+    }
+  },
+  "date_utc": "2026-12-01",
+  "environment": {
+    "docker_images": {
+      "nats": "nats:2.11-alpine",
+      "postgres": "postgres:17-alpine"
+    },
+    "dsn": "DISPOSABLE_LOOPBACK_ONLY",
+    "mode": "PAPER_DISPOSABLE_AND_OFFLINE_REPLAY",
+    "versions": {
+      "nats": "2.11.17",
+      "postgres": "17.12"
+    }
+  },
+  "inputs": {
+    "oracle-intel/config/calendars/sessions.yaml": "4aa7a5cccb7695a414828051637452ecd10ba9386cb39326fb19519f77176b60",
+    "oracle-intel/tests/fixtures/bridge_snapshots.json": "d35af0ac2c4d4812cf62c427b3a303f57f73914f10141c0229d7d89a25190bd6",
+    "oracle-intel/tests/fixtures/shocksignal.golden.json": "ffc9c7a8a3eab97bdca2574fd17215a2ed53a7b8a0a87f1d32f32628a1454f88",
+    "oracle-intel/tests/fixtures/shocksignal.revision2.golden.json": "b78eb5f5fb6f877e3af1514f85e7142317e38301f12477a52901c918d812a8b9",
+    "oracle-intel/uv.lock": "870282127cbf2e1cf9c77c68ee9573c7d096a1f225e67926b7a16cd95934fd59",
+    "oracle-trading/config/qualification/m31.yaml": "8f27b8cdd97aa8b8d4e212a1982993845f33d117b587fe058b3cb06d2a85c302",
+    "oracle-trading/data/macro/m31-events.json": "554d74e91cb3d0decbc75311f3e1fa58ad089c1b3641e0e3f1d0c25cfb2a3150",
+    "oracle-trading/data/pinned/ES_1d_m31.parquet": "09a22268d2a7fa815beed6788917663771c7af7b347b7b49db6c2a1318f26b42",
+    "oracle-trading/data/pinned/ES_1d_m31.provenance.json": "668bac3857207245bb977e47f4d0fbf22262b35ca2eedeafa811a855b3bda3d9",
+    "oracle-trading/data/prop_firm/topstep_tc_50k.json": "5441e9886d65f7488105d95a0bc8baaa72101494fc3a491534c8b41c89da1341",
+    "oracle-trading/db/migrations/002_paper_execution_state.sql": "4a33c2372f548c7ad750dd504db8ec8758044ab1f19d7eda896742377208e913",
+    "oracle-trading/db/migrations/003_intel_shadow_state.sql": "3ef4969e09c97dc34a972711de59f3cd7f82bdd997bc8a08298f3d1e6edc7587",
+    "oracle-trading/db/schema.sql": "9b56e2ff06e0294794740759cce655ac1567b8356e97e931fae6d75907d02668",
+    "oracle-trading/ops/replay-inputs.sha256": "09d9950430af5fb0e8eafdfd6a91a8a743081a90363f78ebd539dc1736035ccd",
+    "oracle-trading/ops/test_database_grants.sql": "79685a76eaae28adfe0e86de4bb1ce1d9371543038e358de9829ea50b04c0f7c",
+    "oracle-trading/ops/test_database_roles.sql": "74cace787624c1fd2f621ecd9164ceadc42f06c0b1469f7ee23e2a21aa19793c",
+    "oracle-trading/pyproject.toml": "535311150a083e34d0d6b7662148412af7c9c7f2560ba8ab7d845dd48e954473",
+    "oracle-trading/tests/fixtures/bridge_snapshots.json": "d35af0ac2c4d4812cf62c427b3a303f57f73914f10141c0229d7d89a25190bd6",
+    "oracle-trading/tests/integration/test_intel_e2e_faults.py": "d30f92fcad080b6041af16d4d0075154fd07b75f3a695f1b660d7b82051aee9b",
+    "oracle-trading/tests/integration/test_intel_stage1_equivalence.py": "fae61f844fabf2226f37039935fea72defbe5c0e245e91a069741ac2f5433051",
+    "oracle-trading/tests/integration/test_paper_execution_postgres.py": "5406d8c20f1723c66a66060098307a2af72bf00789093d6de7b1ccb766d4b0a9",
+    "oracle-trading/tests/unit/test_intel_intraday_refresh.py": "8ae3211d72a8bc0cc4d6b7e2e2237824d8ad2889106202cdf1e31bf86c25ac6c",
+    "oracle-trading/tests/unit/test_intel_markout.py": "f03f51c38867c8bcfa4a90c55f26bfe0086b1c54256b1eefcffa2769612685ad",
+    "oracle-trading/uv.lock": "8b0993f89ac1e91f844f9f211b0c7be50e39583114ccfc77d1968d0a93b30321"
+  },
+  "outputs": {
+    "audit.json": "a8ac9c1707a061123e7568ddc9bd2b41c1a7621d354ecc70b51343595312fd25",
+    "audit.log": "58b4a2eb6ffa6cadcce969b9c7cced36cd2ce6f243a0c7ff6d59693e589b0f0a",
+    "full.log": "fe405c31340bf1667cc99cbcda895adfd7e499eac140ec6de755e8a09d74fe36",
+    "full.nodeids.txt": "e22d38751255f35b442a51d7da5133257cdd3b7fb16c70ff4d81f59dcc938dc5",
+    "full.xml": "9b76bf596988eaca31abc93100c992488b01ad14841e4be0870f1399d06e7361",
+    "marked.log": "f47921b785ead46975f12dce616a8872f3568980daf18560f435d135384b8680",
+    "marked.nodeids.txt": "e22d38751255f35b442a51d7da5133257cdd3b7fb16c70ff4d81f59dcc938dc5",
+    "marked.xml": "4cc48ec91f44d0084e002720390ce4a5b23c4d888387cf4bc32e705a9d917778",
+    "offline.log": "c5b6d7b6694f77e6ae5914c852c661984ebc3863f625f8963ca787e220487d3c",
+    "offline.nodeids.txt": "a1d42736edbdf4b619369dd9498f5e13bec5a190061b6a0aec1e236f9aac52af",
+    "offline.xml": "d6c2579286c5c58d901d7a400066a38e54700ba77f7ebc7c7fc2fd335369eb7e",
+    "prices.log": "fb67de463844c38734ca0b000c8c96edeefa8423e27391d75cb04e64fab58e7c",
+    "prices.nodeids.txt": "4eb855c849f86262cadd3929d4b139cb90fbffd5ae6c9767d73adfe8c2c122ad",
+    "prices.xml": "dc0a758240c97484559c3dcb93e9c273bc674670d7778efcdf90ea822c0c1bd1",
+    "replay.log": "ec58e64bf344ea317730b936299415f7f70638e228ac85c421dd807e9dbddbb6",
+    "replay/outputs.sha256": "be73b45730f772fe3fa2214b3c950efe4926336702e9ddffc825c1be0198b9d1",
+    "replay/raw-1.json": "f7ed43686fbacd0ec5aa6151ef23ccbba64f4066d81efb0b2124d2992e53bd0a",
+    "replay/raw-1.md": "6ddaac93cc5e8254f858e6be5d52d4a026d1c9a00d9778ce4b349cba5f41a94c",
+    "replay/raw-9999.json": "b32ff29ec34c0d6bf1657232ef9d3620a053112874661924f7c2fa0536731aef",
+    "replay/raw-9999.md": "2f1adb9ed9868aaa9c10c1ada620388de79a875579ff03b2fe9cb448312b85ca",
+    "replay/replay-1.json": "512cc79ec70a3b45b9f52528770c42ba9b9196eafe85b8aacfdfaf75a3fc1ead",
+    "replay/replay-9999.json": "512cc79ec70a3b45b9f52528770c42ba9b9196eafe85b8aacfdfaf75a3fc1ead"
+  },
+  "replay_sha256": "512cc79ec70a3b45b9f52528770c42ba9b9196eafe85b8aacfdfaf75a3fc1ead",
+  "repositories": {
+    "oracle-intel": {
+      "git_commit": "f23625e17de211a41619da85142373caa0f79ece",
+      "git_tree": "666ada438d3f31a13892bf66aeca2c1a2a2231d2",
+      "head_tree": "666ada438d3f31a13892bf66aeca2c1a2a2231d2",
+      "source_state": "CLEAN_HEAD"
+    },
+    "oracle-trading": {
+      "git_commit": "27e7c808cdbc09bab0ad44faba70043c7a19a65d",
+      "git_tree": "c726ffc874021977c6e0ea0ecd10f5894852c608",
+      "head_tree": "349ddf2c6642176e71beda0ac05963e91aa5b27a",
+      "source_state": "STAGED_INDEX"
+    }
+  },
+  "schema_version": "oracle.ac.run.v1"
+}

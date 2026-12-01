@@ -10,6 +10,7 @@ import argparse
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -115,6 +116,45 @@ async def _service(dsn: str, account_id: str) -> AsyncIterator[PaperExecutionApp
         await repository.close()
 
 
+@asynccontextmanager
+async def _fail_after_paper_write(
+    migration_dsn: str, account_id: str, table: str, event: str
+) -> AsyncIterator[None]:
+    """Install a fixture-only AFTER trigger that raises for exactly one account."""
+    account = UUID(account_id)
+    name = f"fixture_paper_fault_{account.hex}"
+    # Table and event are fixed test parameters; the interpolated account is a UUID.
+    condition = (
+        f"EXISTS (SELECT 1 FROM public.orders WHERE account_id = '{account}'::uuid "
+        "AND order_id::text = NEW.aggregate_id)"
+        if table == "outbox"
+        else f"NEW.account_id = '{account}'::uuid"
+    )
+    conn = await asyncpg.connect(migration_dsn)
+    try:
+        await conn.execute(f"""
+            CREATE FUNCTION public.{name}() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF {condition} THEN
+                    RAISE EXCEPTION 'injected PostgreSQL fault after {table} write';
+                END IF;
+                RETURN NULL;
+            END;
+            $$;
+            CREATE TRIGGER {name} AFTER {event} ON public.{table}
+                FOR EACH ROW EXECUTE FUNCTION public.{name}();
+        """)
+        try:
+            yield
+        finally:
+            await conn.execute(f"""
+                DROP TRIGGER {name} ON public.{table};
+                DROP FUNCTION public.{name}();
+            """)
+    finally:
+        await conn.close()
+
+
 @pytest.mark.asyncio
 async def test_committed_paper_execution_survives_service_restart(
     paper_account: tuple[str, str], monkeypatch: pytest.MonkeyPatch
@@ -200,6 +240,121 @@ async def test_transaction_rolls_back_if_post_write_reconciliation_fails(
         await repo.close()
 
 
+@pytest.mark.parametrize(
+    ("table", "event"),
+    [
+        pytest.param("orders", "INSERT", id="order"),
+        pytest.param("fills", "INSERT", id="fill"),
+        pytest.param("paper_cash_entries", "INSERT", id="cash"),
+        pytest.param("accounts", "UPDATE", id="cash-balance"),
+        pytest.param("positions", "INSERT OR UPDATE", id="position"),
+        pytest.param("outbox", "INSERT", id="outbox"),
+    ],
+)
+async def test_transaction_rolls_back_after_each_paper_write(
+    paper_account: tuple[str, str],
+    disposable_postgres: PostgresTestEndpoints,
+    monkeypatch: pytest.MonkeyPatch,
+    table: str,
+    event: str,
+) -> None:
+    dsn, account_id = paper_account
+    monkeypatch.setenv("ORACLE_MODE", "paper")
+    monkeypatch.setenv("ORACLE_PAPER_API_KEY", "integration-test-key")
+    seed = OrderRequest(
+        request_id="seed-before-fault",
+        instrument_id="SPY",
+        side="buy",
+        quantity=Decimal(2),
+        source="cli",
+    )
+    request = seed.model_copy(update={"request_id": "rollback-at-write", "quantity": Decimal(3)})
+    async with _service(dsn, account_id) as service:
+        assert (
+            await service.submit(seed, reference_prices={"SPY": Decimal(100)})
+        ).order.status == "filled"
+        state_before = await service.paper_state()
+        before = await _snapshot(dsn, account_id, all_outbox=True)
+        async with _fail_after_paper_write(
+            disposable_postgres.migration_dsn, account_id, table, event
+        ):
+            with pytest.raises(
+                asyncpg.RaiseError, match=f"injected PostgreSQL fault after {table} write"
+            ):
+                await service.submit(request, reference_prices={"SPY": Decimal(200)})
+            assert await _snapshot(dsn, account_id, all_outbox=True) == before
+
+    async with _service(dsn, account_id) as restarted:
+        assert await restarted.paper_state() == state_before
+    assert await _snapshot(dsn, account_id, all_outbox=True) == before
+
+
+async def test_retry_replays_receipt_after_post_commit_fault(
+    paper_account: tuple[str, str],
+    disposable_postgres: PostgresTestEndpoints,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    dsn, account_id = paper_account
+    reader_dsn = disposable_postgres.reader_dsn
+    monkeypatch.setenv("ORACLE_MODE", "paper")
+    monkeypatch.setenv("ORACLE_PAPER_API_KEY", "integration-test-key")
+    request = OrderRequest(
+        request_id="lost-committed-receipt",
+        instrument_id="SPY",
+        side="buy",
+        quantity=Decimal(2),
+        source="cli",
+    )
+    before = await _snapshot(reader_dsn, account_id, all_outbox=True)
+    committed_receipt: ExecutionReceipt | None = None
+    async with _service(dsn, account_id) as service:
+        real_submit = service._submit_durable
+
+        async def lose_receipt(
+            request: OrderRequest, prices: dict[str, Decimal]
+        ) -> ExecutionReceipt:
+            nonlocal committed_receipt
+            # _submit_durable exits the real PostgreSQL transaction before returning.
+            committed_receipt = await real_submit(request, prices)
+            raise RuntimeError("injected failure after commit before returning receipt")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(service, "_submit_durable", lose_receipt)
+            with pytest.raises(RuntimeError, match="injected failure after commit"):
+                await service.submit(request, reference_prices={"SPY": Decimal(100)})
+
+        # A separate connection must see the commit before the writer shuts down.
+        after_commit = await _snapshot(reader_dsn, account_id, all_outbox=True)
+    assert committed_receipt is not None and not committed_receipt.replayed
+    assert committed_receipt.order.status == "filled"
+    (order,) = after_commit["orders"]
+    (fill,) = after_commit["fills"]
+    assert _receipt_identity(committed_receipt) == (
+        str(order["order_id"]),
+        fill["broker_fill_id"],
+        order["broker_order_id"],
+        fill["fill_time"].isoformat(),
+        fill["quantity"],
+        fill["price"],
+        fill["commission"],
+    )
+    assert len(after_commit["paper_cash_entries"]) == 2
+    (position,) = after_commit["positions"]
+    assert position["quantity"] == request.quantity
+    (account,) = after_commit["accounts"]
+    assert account["current_balance"] == Decimal("99799.90")
+    assert account["version"] == before["accounts"][0]["version"] + 1
+    outbox = after_commit["outbox"]
+    (event,) = [row for row in outbox if row["aggregate_id"] == str(order["order_id"])]
+    assert event["event_type"] == "paper.execution.committed"
+    assert [row for row in outbox if row != event] == before["outbox"]
+
+    async with _service(dsn, account_id) as restarted:
+        replay = await restarted.submit(request, reference_prices={"SPY": Decimal(999)})
+        assert replay == replace(committed_receipt, replayed=True)
+    assert await _snapshot(reader_dsn, account_id, all_outbox=True) == after_commit
+
+
 async def test_cli_and_runner_use_same_postgres_account(
     paper_account: tuple[str, str],
     monkeypatch: pytest.MonkeyPatch,
@@ -279,8 +434,14 @@ async def test_cli_and_runner_use_same_postgres_account(
 
 @pytest.mark.parametrize(
     "override",
-    [{"side": "sell"}, {"quantity": Decimal(3)}, {"instrument_id": "AAPL"}],
-    ids=["side", "quantity", "instrument"],
+    [
+        {"side": "sell"},
+        {"quantity": Decimal(3)},
+        {"instrument_id": "AAPL"},
+        {"source": "paper_strategy"},
+        {"strategy_id": "other-strategy"},
+    ],
+    ids=["side", "quantity", "instrument", "source", "strategy"],
 )
 async def test_same_key_with_different_payload_has_zero_effects(
     paper_account: tuple[str, str], monkeypatch: pytest.MonkeyPatch, override: dict[str, object]

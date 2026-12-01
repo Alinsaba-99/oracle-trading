@@ -51,8 +51,12 @@ Revisore: <nome> <data>
 
 ## 1. Registro dei criteri
 
-Stato corrente, uniforme: **APERTO — nessun artefatto di verifica esiste in questo tree.**
-Nessuno dei nove è stato eseguito. Le righe "Rilievo" sono letture del codice, non verdetti.
+Stato corrente, uniforme: **APERTO — nessuna firma umana.** I pacchetti tecnici locali
+per AC-01–06 e AC-08 sono in [`docs/evidence/ac/`](evidence/ac/); AC-01 è a scope parziale
+(cash PAPER, nessun broker esterno). I draft alpha e veto di AC-07 non sono evidenze; AC-09
+resta senza pacchetto. Per i limiti attuali usare le sezioni `Resta OPEN` dei pacchetti. Le
+righe «Rilievo» e le motivazioni sotto ogni stato sono la fotografia storica iniziale,
+non una descrizione dello stato di Lean v3 o verdetti di esecuzione.
 
 ---
 

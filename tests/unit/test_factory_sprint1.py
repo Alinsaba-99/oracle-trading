@@ -1,13 +1,8 @@
 """BL-708 — Unit tests for the Edge Research Factory Sprint 1 qualification.
 
-The runner is intentionally narrow: every threshold and parameter is
-frozen at sprint-time, so the tests focus on the *plumbing* (factor
-construction, gauntlet pass-through, aggregation logic, report
-serialisation) using synthetic data — never the live lake.
-
-A few tests cross the live lake to assert the wiring against the
-shipped data layout; they skip gracefully when the lake parquet files
-are absent.
+Synthetic curated Parquet exercises the shipped reader, factor gauntlet,
+verdict aggregation and reports. Asset availability and research verdicts
+on the operator's curated lake are separate diagnostics, not test results.
 """
 
 from __future__ import annotations
@@ -19,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import polars as pl
 import pytest
 
 from tests.archived_scripts import import_research_script
@@ -68,7 +64,8 @@ def _make_price_series(
     rng = np.random.default_rng(seed)
     rets = rng.normal(drift, vol, n)
     close = 100.0 * np.cumprod(1.0 + rets)
-    idx = pd.date_range(start, periods=n, freq="1D", name="timestamp")
+    freq = "1h" if timeframe == "1h" else "1D"
+    idx = pd.date_range(start, periods=n, freq=freq, name="timestamp")
     return PriceSeries(
         asset=asset, timeframe=timeframe, close=pd.Series(close, index=idx, name=asset)
     )
@@ -368,109 +365,93 @@ def test_aggregate_verdict_insufficient_data() -> None:
 
 
 # ---------------------------------------------------------------------------
-# run_sprint integration (uses real lake if available, else synthetic)
+# run_sprint integration on an isolated curated lake
 # ---------------------------------------------------------------------------
 
+_SPRINT_ROWS = 900
+_DAILY_SLOTS = {
+    "trend_cta": ("ES", "NQ", "CL", "GC", "BTCUSDT", "ETHUSDT"),
+    "reversion": ("ES", "BTCUSDT", "ETHUSDT", "EURUSD"),
+    "crypto_carry": ("BTCUSDT", "ETHUSDT", "SOLUSDT"),
+    "value_composite": ("UNIVERSE",),
+}
 
-def test_run_sprint_against_synthetic_lake(tmp_path: Path) -> None:
-    """End-to-end against a tiny synthetic lake (no parquet needed).
 
-    Writes a handful of synthetic 1d parquet files for the default
-    candidate slots, then runs the gauntlet and asserts:
-      - 4 candidate verdicts returned
-      - kill-criterion signal is computed
-      - JSON / MD reports serialize cleanly
-    """
-    import polars as pl
-
-    lake = tmp_path / "lake"
+@pytest.fixture
+def curated_lake(tmp_path: Path) -> Path:
+    lake = tmp_path / "curated"
     lake.mkdir()
-
-    # Trend CTA: write 5 of the 6 default slots
-    assets_daily = [
-        ("ES", 0.0004, 0.01, 1),
-        ("NQ", 0.0005, 0.012, 2),
-        ("CL", 0.0002, 0.013, 3),
-        ("GC", 0.0001, 0.009, 4),
-        ("BTCUSDT", 0.001, 0.04, 5),
-        ("ETHUSDT", 0.0012, 0.045, 6),
+    assets = (
+        "ES",
+        "NQ",
+        "CL",
+        "GC",
+        "BTCUSDT",
+        "ETHUSDT",
+        "EURUSD",
+        "SOLUSDT",
+        "AAPL",
+        "MSFT",
+        "SPY",
+        "QQQ",
+        "IWM",
+        "DIA",
+        "XLK",
+        "XLF",
+    )
+    prices = [
+        _make_price_series(n=_SPRINT_ROWS, seed=seed, asset=asset, vol=0.015)
+        for seed, asset in enumerate(assets, start=1)
     ]
-    for asset, drift, vol, seed in assets_daily:
-        rng = np.random.default_rng(seed)
-        n = 1500
-        rets = rng.normal(drift, vol, n)
-        close = 100.0 * np.cumprod(1.0 + rets)
-        ts = pd.date_range("2018-01-01", periods=n, freq="1D")
-        df = pd.DataFrame({"timestamp": ts, "close": close})
-        pl.from_pandas(df).write_parquet(lake / f"{asset}_1d.parquet")
+    # Exercise the hourly horizon and leave other hourly slots deliberately absent.
+    prices.append(_make_price_series(n=_SPRINT_ROWS, seed=70, asset="BTCUSDT", timeframe="1h"))
+    for series in prices:
+        pl.DataFrame(
+            {"timestamp": series.close.index.to_numpy(), "close": series.close.to_numpy()}
+        ).write_parquet(lake / f"{series.asset}_{series.timeframe}.parquet")
+    return lake
 
-    # Reversion: write ES/BTCUSDT/EURUSD 1d (other defaults skip gracefully)
-    for asset, seed in [("ES", 11), ("BTCUSDT", 12), ("EURUSD", 13)]:
-        rng = np.random.default_rng(seed)
-        n = 1500
-        close = np.full(n, 100.0)
-        for i in range(1, n):
-            close[i] = close[i - 1] + 0.05 * (100.0 - close[i - 1]) + rng.normal(0, 0.5)
-        ts = pd.date_range("2018-01-01", periods=n, freq="1D")
-        df = pd.DataFrame({"timestamp": ts, "close": close})
-        pl.from_pandas(df).write_parquet(lake / f"{asset}_1d.parquet")
 
-    # Crypto carry: BTCUSDT/ETHUSDT/SOLUSDT 1d
-    for asset, seed in [("BTCUSDT", 21), ("ETHUSDT", 22), ("SOLUSDT", 23)]:
-        rng = np.random.default_rng(seed)
-        n = 1500
-        rets = rng.normal(0.001, 0.04, n)
-        close = 100.0 * np.cumprod(1.0 + rets)
-        ts = pd.date_range("2018-01-01", periods=n, freq="1D")
-        df = pd.DataFrame({"timestamp": ts, "close": close})
-        pl.from_pandas(df).write_parquet(lake / f"{asset}_1d.parquet")
-
-    # Value composite: AAPL/MSFT/SPY/QQQ/IWM/DIA/XLK/XLF
-    for asset, seed in [
-        ("AAPL", 31),
-        ("MSFT", 32),
-        ("SPY", 33),
-        ("QQQ", 34),
-        ("IWM", 35),
-        ("DIA", 36),
-        ("XLK", 37),
-        ("XLF", 38),
-    ]:
-        rng = np.random.default_rng(seed)
-        n = 1500
-        rets = rng.normal(0.0004, 0.015, n)
-        close = 100.0 * np.cumprod(1.0 + rets)
-        ts = pd.date_range("2018-01-01", periods=n, freq="1D")
-        df = pd.DataFrame({"timestamp": ts, "close": close})
-        pl.from_pandas(df).write_parquet(lake / f"{asset}_1d.parquet")
-
-    report = run_sprint(lake_root=lake)
-
-    # 4 candidates, 1 verdict each.
+def test_run_sprint_against_synthetic_lake(curated_lake: Path) -> None:
+    report = run_sprint(lake_root=curated_lake)
+    assert datetime.fromisoformat(report.generated_at).utcoffset() is not None
     assert len(report.candidates) == 4
-    for c in report.candidates:
-        assert c.family in {"trend_cta", "value_composite", "reversion", "crypto_carry"}
+    assert {candidate.family for candidate in report.candidates} == _DAILY_SLOTS.keys()
+    assert all(candidate.verdict in {VERDICT_GO, VERDICT_NO_GO} for candidate in report.candidates)
 
-    # Kill criterion signal is a bool.
-    assert isinstance(report.kill_criterion_triggered, bool)
-    assert report.total_passing_ic >= 0
-
-    # Slot count > 0 because we wrote synthetic files for the assets.
-    assert len(report.slots) > 0
-    # And every slot has the candidate family populated.
-    for s in report.slots:
-        assert s.family in {"trend_cta", "value_composite", "reversion", "crypto_carry"}
+    slots = {(slot.family, slot.asset, slot.timeframe): slot for slot in report.slots}
+    expected_ok = {
+        (family, asset, "1d") for family, assets in _DAILY_SLOTS.items() for asset in assets
+    } | {("crypto_carry", "BTCUSDT", "1h"), ("reversion", "BTCUSDT", "1h")}
+    assert {key for key, slot in slots.items() if slot.status == "OK"} == expected_ok
+    assert {key: slot.status for key, slot in slots.items() if key not in expected_ok} == {
+        ("crypto_carry", "ETHUSDT", "1h"): "LOAD_ERROR",
+        ("value_composite", "UNIVERSE", "1h"): "LOAD_ERROR",
+    }
+    assert len(report.slots) == len(slots) == 18
+    assert all(math.isfinite(slots[key].haircut_sharpe) for key in expected_ok)
+    assert slots["trend_cta", "ES", "1d"].n_pairs == _SPRINT_ROWS - 199 - 5
+    assert slots["crypto_carry", "BTCUSDT", "1h"].n_pairs == _SPRINT_ROWS - 24 - 24
+    assert slots["value_composite", "UNIVERSE", "1d"].n_pairs == _SPRINT_ROWS - 5
+    for candidate in report.candidates:
+        assert candidate.n_slots_ok == sum(
+            family == candidate.family for family, _, _ in expected_ok
+        )
+    assert report.total_passing_ic == sum(slots[key].ic_passed for key in expected_ok)
+    assert report.kill_criterion_triggered is (report.total_passing_ic < 2)
 
 
 def test_run_sprint_handles_missing_lake_files(tmp_path: Path) -> None:
-    """Empty lake → at least one slot per candidate with LOAD_ERROR or INSUFFICIENT_DATA."""
     lake = tmp_path / "empty"
     lake.mkdir()
     report = run_sprint(lake_root=lake)
-    assert len(report.candidates) == 4
-    # With no data, every verdict should be either INSUFFICIENT_DATA or NO_GO.
-    for c in report.candidates:
-        assert c.verdict in {VERDICT_NO_GO, VERDICT_INSUFFICIENT}
+    assert {
+        candidate.family: candidate.verdict for candidate in report.candidates
+    } == dict.fromkeys(_DAILY_SLOTS, VERDICT_INSUFFICIENT)
+    assert len(report.slots) == 18
+    assert all(slot.status == "LOAD_ERROR" and slot.n_pairs == 0 for slot in report.slots)
+    assert report.total_passing_ic == 0
+    assert report.kill_criterion_triggered is True
 
 
 # ---------------------------------------------------------------------------
@@ -634,64 +615,19 @@ def test_cli_help_runs(capsys: pytest.CaptureFixture[str]) -> None:
     assert exc.value.code == 0
 
 
-def test_cli_writes_reports(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """End-to-end CLI: write a synthetic lake, run main(), check outputs."""
-    import polars as pl
-
-    lake = tmp_path / "lake"
-    lake.mkdir()
-    rng = np.random.default_rng(0)
-    n = 800
-    rets = rng.normal(0.0005, 0.012, n)
-    close = 100.0 * np.cumprod(1.0 + rets)
-    ts = pd.date_range("2018-01-01", periods=n, freq="1D")
-    df = pd.DataFrame({"timestamp": ts, "close": close})
-    pl.from_pandas(df).write_parquet(lake / "ES_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "BTCUSDT_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "ETHUSDT_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "EURUSD_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "CL_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "GC_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "NQ_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "SOLUSDT_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "AAPL_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "MSFT_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "SPY_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "QQQ_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "IWM_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "DIA_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "XLK_1d.parquet")
-    pl.from_pandas(df).write_parquet(lake / "XLF_1d.parquet")
-
+def test_cli_writes_reports(tmp_path: Path, curated_lake: Path) -> None:
     out = tmp_path / "reports"
-    main = sprint.main
+    assert sprint.main(["--lake-root", str(curated_lake), "--out-dir", str(out)]) == 0
 
-    rc = main(["--lake-root", str(lake), "--out-dir", str(out)])
-    assert rc == 0
-    assert (out / "sprint-1.md").exists()
-    assert (out / "sprint-1.json").exists()
     body = (out / "sprint-1.md").read_text(encoding="utf-8")
-    assert "BL-708" in body
     parsed = json.loads((out / "sprint-1.json").read_text(encoding="utf-8"))
-    assert "candidates" in parsed
-    assert "slots" in parsed
-
-
-# ---------------------------------------------------------------------------
-# Live lake (optional — skips if data is absent)
-# ---------------------------------------------------------------------------
-
-
-LIVE_LAKE = Path("/home/alin/_repos/oracle-trading/data/lake/curated")
-
-
-@pytest.mark.skipif(not LIVE_LAKE.exists(), reason="shipped lake parquet not present")
-def test_live_lake_sprint_end_to_end() -> None:
-    """Real-data smoke: the runner must complete without raising against the shipped lake."""
-    report = run_sprint(lake_root=LIVE_LAKE)
-    assert len(report.candidates) == 4
-    for c in report.candidates:
-        # Every verdict is one of the three allowed codes.
-        assert c.verdict in {VERDICT_GO, VERDICT_NO_GO, VERDICT_INSUFFICIENT}
-    # Generated timestamp parses as ISO-8601.
-    datetime.fromisoformat(report.generated_at)
+    assert "BL-708" in body
+    assert len(parsed["candidates"]) == 4
+    assert {candidate["family"] for candidate in parsed["candidates"]} == _DAILY_SLOTS.keys()
+    assert all(candidate["label"] in body for candidate in parsed["candidates"])
+    assert len(parsed["slots"]) == 18
+    assert sum(slot["status"] == "OK" for slot in parsed["slots"]) == 16
+    assert datetime.fromisoformat(parsed["metadata"]["generated_at"]).utcoffset() is not None
+    assert parsed["kill_criterion"]["triggered"] is (
+        parsed["kill_criterion"]["total_passing_ic"] < 2
+    )

@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
+from audit.ac_evidence import EVIDENCE_DIR, check_packages, manual_review
+
 ROOT = Path(__file__).resolve().parents[1]
 BUDGET = ROOT / "config/architecture_orphans.json"
 ENTRYPOINTS = Path("config/architecture_entrypoints.json")
@@ -489,46 +491,39 @@ def inventory(root: Path, *, sibling: bool = False) -> dict[str, Any]:
 def ac_matrix(root: Path) -> dict[str, Any]:
     matrix = (root / _MATRIX).read_text(encoding="utf-8")
     headings = list(re.finditer(r"^### (AC-0[1-9]) — .+$", matrix, re.MULTILINE))
-    open_items = set()
+    open_items, closed_items = set(), set()
     for i, heading in enumerate(headings):
         end = headings[i + 1].start() if i + 1 < len(headings) else len(matrix)
-        if re.search(r"^\*\*Stato:\*\* APERTO\b", matrix[heading.end() : end], re.MULTILINE):
+        section = matrix[heading.end() : end]
+        if re.search(r"^\*\*Stato:\*\* APERTO\b", section, re.MULTILINE):
             open_items.add(heading[1])
-    evidence: dict[str, list[dict[str, str]]] = {key: [] for key in _CRITERIA}
-    tracked = _git(root, "ls-files", "-z", "--", "docs/evidence/ac/").decode().split("\x00")
-    for name in sorted(set(tracked) - {""}):
-        path = root / name
-        relative = Path(name)
-        criterion = next(
-            (
-                cid
-                for cid in _CRITERIA
-                if any(re.match(rf"^{cid}(?:[_.-]|$)", part) for part in relative.parts[3:])
-            ),
-            None,
-        )
-        if (
-            criterion
-            and path.is_file()
-            and not any(p.is_symlink() for p in (path, *path.parents) if p.is_relative_to(root))
-        ):
-            evidence[criterion].append(
-                {"path": name, "sha256": sha256(path.read_bytes()).hexdigest()}
-            )
-    return {
-        "criteria_source": _MATRIX,
-        "criteria": [
+        if re.search(r"^\*\*Stato:\*\* CHIUSO\b", section, re.MULTILINE):
+            closed_items.add(heading[1])
+    tracked = set(_git(root, "ls-files", "-z", "--", str(EVIDENCE_DIR)).decode().split("\x00"))
+    evidence = check_packages(root, tracked)
+    rows = []
+    for key in sorted(_CRITERIA):
+        artifacts = evidence.get(key, [])
+        review = None
+        if artifacts and key in closed_items and key not in open_items:
+            review = manual_review(root, key, artifacts[0]["sha256"], tracked)
+        rows.append(
             {
                 "id": key,
-                "status": "OPEN",
+                "status": "OPEN" if not review else "CLOSED",
                 "verified_open_in_matrix": key in open_items,
-                "artifacts": evidence[key],
-                "evidence_status": "REVIEW_REQUIRED" if evidence[key] else "MISSING",
+                "artifacts": artifacts,
+                "evidence_status": (
+                    "SIGNED_OFF"
+                    if review
+                    else "EVIDENCE_PENDING_HUMAN_REVIEW"
+                    if artifacts
+                    else "MISSING"
+                ),
+                "manual_review": review,
             }
-            for key in sorted(_CRITERIA)
-        ],
-        "promotion": "DISABLED",
-    }
+        )
+    return {"criteria_source": _MATRIX, "criteria": rows, "promotion": "DISABLED"}
 
 
 _CONTRACTS_PROBE = """
