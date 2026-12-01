@@ -1,0 +1,346 @@
+{
+  "bounded_ga": {
+    "budget": {
+      "evaluations": 25,
+      "generations": 4,
+      "genes": 4,
+      "population": 5
+    },
+    "evaluations_recorded": 0,
+    "reason": "no base variant cleared the Stage 1 rank-IC screen",
+    "status": "SKIPPED_NO_BASE_SIGNAL"
+  },
+  "contract": "oracle.g5.crypto.discovery-sprint.v1",
+  "dataset": {
+    "bars": 463827,
+    "digest": "c5e77e8f1cd53489da4bae4cdcbe60d8ccaea8becbc28cc2b54ceefa195a2058",
+    "funding_alignment": {
+      "1h": {
+        "mapped_absolute_rate_sum": 6.775042170000001,
+        "mapped_settlements": 58113,
+        "total_settlements": 58115,
+        "unmapped_other_settlements": 0,
+        "unmapped_pre_bar_settlements": 2
+      },
+      "4h": {
+        "mapped_absolute_rate_sum": 6.77486301,
+        "mapped_settlements": 58113,
+        "total_settlements": 58115,
+        "unmapped_other_settlements": 0,
+        "unmapped_pre_bar_settlements": 2
+      }
+    },
+    "holdout_commitment": "84347dbdbd4262cbd9671b01fb1ece616da12704fe3dc8e41626a98f0e352e21",
+    "max_bar_utc": "2025-06-30T23:00:00+00:00",
+    "sealed_rows_seen": 0,
+    "settlements": 58115,
+    "survivorship_bias_status": "TOP_LIQUID_LISTING_AWARE_BASKET",
+    "symbols": [
+      "ADAUSDT",
+      "ARBUSDT",
+      "ATOMUSDT",
+      "AVAXUSDT",
+      "BNBUSDT",
+      "BTCUSDT",
+      "DOGEUSDT",
+      "DOTUSDT",
+      "ETHUSDT",
+      "LINKUSDT",
+      "LTCUSDT",
+      "NEARUSDT",
+      "OPUSDT",
+      "SOLUSDT",
+      "SUIUSDT",
+      "XRPUSDT"
+    ]
+  },
+  "generated_utc": "2026-12-01T20:57:56+00:00",
+  "git_commit": "41ee7e0799064b7e4a602ff78a79c66da64d4caa",
+  "hypotheses": [
+    {
+      "annualized_funding_pnl_bps": 840.4200449355634,
+      "annualized_price_pnl_bps": 790.6290349086913,
+      "dsr": null,
+      "dsr_n_trials": 8,
+      "family": "funding_carry",
+      "fee_slippage_drag_bps": 4270.912923873461,
+      "fee_slippage_drag_bps_2x": 8541.825847746923,
+      "funding_pnl_share": 0.008636164800051428,
+      "gross_sharpe": 1.0042500365609377,
+      "hypothesis_id": "g5-h1-crypto-funding-carry-8h",
+      "ic_mean": -0.0023229147388355315,
+      "ic_tstat": -0.5305438654441046,
+      "icir_haircut": -0.005598169282812953,
+      "max_drawdown": -0.6368758449647538,
+      "n_trials_cumulative": 8,
+      "net_sharpe_2x": -4.196292939725777,
+      "net_sharpe_base": -1.6199008206520078,
+      "net_total_return": -0.6209312536066123,
+      "pbo": null,
+      "performance_diagnostic_only": true,
+      "price_ic_mean": -0.007248019160672748,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {
+        "2022": -1.389187103346787,
+        "2023": -2.113625482183681,
+        "2024": -1.30728128222826,
+        "2025-H1": -1.7878145217346642
+      },
+      "turnover_daily": 1.9501885497139098,
+      "unobserved_share": 0.0010587150209515617,
+      "variant": {
+        "carry_hours": 8.0
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "annualized_funding_pnl_bps": 807.4096790983655,
+      "annualized_price_pnl_bps": 71.44184089033165,
+      "dsr": null,
+      "dsr_n_trials": 9,
+      "family": "funding_carry",
+      "fee_slippage_drag_bps": 1378.7240783392729,
+      "fee_slippage_drag_bps_2x": 2757.4481566785457,
+      "funding_pnl_share": 0.008260970409539731,
+      "gross_sharpe": 0.5324387132849615,
+      "hypothesis_id": "g5-h1-crypto-funding-carry-24h",
+      "ic_mean": 0.0007343510080567058,
+      "ic_tstat": 0.09865391723825541,
+      "icir_haircut": 0.001777425917501424,
+      "max_drawdown": -0.40994301144605916,
+      "n_trials_cumulative": 9,
+      "net_sharpe_2x": -1.132513306065819,
+      "net_sharpe_base": -0.3024234763755967,
+      "net_total_return": -0.1994995310446891,
+      "pbo": null,
+      "performance_diagnostic_only": true,
+      "price_ic_mean": -0.007065175593130443,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {
+        "2022": -1.2039078244669583,
+        "2023": 0.10397722554209422,
+        "2024": 0.21396606693554468,
+        "2025-H1": 0.04422149421544421
+      },
+      "turnover_daily": 0.6295543736709008,
+      "unobserved_share": 0.0009657118714411217,
+      "variant": {
+        "carry_hours": 24.0
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "annualized_funding_pnl_bps": 94.95012531581907,
+      "annualized_price_pnl_bps": 1840.5532317104128,
+      "dsr": null,
+      "dsr_n_trials": 10,
+      "family": "funding_filtered_momentum",
+      "fee_slippage_drag_bps": 900.6122582380717,
+      "fee_slippage_drag_bps_2x": 1801.2245164761434,
+      "funding_pnl_share": 0.0018955032892976572,
+      "gross_sharpe": 1.2068109254268211,
+      "hypothesis_id": "g5-h2-crypto-funding-momentum",
+      "ic_mean": -0.008030570061596947,
+      "ic_tstat": -0.9763667192856589,
+      "icir_haircut": -0.01824395615504841,
+      "max_drawdown": -0.21473642866403053,
+      "n_trials_cumulative": 10,
+      "net_sharpe_2x": 0.08355468278335594,
+      "net_sharpe_base": 0.6448875718426613,
+      "net_total_return": 0.3730750917346326,
+      "pbo": null,
+      "performance_diagnostic_only": true,
+      "price_ic_mean": -0.009019417146140662,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {
+        "2022": 2.4249440512690468,
+        "2023": -0.5156450777539268,
+        "2024": 1.140820715042102,
+        "2025-H1": -1.766493109439603
+      },
+      "turnover_daily": 0.4112384740813113,
+      "unobserved_share": 9.57154762558643e-05,
+      "variant": {
+        "lookback_hours": 168.0
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "annualized_funding_pnl_bps": 92.55046569833917,
+      "annualized_price_pnl_bps": 2134.8251624495247,
+      "dsr": null,
+      "dsr_n_trials": 11,
+      "family": "funding_filtered_momentum",
+      "fee_slippage_drag_bps": 597.6143286725559,
+      "fee_slippage_drag_bps_2x": 1195.2286573451117,
+      "funding_pnl_share": 0.0018542823349749933,
+      "gross_sharpe": 1.3625766476889263,
+      "hypothesis_id": "g5-h2-crypto-funding-momentum",
+      "ic_mean": 0.0013494270171002893,
+      "ic_tstat": 0.16243302751811028,
+      "icir_haircut": 0.003050943017206927,
+      "max_drawdown": -0.17872408459438927,
+      "n_trials_cumulative": 11,
+      "net_sharpe_2x": 0.6304936756013664,
+      "net_sharpe_base": 0.9964839617433601,
+      "net_total_return": 0.68774688229023,
+      "pbo": null,
+      "performance_diagnostic_only": true,
+      "price_ic_mean": -0.0004600103253031355,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {
+        "2022": 0.7501881985506875,
+        "2023": 0.5405197661645039,
+        "2024": 2.0162266300590845,
+        "2025-H1": 0.4540009548313879
+      },
+      "turnover_daily": 0.2728832551016236,
+      "unobserved_share": 6.978506793831052e-05,
+      "variant": {
+        "lookback_hours": 720.0
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "annualized_funding_pnl_bps": 65.74889340441436,
+      "annualized_price_pnl_bps": -918.1361266804911,
+      "dsr": null,
+      "dsr_n_trials": 12,
+      "family": "shock_reversal",
+      "fee_slippage_drag_bps": 1154.5306322760491,
+      "fee_slippage_drag_bps_2x": 2309.0612645520982,
+      "funding_pnl_share": 0.0016422184993539989,
+      "gross_sharpe": -0.4936668634329707,
+      "hypothesis_id": "g5-h3-crypto-shock-reversal",
+      "ic_mean": 0.004933012684288925,
+      "ic_tstat": 0.6302531531657081,
+      "icir_haircut": 0.0113377579893042,
+      "max_drawdown": -0.555866282077063,
+      "n_trials_cumulative": 12,
+      "net_sharpe_2x": -1.8266920548779075,
+      "net_sharpe_base": -1.16155183309309,
+      "net_total_return": -0.5297954580929234,
+      "pbo": null,
+      "performance_diagnostic_only": true,
+      "price_ic_mean": 0.004359418894825318,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {
+        "2022": -0.5864283482372759,
+        "2023": -0.39340587833636204,
+        "2024": -1.2842351840514914,
+        "2025-H1": -3.4949089668933206
+      },
+      "turnover_daily": 0.5271829371123513,
+      "unobserved_share": 0.00010901661701145926,
+      "variant": {
+        "hold_hours": 6.0,
+        "shock_sigma": 3.0,
+        "volume_mult": 5.0
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "annualized_funding_pnl_bps": 686.6644805722904,
+      "annualized_price_pnl_bps": 1281.0288178332587,
+      "dsr": null,
+      "dsr_n_trials": 13,
+      "family": "regime_ensemble",
+      "fee_slippage_drag_bps": 1165.6865839324314,
+      "fee_slippage_drag_bps_2x": 2331.373167864863,
+      "funding_pnl_share": 0.013569177268443243,
+      "gross_sharpe": 1.170409212178367,
+      "hypothesis_id": "g5-h4-crypto-regime-carry",
+      "ic_mean": 0.001327363024802251,
+      "ic_tstat": 0.1809990569024469,
+      "icir_haircut": 0.0031650776719803265,
+      "max_drawdown": -0.21763267082078197,
+      "n_trials_cumulative": 13,
+      "net_sharpe_2x": -0.21578213184255995,
+      "net_sharpe_base": 0.47681174208472354,
+      "net_total_return": 0.260214340323194,
+      "pbo": null,
+      "performance_diagnostic_only": true,
+      "price_ic_mean": -0.005504731031901714,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {
+        "2022": 0.08279435772205136,
+        "2023": 0.4918095594327858,
+        "2024": 1.1356839970872834,
+        "2025-H1": 0.01647927063011384
+      },
+      "turnover_daily": 0.5322769789645805,
+      "unobserved_share": 0.0010268246748456056,
+      "variant": {
+        "calm_carry": 0.7
+      },
+      "verdict": "REJECTED_IC"
+    },
+    {
+      "annualized_funding_pnl_bps": 721.1824342443906,
+      "annualized_price_pnl_bps": 970.6172579176035,
+      "dsr": null,
+      "dsr_n_trials": 14,
+      "family": "regime_ensemble",
+      "fee_slippage_drag_bps": 1208.9041091688969,
+      "fee_slippage_drag_bps_2x": 2417.8082183377937,
+      "funding_pnl_share": 0.01424844379502736,
+      "gross_sharpe": 1.0058067616514483,
+      "hypothesis_id": "g5-h4-crypto-regime-carry",
+      "ic_mean": 0.001038011054943695,
+      "ic_tstat": 0.13749220995832662,
+      "icir_haircut": 0.0024848778158810324,
+      "max_drawdown": -0.25827533079217624,
+      "n_trials_cumulative": 14,
+      "net_sharpe_2x": -0.4304854777498217,
+      "net_sharpe_base": 0.28694984445106675,
+      "net_total_return": 0.127039905742796,
+      "pbo": null,
+      "performance_diagnostic_only": true,
+      "price_ic_mean": -0.0058917281391961274,
+      "reasons": [
+        "rank IC below threshold"
+      ],
+      "sharpe_by_year": {
+        "2022": -0.1612288147982718,
+        "2023": 0.48763042425114805,
+        "2024": 0.7830830324540351,
+        "2025-H1": -0.09275443935432275
+      },
+      "turnover_daily": 0.552011008752921,
+      "unobserved_share": 0.0011228474008467826,
+      "variant": {
+        "calm_carry": 0.8
+      },
+      "verdict": "REJECTED_IC"
+    }
+  ],
+  "metric_definitions": {
+    "fee_slippage_drag_bps": "annualized mean fee + slippage, in bps",
+    "funding_pnl_share": "sum(funding PnL) / sum(abs(price PnL) + abs(funding PnL))"
+  },
+  "n_trials_cumulative": 14,
+  "n_trials_used_for_dsr": 14,
+  "pbo": null,
+  "prereg": {
+    "g5-h1-crypto-funding-carry-24h": "6a2e14bfd4b449b8468fac77fb5a28ec935c524dd8a4ee52aafcf903f64babaa",
+    "g5-h1-crypto-funding-carry-8h": "2a04e7174d8d3e20e93b6937e168dafa4523c616978dbf9d3c8cb5229550e4ae",
+    "g5-h2-crypto-funding-momentum": "43d5d774af6225edde4cade552efcd8115c419269d2ce03a39822f4640536c5b",
+    "g5-h3-crypto-shock-reversal": "7f4e8157d150045c4d1019080c7056c25c921229a7cba35219586ee50f5d669d",
+    "g5-h4-crypto-regime-carry": "a7d3cb22faf1eb2ce53dba7281e40fb3427fa03131bd0bb001c77b91ee943711"
+  },
+  "prior_alpha_trials": 7,
+  "sprint_id": "g5-crypto-discovery-sprint1-bis",
+  "sprint_verdict": "REJECTED"
+}
