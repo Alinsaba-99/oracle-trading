@@ -31,7 +31,7 @@ import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, Literal, Self
@@ -197,6 +197,9 @@ class SprintBundle(BaseModel):
     sprint_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,60}$")
     hypotheses: tuple[HypothesisSpec, ...] = Field(min_length=1, max_length=8)
     notes: str = ""
+    holdout_commitment_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    expected_prior_alpha_trials: int | None = Field(default=None, ge=0)
+    rejected_ic_diagnostics: bool = False
 
     @model_validator(mode="after")
     def _unique_ids(self) -> Self:
@@ -482,11 +485,14 @@ class Simulation:
             return None
         return float(funding.sum() / absolute_pnl)
 
-    def drag_bps(self) -> float | None:
-        clean = self.costs[np.isfinite(self.costs)]
+    def annualized_bps(self, pnl: np.ndarray) -> float | None:
+        clean = pnl[np.isfinite(pnl)]
         if not clean.size:
             return None
         return float(clean.mean() * self.periods_per_year * 1e4)
+
+    def drag_bps(self) -> float | None:
+        return self.annualized_bps(self.costs)
 
     def sharpe_by_year(self) -> dict[str, float | None]:
         years = self.ts.astype("datetime64[Y]").astype(int) + 1970
@@ -991,6 +997,19 @@ def run_sprint(
     """
     if panel.discovery_digest != dataset_digest:
         raise ResearchLoopError("the panel digest does not match the pinned dataset digest")
+    if (
+        bundle.holdout_commitment_sha256 is not None
+        and bundle.holdout_commitment_sha256 != holdout_digest
+    ):
+        raise ResearchLoopError("the spec commitment differs from the pin metadata")
+    prior_trials = recorded_trials(registry)
+    if (
+        bundle.expected_prior_alpha_trials is not None
+        and prior_trials != bundle.expected_prior_alpha_trials
+    ):
+        raise ResearchLoopError(
+            f"expected {bundle.expected_prior_alpha_trials} prior alpha trials, got {prior_trials}"
+        )
     sealed_rows = panel.bars.filter(pl.col("ts") >= pl.lit(HOLDOUT_START)).height
     sealed_events = panel.funding.filter(pl.col("ts") >= pl.lit(HOLDOUT_START)).height
     if sealed_rows or sealed_events:
@@ -1052,30 +1071,21 @@ def run_sprint(
                 thresholds=spec.thresholds,
                 seed=seed,
             )
-            if not ic.passes:
-                results.append(
-                    VariantResult(
-                        spec,
-                        params,
-                        ic,
-                        None,
-                        None,
-                        "REJECTED_IC",
-                        ("rank IC below threshold",),
-                        None,
-                        None,
-                    )
+            base = stress = None
+            if ic.passes or bundle.rejected_ic_diagnostics:
+                base = simulate_crypto(
+                    features=features, weights=signal, spec=spec, cost=spec.cost_model_base
                 )
-                continue
-            base = simulate_crypto(
-                features=features, weights=signal, spec=spec, cost=spec.cost_model_base
+                stress = simulate_crypto(
+                    features=features, weights=signal, spec=spec, cost=spec.cost_model_2x
+                )
+            screen_verdict = "STAGED" if ic.passes else "REJECTED_IC"
+            reasons = () if ic.passes else ("rank IC below threshold",)
+            results.append(
+                VariantResult(spec, params, ic, base, stress, screen_verdict, reasons, None, None)
             )
-            stress = simulate_crypto(
-                features=features, weights=signal, spec=spec, cost=spec.cost_model_2x
-            )
-            results.append(VariantResult(spec, params, ic, base, stress, "STAGED", (), None, None))
 
-    staged = [item for item in results if item.base is not None and item.stress is not None]
+    staged = [item for item in results if item.verdict == "STAGED"]
     pbo = candidate_pbo([item.base.net for item in staged if item.base is not None])
     ga_spec = bundle.hypotheses[0] if bundle.hypotheses else None
     stress_values = [_number(item.stress.sharpe()) for item in staged if item.stress is not None]
@@ -1083,11 +1093,11 @@ def run_sprint(
     planned = len(results)
     if ga is not None and staged and ga_spec is not None:
         planned += ga.evaluations + 1
-    total = recorded_trials(registry) + planned
+    total = prior_trials + planned
 
     final: list[VariantResult] = []
     for item in results:
-        if item.base is None or item.stress is None or item.ic is None:
+        if item.verdict != "STAGED" or item.base is None or item.stress is None or item.ic is None:
             final.append(item)
             continue
         verdict = judge(
@@ -1217,7 +1227,11 @@ def run_sprint(
             "settlements": int(panel.funding.height),
             "max_bar_utc": _latest_bar(panel),
             "sealed_rows_seen": sealed_rows + sealed_events,
+            "funding_alignment": {
+                f"{hours}h": asdict(f.funding_alignment) for hours, f in cache.items()
+            },
         },
+        "prior_alpha_trials": prior_trials,
         "n_trials_cumulative": recorded_trials(registry),
         "n_trials_used_for_dsr": total,
         "pbo": _number(pbo),
@@ -1257,6 +1271,15 @@ def _row(item: VariantResult, n_trials: int) -> dict[str, object]:
         "turnover_daily": _number(base.turnover_daily()) if base is not None else None,
         "funding_pnl_share": _number(base.funding_share()) if base is not None else None,
         "fee_slippage_drag_bps": _number(base.drag_bps()) if base is not None else None,
+        "fee_slippage_drag_bps_2x": _number(stress.drag_bps()) if stress is not None else None,
+        "annualized_funding_pnl_bps": _number(base.annualized_bps(base.funding))
+        if base is not None
+        else None,
+        "annualized_price_pnl_bps": _number(base.annualized_bps(base.gross - base.funding))
+        if base is not None
+        else None,
+        "performance_diagnostic_only": item.verdict == "REJECTED_IC" and base is not None,
+        "n_trials_cumulative": n_trials,
         "net_total_return": _number(base.total()) if base is not None else None,
         "unobserved_share": _number(base.unobserved_share) if base is not None else None,
         "sharpe_by_year": by_year,
@@ -1293,6 +1316,7 @@ def _run_ga(
         update={
             "hypothesis_id": f"{base_spec.hypothesis_id}-ga",
             "family": "bounded_ga",
+            "max_params": ga.genes,
             "variants": ({},),
         }
     )
@@ -1476,6 +1500,9 @@ def render_markdown(report: Mapping[str, object]) -> str:
     """The human half of the pair; every number here is in the JSON beside it."""
     dataset = report.get("dataset")
     dataset = dataset if isinstance(dataset, Mapping) else {}
+    alignment = dataset.get("funding_alignment")
+    alignment = alignment.get("1h") if isinstance(alignment, Mapping) else None
+    alignment = alignment if isinstance(alignment, Mapping) else {}
     raw_symbols = dataset.get("symbols")
     symbol_count = len(raw_symbols) if isinstance(raw_symbols, list) else None
     lines = [
@@ -1495,6 +1522,9 @@ def render_markdown(report: Mapping[str, object]) -> str:
         f"| symbols | {_cell(symbol_count)} |",
         f"| bars | {_cell(dataset.get('bars'))} |",
         f"| settlements | {_cell(dataset.get('settlements'))} |",
+        f"| mapped settlements (1h) | {_cell(alignment.get('mapped_settlements'))} |",
+        f"| pre-bar settlements | {_cell(alignment.get('unmapped_pre_bar_settlements'))} |",
+        f"| absolute funding (1h) | {_cell(alignment.get('mapped_absolute_rate_sum'), digits=8)} |",
         f"| last discovery bar (UTC) | {_cell(dataset.get('max_bar_utc'))} |",
         f"| sealed rows seen by this run | {_cell(dataset.get('sealed_rows_seen'))} |",
         "",
@@ -1502,6 +1532,7 @@ def render_markdown(report: Mapping[str, object]) -> str:
         "",
         "Funding share = `sum(funding PnL) / sum(abs(price PnL) + abs(funding PnL))`. "
         "Fee drag includes slippage and is annualized.",
+        "Performance figures on a `REJECTED_IC` row are diagnostic only.",
         "",
         "| hypothesis | variant | IC total | IC price | IC t | Net Sharpe 1x | Net Sharpe 2x |"
         " MaxDD | 2022 | 2023 | 2024 | 2025-H1 | Funding share | Fee drag bps |"
@@ -1535,14 +1566,17 @@ def render_markdown(report: Mapping[str, object]) -> str:
             row.get("verdict"),
         ]
         lines.append("| " + " | ".join(_cell(cell) for cell in cells) + " |")
+    ga = report.get("bounded_ga")
+    if isinstance(ga, Mapping) and ga.get("status") == "SKIPPED_NO_BASE_SIGNAL":
+        lines.append("| H5 bounded_ga |" + " - |" * 16 + " SKIPPED_NO_BASE_SIGNAL |")
     lines.extend(_diagnosis_lines(report))
     return "\n".join(lines) + "\n"
 
 
 _NEXT_STEPS: Final[dict[str, str]] = {
     "REJECTED_IC": (
-        "pre-register maker/limit entry and exit on a 1h grid, then re-run the IC screen: "
-        "a taker-only book pays ~6 bps against ~1 bp of carry per settlement"
+        "identify whether price or future funding drives the failed rank screen. "
+        "Use diagnostic returns to prioritize new signal evidence or lower execution costs"
     ),
     "REJECTED_COST_STRESS": (
         "carry survives the fee model but not the slippage model -- quote-maker fills and "

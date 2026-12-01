@@ -399,6 +399,35 @@ def test_every_attempt_is_counted_even_when_it_is_rejected(tmp_path: Path) -> No
     assert context["pbo"] is None
 
 
+def test_diagnostic_pnl_cannot_advance_a_failed_ic_or_start_ga(tmp_path: Path) -> None:
+    registry = ResearchArtifactRegistry(None)
+    report = run_sprint(
+        bundle=SprintBundle(
+            sprint_id="diagnostic-probe",
+            hypotheses=(_spec(),),
+            expected_prior_alpha_trials=0,
+            rejected_ic_diagnostics=True,
+        ),
+        registry=registry,
+        panel=_panel(bars=600),
+        dataset_digest=DIGEST,
+        holdout_digest=None,
+        git_commit=COMMIT,
+        prereg_dir=tmp_path,
+        verify_tree=False,
+        ga=GaBudget(),
+        families={"funding_carry": _flat},
+    )
+    assert report["sprint_verdict"] == "REJECTED"
+    assert report["bounded_ga"]["status"] == "SKIPPED_NO_BASE_SIGNAL"
+    row = report["hypotheses"][0]
+    assert row["verdict"] == "REJECTED_IC"
+    assert row["performance_diagnostic_only"]
+    assert row["fee_slippage_drag_bps"] == 0.0  # Measured on an intentionally flat book.
+    assert row["dsr"] is None and row["pbo"] is None
+    assert recorded_trials(registry) == 1
+
+
 def test_dsr_is_penalised_by_the_real_trial_count() -> None:
     rng = np.random.default_rng(3)
     # ~1.0 annualised Sharpe on four years of hourly bars: a real edge in the

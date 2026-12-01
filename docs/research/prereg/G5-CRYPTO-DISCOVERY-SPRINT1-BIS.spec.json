@@ -1,0 +1,92 @@
+{
+  "sprint_id": "g5-crypto-discovery-sprint1-bis",
+  "notes": "Replication corretta dei bug di allineamento funding/orizzonte/H4 dello Sprint 1. I 7 trial precedenti restano contabilizzati in n_trials_cumulative (nessun reset del registro). H5 bounded_ga condizionale: 4 geni, popolazione 5, 4 generazioni, seed 20261201, massimo 25 valutazioni, solo se H1–H4 supera Stage 1.",
+  "hypotheses": [
+    {
+      "hypothesis_id": "g5-h1-crypto-funding-carry-8h",
+      "family": "funding_carry",
+      "bar_timeframe": "1h",
+      "rebalance_cadence": "8h",
+      "ic_horizon_hours": 8,
+      "max_params": 2,
+      "universe_pin_sha256": "c5e77e8f1cd53489da4bae4cdcbe60d8ccaea8becbc28cc2b54ceefa195a2058",
+      "economic_mechanism": "The leveraged long pays an extreme funding rate to hold a crowded basis trade and unwinds into the next settlement, so the dollar-neutral short of that crowding earns the carry and the reversal. Whoever keeps the leverage open after the squeeze loses exactly what the patient side collects.",
+      "variants": [
+        {
+          "carry_hours": 8.0
+        }
+      ]
+    },
+    {
+      "hypothesis_id": "g5-h1-crypto-funding-carry-24h",
+      "family": "funding_carry",
+      "bar_timeframe": "1h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 24,
+      "max_params": 2,
+      "universe_pin_sha256": "c5e77e8f1cd53489da4bae4cdcbe60d8ccaea8becbc28cc2b54ceefa195a2058",
+      "economic_mechanism": "The leveraged long pays an extreme funding rate to hold a crowded basis trade and unwinds into the next settlement, so the dollar-neutral short of that crowding earns the carry and the reversal. Whoever keeps the leverage open after the squeeze loses exactly what the patient side collects.",
+      "variants": [
+        {
+          "carry_hours": 24.0
+        }
+      ]
+    },
+    {
+      "hypothesis_id": "g5-h2-crypto-funding-momentum",
+      "family": "funding_filtered_momentum",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 24,
+      "max_params": 3,
+      "universe_pin_sha256": "c5e77e8f1cd53489da4bae4cdcbe60d8ccaea8becbc28cc2b54ceefa195a2058",
+      "economic_mechanism": "Trend followers keep paying to chase a move that is already crowded. The loser is the late chaser who enters when funding is at its extreme, buys the top of the squeeze and finances the exit of the patient holder.",
+      "variants": [
+        {
+          "lookback_hours": 168.0
+        },
+        {
+          "lookback_hours": 720.0
+        }
+      ]
+    },
+    {
+      "hypothesis_id": "g5-h3-crypto-shock-reversal",
+      "family": "shock_reversal",
+      "bar_timeframe": "1h",
+      "rebalance_cadence": "4h",
+      "ic_horizon_hours": 4,
+      "max_params": 3,
+      "universe_pin_sha256": "c5e77e8f1cd53489da4bae4cdcbe60d8ccaea8becbc28cc2b54ceefa195a2058",
+      "economic_mechanism": "A volume-confirmed liquidation shock overshoots the price of a liquid perpetual because the seller is forced, not informed. The forced deleverager pays the snap-back; the patient buyer of the panic supplies the exit liquidity at a discount.",
+      "variants": [
+        {
+          "shock_sigma": 3.0,
+          "volume_mult": 5.0,
+          "hold_hours": 6.0
+        }
+      ]
+    },
+    {
+      "hypothesis_id": "g5-h4-crypto-regime-carry",
+      "family": "regime_ensemble",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 24,
+      "max_params": 2,
+      "universe_pin_sha256": "c5e77e8f1cd53489da4bae4cdcbe60d8ccaea8becbc28cc2b54ceefa195a2058",
+      "economic_mechanism": "Funding carry is paid by leveraged longs in calm tape, while momentum is paid by the same crowd unwinding in a volatility shock. The regime book is short whichever side is currently paying and pays the other when the label is wrong.",
+      "variants": [
+        {
+          "calm_carry": 0.7
+        },
+        {
+          "calm_carry": 0.8
+        }
+      ]
+    }
+  ],
+  "holdout_commitment_sha256": "84347dbdbd4262cbd9671b01fb1ece616da12704fe3dc8e41626a98f0e352e21",
+  "expected_prior_alpha_trials": 7,
+  "rejected_ic_diagnostics": true
+}
