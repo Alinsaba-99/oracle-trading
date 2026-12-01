@@ -1110,6 +1110,8 @@ def run_sprint(
         if item.base is not None:
             measured = int(item.base.net.size)
             metrics.update(item.base.flat_metrics("base"))
+        elif item.ic is not None:
+            measured = int(item.ic.windows)
         if item.stress is not None:
             metrics.update(item.stress.flat_metrics("stress"))
         if item.ic is not None:
@@ -1125,7 +1127,19 @@ def run_sprint(
         rows.append(_row(item, trial.n_trials_cumulative))
 
     ga_block: dict[str, object] | None = None
-    if ga is not None and staged and ga_spec is not None:
+    if ga is not None and not staged:
+        ga_block = {
+            "status": "SKIPPED_NO_BASE_SIGNAL",
+            "reason": "no base variant cleared the Stage 1 rank-IC screen",
+            "budget": {
+                "genes": ga.genes,
+                "population": ga.population,
+                "generations": ga.generations,
+                "evaluations": ga.evaluations,
+            },
+            "evaluations_recorded": 0,
+        }
+    elif ga is not None and staged and ga_spec is not None:
         ga_block = _run_ga(
             ga=ga,
             base_spec=ga_spec,
@@ -1478,7 +1492,76 @@ def render_markdown(report: Mapping[str, object]) -> str:
             row.get("verdict"),
         ]
         lines.append("| " + " | ".join(_cell(cell) for cell in cells) + " |")
+    lines.extend(_diagnosis_lines(report))
     return "\n".join(lines) + "\n"
+
+
+_NEXT_STEPS: Final[dict[str, str]] = {
+    "REJECTED_IC": (
+        "pre-register maker/limit entry and exit on a 1h grid, then re-run the IC screen: "
+        "a taker-only book pays ~6 bps against ~1 bp of carry per settlement"
+    ),
+    "REJECTED_COST_STRESS": (
+        "carry survives the fee model but not the slippage model -- quote-maker fills and "
+        "smaller rebalance tickets are the two variables to try next"
+    ),
+    "REJECTED_SHARPE": (
+        "the direction was not the problem, the size was: add a volatility-conditioned "
+        "position size instead of a new family"
+    ),
+    "REJECTED_DRAWDOWN": (
+        "cap the book with a regime cut and a drawdown brake before spending a new trial"
+    ),
+    "REJECTED_REGIME_DECAY": (
+        "test whether the edge is a 2022 bear-only artifact by conditioning on the yearly "
+        "regime label instead of averaging it away"
+    ),
+    "REJECTED_DSR": (
+        "the search, not the signal, ate the edge: shrink the trial budget or lengthen the "
+        "sample before another variant"
+    ),
+    "REJECTED_PBO": (
+        "the selection does not survive CSCV: prefer fewer, pre-committed variants over a "
+        "wider sweep"
+    ),
+}
+
+
+def _diagnosis_lines(report: Mapping[str, object]) -> list[str]:
+    hypotheses = report.get("hypotheses")
+    rows = (
+        [row for row in hypotheses if isinstance(row, Mapping)]
+        if isinstance(hypotheses, list)
+        else []
+    )
+    counts: dict[str, int] = {}
+    for row in rows:
+        verdict = row.get("verdict")
+        if isinstance(verdict, str):
+            counts[verdict] = counts.get(verdict, 0) + 1
+    ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+    dataset = report.get("dataset")
+    sealed_rows = dataset.get("sealed_rows_seen") if isinstance(dataset, Mapping) else None
+    proposals = [_NEXT_STEPS[name] for name, _count in ranked if name in _NEXT_STEPS][:2]
+    lines = [
+        "",
+        "## Sintesi",
+        "",
+        f"- varianti valutate: {len(rows)}",
+        f"- verdetto sprint: {_cell(report.get('sprint_verdict'))}",
+        f"- n_trials_cumulative: {_cell(report.get('n_trials_cumulative'))}",
+        f"- n_trials usato dal DSR: {_cell(report.get('n_trials_used_for_dsr'))}",
+        f"- PBO dello sprint: {_cell(report.get('pbo'))}",
+        f"- righe sigillate lette da questo run: {_cell(sealed_rows)}",
+        "",
+        "## Piste correttive (Sprint 2)",
+        "",
+    ]
+    for number, proposal in enumerate(proposals, start=1):
+        lines.append(f"{number}. {proposal}")
+    if not proposals:
+        lines.append("Nessuna: il verdetto e' gia' CANDIDATE_READY_FOR_HOLDOUT.")
+    return lines
 
 
 def write_reports(

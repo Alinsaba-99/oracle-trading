@@ -290,7 +290,10 @@ def test_bounded_ga_never_runs_without_a_passing_screen(tmp_path: Path) -> None:
         families={"funding_carry": _flat},
     )
 
-    assert "bounded_ga" not in report
+    block = report.get("bounded_ga")
+    assert isinstance(block, dict)
+    assert block["status"] == "SKIPPED_NO_BASE_SIGNAL"
+    assert block["evaluations_recorded"] == 0
     assert report["sprint_verdict"] == "REJECTED"
 
 
