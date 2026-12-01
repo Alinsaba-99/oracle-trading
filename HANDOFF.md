@@ -1,3 +1,66 @@
+# Handoff — Oracle Lean v3
+
+**Scope:** cross-repo wire revisions, passive Intel, simulated cash PAPER,
+provenance, and reproducible local technical evidence. No remote publication,
+unit activation, data migration against the user's services, or MCP registration.
+
+| Wave | Local source | Observed gate |
+|---|---|---|
+| 1 | Trading `8d5e7bd` | 67 → 33 orphan candidates; 11 verified entrypoints; 9 core dependencies; 8/8 import contracts. |
+| 2 | Trading `00d7f26`; Intel `f23625e` | Both disposable suites: 47/47, zero skips. Eight revision and settlement cases. |
+| 3 | Trading `27e7c80` | Both disposable suites: 55/55, zero skips; six equal ledgers plus two asymmetric safety tests; 51 PIT and markout tests. |
+| 4 | Trading `2c8ca1466229d6ff63ef4d09688f4cb3d21533b7` (tree `1cab7123f4ab72f3364ce83d3245ace1542b2c00`) | Offline 3509/3509 and disposable full/marked 64/64 each, all zero skips; seven pending §0 packages; 11 templates and 4 calendar expressions verified. |
+| 5 | Trading commit containing this handoff; Intel `f23625e17de211a41619da85142373caa0f79ece` (tree `666ada438d3f31a13892bf66aeca2c1a2a2231d2`) | Compare against the post-commit local verification and clean-tree identities in the delivery report. Hosted jobs are not part of that evidence. |
+
+Trading remains on `refactor/oracle-lean-v2`; Intel on `refactor/oracle-lean-v2-contracts`.
+Read the exact final Trading Git identity (the file cannot contain its own commit hash):
+
+```bash
+for repo in /home/alin/_repos/oracle-trading /home/alin/_repos/oracle-intel; do
+  git -C "$repo" status --short --branch
+  git -C "$repo" show -s --format='commit %H%ntree %T' HEAD
+done
+```
+
+## Evidence and decisions
+
+- The wire keeps schema `v1`, default `revision=1`, and legacy canonical bytes.
+  A correction to a known signal is explicit; ordinary triage emissions start at
+  revision 1 under their own IDs. JetStream deduplicates by signal, revision and
+  asset. In PostgreSQL older late revisions remain audit-only, never current.
+- Stage 1 uses a clean subprocess control with no Intel loaded. All six conditions
+  produce four fills and the same two risk vetoes, with equal ordered receipts and
+  ledger rows. Independent-account comparison normalizes only generated IDs and DB
+  timestamps. Raw same-account financial rows show zero Intel-only delta.
+- Yahoo `yfinance_intraday` is a bar feed with conservative observed availability,
+  never an executable quote. The offline fixture proves the study path and null
+  executable statistics, not market performance. See the [Intel runbook](docs/runbooks/intel-shadow.md).
+- [§0 packages and checksums](docs/evidence/ac/SHA256SUMS): AC-01 through AC-06 and
+  AC-08 with `PENDING_HUMAN_SIGN_OFF`. AC-01 is partial cash PAPER only. AC-07 alpha
+  and veto are separate `DRAFT_NOT_FROZEN` designs; no holdout or trial use. AC-09
+  still lacks a promotion manifest and pending-order rollback evidence.
+- The Wave 4 receipt names the exact tested source index before the generated
+  files were staged. [Verification instructions](docs/runbooks/ac-evidence.md)
+  distinguish it from the later committed delivery. The two canonical replay
+  outputs match; the diagnostic verdict is still `BLOCKED`.
+
+## Operator handoff — not executed
+
+1. Review the evidence and follow the [read token and ordered push runbook](docs/runbooks/lean-v2-ci.md).
+2. Register the local [Cherry Studio stdio configuration](docs/runbooks/oracle-mcp.md)
+   only by operator decision; begin with an empty `ORACLE_PAPER_READ_DSN`.
+3. Run `ops/install_user_units.sh --dry-run` and resolve the diffs/prerequisites
+   before choosing any changes. The script has no apply mode. Do not enable a
+   timer, observer, broker backfill, or PAPER unit on the basis of this evidence.
+   Existing operational DSNs are out of scope. Use distinct PAPER writer, Intel
+   append writer, and SELECT-only reader roles in any authorized new environment.
+
+**G5/G6 = `REJECTED`; Lane B = `REJECTED_TREE_INTEGRITY`; all ACs remain `OPEN`.
+`SHADOW`, `EVALUATION`, `FUNDED`, `LIVE` are disabled. `advisory_multiplier` remains 1.0.**
+
+<details>
+<summary>Lean v2 handoff (historical)</summary>
+
 # Handoff — Oracle Lean v2, 2026-11-30 UTC
 
 **Scope:** Wave 2–5 technical refactor only; research, replay and bounded simulated
@@ -53,6 +116,8 @@ valid manifest, local template or synthetic quotes do not prove readiness or alp
 Next: review the saved technical evidence and individual drift, reproduce the
 checks in a fresh authorized/disposable environment, and gather the missing
 §0 evidence for the applicable AC before discussing any future promotion.
+
+</details>
 
 <details>
 <summary>Earlier handoff (historical snapshot, superseded above)</summary>

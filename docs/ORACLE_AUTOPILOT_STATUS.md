@@ -1,33 +1,31 @@
 # Oracle Autopilot — Execution Status
 
-> Checkpoint tecnico Oracle Lean v2, **2026-11-30 UTC**. La matrice in §3 è
-> autoritativa per i verdetti, non per l'operatività dei template. Le sezioni
-> storiche riportano osservazioni delle date indicate; non descrivono un deploy
-> o una misura nuova. Nessuna unità installata, registrazione MCP o push in questa sessione.
+> Checkpoint tecnico **Oracle Lean v3**. La matrice in §3 resta autoritativa
+> per i verdetti. Le prove locali non sono un deploy, soak o promozione.
+> Nessun push, installazione di unità o registrazione MCP in questa sessione.
 
 ## 1. Identità, Wave e limiti del checkpoint
 
-- Trading `refactor/oracle-lean-v2`: `2151181` (Wave 2), `53cae37` (Wave 3),
-  `ea855c6` (Wave 4), revisione contenente questo file (Wave 5; commit/tree esatti
-  nel log di consegna e nell'audit). Intel `refactor/oracle-lean-v2-contracts`:
-  `3c958fd` per il contratto, `21f0641` per il solo template runner.
-- Wave 2: 129 test Intel + 67 API/confini, 21 test dashboard e build, Ruff e
-  mypy strict. Bridge in sola osservazione, `advisory_multiplier = 1.0`; nessun
-  prezzo mid sintetico diventa una misura di markout.
-- Wave 3: PostgreSQL 17.12 e JetStream 2.11.17 effimeri, schema+migrazioni
-  002/003, 39/39 eseguiti, zero skip nel gate disposable; senza DSN nessuna
-  connessione. Replay diagnostico deterministico non equivale a qualifica.
-- Wave 4: 3.561 pass, 4 skip dichiarati, 40 deselezionati; 12 fixture Desk.
-  Registro append-only WAL; alpha e veto separati. Nessuna migrazione automatica
-  di dati storici o chiamata al gateway reale.
-- Wave 5: budget/rapporti e governance locale in [handoff](../HANDOFF.md).
-  `ci-hermetic`, `ci-integration-disposable`, `ci-replay-determinism` sono
-  configurati, non verificati su GitHub. I gate locali non sono prove di soak,
-  di promozione o di disponibilità da remoto del pin Intel.
-- **G5 e G6 = REJECTED; Lane B = REJECTED_TREE_INTEGRITY; AC-01…AC-09 = APERTI**
-  finché non esiste l'artefatto §0 indipendentemente revisionato per ciascuno.
-  **SHADOW / EVALUATION / FUNDED / LIVE = DISABLED.** Restano consentiti solo
-  RESEARCH, REPLAY e PAPER simulato, nei rispettivi percorsi con guard.
+- Trading `refactor/oracle-lean-v2`: `8d5e7bd` (igiene), `00d7f26` (revisioni E2E),
+  `27e7c80` (equivalenza e PIT), `2c8ca1466229d6ff63ef4d09688f4cb3d21533b7`
+  (pacchetti §0). L'identità Git finale è il commit che contiene questo handoff;
+  `git show -s --format='%H %T' HEAD` la restituisce senza autoreferenziare il file.
+- Intel `refactor/oracle-lean-v2-contracts`:
+  `f23625e17de211a41619da85142373caa0f79ece` / tree `666ada438d3f31a13892bf66aeca2c1a2a2231d2`.
+  Questo è anche il pin della CI Trading. Il contratto wire è v1 additivo.
+- PostgreSQL 17.12 e JetStream 2.11.17 usa-e-getta: 64/64 eseguiti e zero skip
+  per `full` e per `marked` nel [run catturato](evidence/ac/run.json); 3509/3509
+  offline. Due fault confermano riconsegna reale e commit prima di ACK/TERM.
+- L'equivalenza Stage 1 conserva ordini, rischio e ledger. La prova di cadenza è
+  solo nel fixture. Yahoo non è mai eseguibile; `UNMEASURED` è `null`.
+- Evidenza locale per AC-01–06 e AC-08, tutta `PENDING_HUMAN_SIGN_OFF`;
+  AC-01 limitato a cash PAPER. AC-07 contiene due draft non congelati, AC-09
+  non ha evidenza §0. Vedere i [limiti e il runbook](../HANDOFF.md).
+- I tre job GitHub sono configurati, non eseguiti su GitHub. Il replay locale a
+  due processi è riproducibile e resta `BLOCKED`. Nessun soak operativo.
+- **G5 e G6 = `REJECTED`; Lane B = `REJECTED_TREE_INTEGRITY`; AC-01…AC-09 = APERTI.**
+  **SHADOW / EVALUATION / FUNDED / LIVE = DISABLED.** Intel è osservativo,
+  con `advisory_multiplier = 1.0`.
 
 ## 2. Verifiche storiche (2026-08-21, non baseline Lean v2)
 
