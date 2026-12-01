@@ -298,6 +298,8 @@ def perturb_after(features: Features, cut: int, *, seed: int = 7) -> Features:
         quote_volume=add(features.quote_volume, 1.0e8),
         funding=add(features.funding, 1.0e-3),
         listed=features.listed.copy(),
+        bar_hours=features.bar_hours,
+        funding_alignment=features.funding_alignment,
     )
 
 

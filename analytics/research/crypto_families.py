@@ -2,7 +2,7 @@
 
 Every builder is pure and lagged by construction: it receives feature matrices
 whose row ``t`` is known at the close of bar ``t``, and returns target notional
-weights for the bar that *starts* at ``t``.  A builder that reads row ``t``
+weights to hold during bar ``t + 1``.  A builder that reads row ``t``
 therefore cannot leak ``t + 1`` -- and the engine still re-tests that claim
 mechanically by perturbing the future and diffing the past bit for bit.
 
@@ -13,6 +13,7 @@ the portfolio stage can report the unobserved share instead of booking a zero.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -34,6 +35,15 @@ class SignalBuilder(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class FundingAlignment:
+    total_settlements: int
+    mapped_settlements: int
+    unmapped_pre_bar_settlements: int
+    unmapped_other_settlements: int
+    mapped_absolute_rate_sum: float
+
+
+@dataclass(frozen=True, slots=True)
 class Features:
     """Aligned matrices: row is a decision bar, column is a symbol."""
 
@@ -47,6 +57,8 @@ class Features:
     quote_volume: Matrix
     funding: Matrix
     listed: Matrix
+    bar_hours: int
+    funding_alignment: FundingAlignment
 
     @property
     def returns(self) -> Matrix:
@@ -83,7 +95,9 @@ def _rolling_sum(matrix: Matrix, window: int) -> Matrix:
 
 def _rolling_std(matrix: Matrix, window: int) -> Matrix:
     frame = pd.DataFrame(matrix)
-    return _as_matrix(frame.rolling(window, min_periods=max(2, window // 4)).std().to_numpy())
+    return _as_matrix(
+        frame.rolling(window, min_periods=min(window, max(2, window // 4))).std().to_numpy()
+    )
 
 
 def _rolling_max(matrix: Matrix, window: int) -> Matrix:
@@ -174,20 +188,40 @@ def build_features(
         listed[:, index] = stamps >= floor
 
     settled = np.zeros(dimensions, dtype=np.float64)
-    if funding.height:
-        column_of = {symbol: index for index, symbol in enumerate(symbols)}
-        row_of = {int(pd.Timestamp(stamp).value): index for index, stamp in enumerate(stamps)}
-        grouped = funding.group_by(["ts", "symbol"]).agg(pl.col("rate").sum())
-        for stamp, symbol, rate in zip(
-            grouped["ts"].to_numpy(),
-            grouped["symbol"].to_numpy(),
-            grouped["rate"].to_numpy(),
-            strict=True,
-        ):
-            row = row_of.get(int(pd.Timestamp(stamp).value))
-            column = column_of.get(str(symbol))
-            if row is not None and column is not None:
-                settled[row, column] += float(rate)
+    column_of = {symbol: index for index, symbol in enumerate(symbols)}
+    row_of = {
+        int(stamp): index
+        for index, stamp in enumerate(stamps.astype("datetime64[ms]").astype(np.int64))
+    }
+    bar_limits_ms = {
+        symbol: (first, last)
+        for symbol, first, last in bars.group_by("symbol")
+        .agg(
+            pl.col("ts").min().dt.epoch("ms").alias("first"),
+            pl.col("ts").max().dt.epoch("ms").alias("last"),
+        )
+        .iter_rows()
+    }
+    step_ms = hours * 3_600_000
+    mapped = pre_bar = 0
+    # The bucket is open-labelled. Its settlements are known at its close.
+    for ts_ms, symbol, rate in funding.select(
+        pl.col("ts").dt.epoch("ms"), "symbol", "rate"
+    ).iter_rows():
+        column = column_of.get(symbol)
+        limits = bar_limits_ms.get(symbol)
+        if column is None or limits is None:
+            continue
+        first, last = limits
+        if ts_ms < first:
+            pre_bar += 1
+            continue
+        bucket_ms = ts_ms // step_ms * step_ms
+        row = row_of.get(bucket_ms)
+        # The funding print is independent of a missing symbol kline on the shared grid.
+        if row is not None and bucket_ms <= last:
+            settled[row, column] += rate
+            mapped += 1
 
     return Features(
         ts=stamps,
@@ -200,19 +234,26 @@ def build_features(
         quote_volume=block("quote_volume"),
         funding=settled,
         listed=listed,
+        bar_hours=hours,
+        funding_alignment=FundingAlignment(
+            total_settlements=funding.height,
+            mapped_settlements=mapped,
+            unmapped_pre_bar_settlements=pre_bar,
+            unmapped_other_settlements=funding.height - mapped - pre_bar,
+            mapped_absolute_rate_sum=float(np.abs(settled).sum()),
+        ),
     )
 
 
-def _trailing(features: Features, hours: int) -> Matrix:
-    """Funding paid by a long over the last ``hours`` of the grid."""
-    return _rolling_sum(features.funding, hours)
+def _bars(hours_value: float, bar_hours: int) -> int:
+    return max(1, round(hours_value / bar_hours))
 
 
 def _risk_adjusted_momentum(features: Features, *, lookback: int, vol_window: int) -> Matrix:
     past = _lag(features.close, lookback)
     with np.errstate(invalid="ignore", divide="ignore"):
         move = features.close / past - 1.0
-        vol = _rolling_std(features.returns, vol_window) * np.sqrt(365.0)
+        vol = _rolling_std(features.returns, vol_window) * math.sqrt(8760.0 / features.bar_hours)
         score = np.divide(move, vol, out=np.full_like(move, np.nan), where=vol > 1e-9)
     return _as_matrix(score)
 
@@ -223,11 +264,11 @@ def funding_carry(features: Features, params: Mapping[str, float]) -> Matrix:
     Who loses: the leveraged long that pays an extreme rate to stay in a
     position they cannot hold without the carry turning tape-negative.
     """
-    window = int(params.get("carry_hours", 24))
-    vol_window = int(params.get("vol_hours", 720))
+    window = _bars(params.get("carry_hours", 24), features.bar_hours)
+    vol_window = _bars(params.get("vol_hours", 720), features.bar_hours)
     with np.errstate(invalid="ignore", divide="ignore"):
         paid = _rolling_sum(features.funding, window)
-        vol = _rolling_std(features.returns, vol_window) * np.sqrt(365.0)
+        vol = _rolling_std(features.returns, vol_window) * math.sqrt(8760.0 / features.bar_hours)
         carry = np.divide(paid, vol, out=np.full_like(paid, np.nan), where=vol > 1e-9)
     score = -_cross_section_zscore(carry)
     return _unit_gross(np.where(features.listed, score, 0.0))
@@ -235,11 +276,11 @@ def funding_carry(features: Features, params: Mapping[str, float]) -> Matrix:
 
 def cross_sectional_momentum(features: Features, params: Mapping[str, float]) -> Matrix:
     """H2 -- risk-adjusted momentum, long entries vetoed by crowded funding."""
-    lookback = int(params.get("lookback_hours", 720))
-    vol_window = int(params.get("vol_hours", 720))
+    lookback = _bars(params.get("lookback_hours", 720), features.bar_hours)
+    vol_window = _bars(params.get("vol_hours", 720), features.bar_hours)
     high = float(params.get("funding_hi", 0.9))
     low = float(params.get("funding_lo", 0.1))
-    rank = _row_percentile(_trailing(features, 24))
+    rank = _row_percentile(_rolling_sum(features.funding, _bars(24, features.bar_hours)))
     score = _cross_section_zscore(
         _risk_adjusted_momentum(features, lookback=lookback, vol_window=vol_window)
     )
@@ -251,10 +292,10 @@ def cross_sectional_momentum(features: Features, params: Mapping[str, float]) ->
 def shock_reversal(features: Features, params: Mapping[str, float]) -> Matrix:
     """H3 -- fade volume-confirmed liquidation shocks for a few hours."""
     sigma = float(params.get("shock_sigma", 3.0))
-    vol_window = int(params.get("vol_hours", 24))
-    volume_window = int(params.get("volume_hours", 168))
+    vol_window = _bars(params.get("vol_hours", 24), features.bar_hours)
+    volume_window = _bars(params.get("volume_hours", 168), features.bar_hours)
     volume_mult = float(params.get("volume_mult", 5.0))
-    hold = int(params.get("hold_hours", 6))
+    hold = _bars(params.get("hold_hours", 6), features.bar_hours)
 
     returns = np.nan_to_num(features.returns)
     vol = _rolling_std(np.nan_to_num(features.returns), vol_window)
@@ -272,24 +313,26 @@ def shock_reversal(features: Features, params: Mapping[str, float]) -> Matrix:
 
 
 def regime_ensemble(features: Features, params: Mapping[str, float]) -> Matrix:
-    """H4 -- carry weighted up in calm tape, momentum cut in a vol shock.
+    """H4 -- favor carry in calm tape and momentum in a vol shock.
 
     The regime is the *expanding* percentile of the basket's own realized
     volatility: every label at ``t`` is computed from data at or before ``t``,
     so no fit can see the sample it is applied to.
     """
-    window = int(params.get("regime_hours", 720))
+    window = _bars(params.get("regime_hours", 720), features.bar_hours)
     calm_threshold = float(params.get("calm_threshold", 0.7))
-    carry_share = float(params.get("calm_carry", 0.5))
+    calm_carry = float(params.get("calm_carry", 0.7))
+    if not 0.5 < calm_carry <= 1.0:
+        raise ValueError("calm_carry must be in (0.5, 1.0]")
     returns = np.nan_to_num(features.returns)
     basket = pd.Series(np.nanmean(np.where(features.listed, returns, np.nan), axis=1))
-    realized = basket.rolling(window, min_periods=window // 4).std().to_numpy()
+    realized = basket.rolling(window, min_periods=max(1, window // 4)).std().to_numpy()
     percentile = pd.Series(realized).expanding(min_periods=window).rank(pct=True).to_numpy()
     calm = np.nan_to_num(percentile, nan=0.0) < calm_threshold
 
     carry = funding_carry(features, params)
     momentum = cross_sectional_momentum(features, params)
-    carry_tilt = np.where(calm, carry_share, 1.0 - carry_share / 2.0)[:, None]
+    carry_tilt = np.where(calm, calm_carry, 1.0 - calm_carry)[:, None]
     blend = carry_tilt * carry + (1.0 - carry_tilt) * momentum
     return _unit_gross(blend)
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -25,6 +26,7 @@ import polars as pl
 import pytest
 
 from analytics.qualification.dsr import deflated_sharpe_ratio
+from analytics.research import crypto_families
 from analytics.research.crypto_dataset import (
     FUNDING_SCHEMA,
     HOLDOUT_START,
@@ -158,6 +160,69 @@ def _simulation(net: np.ndarray, *, hours: int = 1) -> Simulation:
         unobserved_share=0.0,
         periods_per_year=8760.0 / hours,
     )
+
+
+@pytest.mark.parametrize("hours", [1, 4])
+def test_funding_settlements_are_bucketed_on_the_symbol_grid(hours: int) -> None:
+    panel = _panel(bars=16)
+    late, early = SYMBOLS[:2]
+    bars = panel.bars.filter(
+        (pl.col("symbol") != late) | (pl.col("ts") >= START + timedelta(hours=4))
+    )
+    # Omit a symbol's entire 4h bucket while the rest of the panel still trades.
+    bars = bars.filter(
+        (pl.col("symbol") != early)
+        | (pl.col("ts") < START + timedelta(hours=8))
+        | (pl.col("ts") >= START + timedelta(hours=12))
+    )
+    events = [
+        (START + timedelta(milliseconds=6), early, 0.001, 8),
+        (START + timedelta(hours=8, milliseconds=11), early, -0.002, 8),
+        (START + timedelta(hours=8, milliseconds=6), late, 0.003, 8),
+        (START + timedelta(milliseconds=11), late, 0.0625, 8),
+    ]
+    funding = pl.DataFrame(events, schema=FUNDING_SCHEMA, orient="row")
+    features = build_features(bars=bars, funding=funding, listings=panel.listings, hours=hours)
+    expected = np.zeros_like(features.funding)
+    expected[0, 1] = 0.001
+    expected[8 // hours, :2] = [0.003, -0.002]
+    np.testing.assert_array_equal(features.funding, expected)
+    assert features.bar_hours == hours
+    assert features.funding_alignment == crypto_families.FundingAlignment(4, 3, 1, 0, 0.006)
+
+
+def test_momentum_lookback_is_180_bars_on_a_four_hour_grid() -> None:
+    panel = _panel(bars=4 * 200)
+    features = build_features(
+        bars=panel.bars, funding=panel.funding, listings=panel.listings, hours=4
+    )
+    weights = crypto_families.cross_sectional_momentum(features, {"lookback_hours": 720})
+    assert not weights[:180].any()
+    assert np.abs(weights[180]).sum() == pytest.approx(1.0)
+
+
+def test_regime_tilt_favors_carry_in_calm_tape(monkeypatch: pytest.MonkeyPatch) -> None:
+    panel = _panel(bars=80)
+    features = build_features(
+        bars=panel.bars, funding=panel.funding, listings=panel.listings, hours=4
+    )
+    steps = np.tile([0.0001, -0.0001], 10)
+    steps[-4:] *= 100.0
+    features = replace(
+        features, close=np.broadcast_to(np.cumprod(1 + steps)[:, None], features.close.shape)
+    )
+    carry = np.zeros_like(features.close)
+    momentum = carry.copy()
+    carry[:, :2] = [0.5, -0.5]
+    momentum[:, 2:4] = [0.5, -0.5]
+    monkeypatch.setattr(crypto_families, "funding_carry", lambda *_: carry)
+    monkeypatch.setattr(crypto_families, "cross_sectional_momentum", lambda *_: momentum)
+    weights = crypto_families.regime_ensemble(features, {"regime_hours": 16, "calm_carry": 0.7})
+    tilt = np.abs(weights[:, :2]).sum(axis=1)
+    assert tilt[0] == pytest.approx(0.7)
+    assert tilt[-1] == pytest.approx(0.3)
+    with pytest.raises(ValueError, match="calm_carry"):
+        crypto_families.regime_ensemble(features, {"calm_carry": 0.5})
 
 
 def test_one_bar_lookahead_is_refused() -> None:
