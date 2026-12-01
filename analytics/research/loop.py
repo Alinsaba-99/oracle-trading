@@ -1018,7 +1018,7 @@ def run_sprint(
             ic = panel_ic(
                 features=features,
                 weights=signal,
-                horizon=spec.ic_horizon_hours,
+                horizon=max(1, spec.ic_horizon_hours // spec.horizon_hours),
                 thresholds=spec.thresholds,
                 seed=seed,
             )
@@ -1324,7 +1324,7 @@ def _run_ga(
     ic = panel_ic(
         features=features,
         weights=signal,
-        horizon=ga_spec.ic_horizon_hours,
+        horizon=max(1, ga_spec.ic_horizon_hours // ga_spec.horizon_hours),
         thresholds=ga_spec.thresholds,
         seed=seed,
     )
