@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import numpy as np
 import pandas as pd
 import polars as pl
@@ -277,21 +279,45 @@ class TestExtremumSignal:
 
 class TestFundingZScore:
     def test_zero_zscore_for_constant_series(self) -> None:
-        arr = np.full(200, 0.01)
-        z = funding_zscore(arr, window=50)
-        # Constant series → std=0 → z=0 (per the spec inside funding_zscore).
-        valid = z[~np.isnan(z)]
-        assert np.all(valid == 0.0)
+        data = _funding_series(n=200)
+        z = funding_zscore(np.full(200, 0.01), settlement_timestamps=data["date"], window=50)
+        np.testing.assert_array_equal(z[49:], np.zeros(151))
 
     def test_first_window_minus_one_nan(self) -> None:
-        arr = np.arange(100, dtype=float) * 0.001
-        z = funding_zscore(arr, window=10)
-        assert np.isnan(z[0])  # no prev window
-        assert not np.isnan(z[10])  # first valid z
+        data = _funding_series(n=100)
+        z = funding_zscore(data["funding_pct_8h"], settlement_timestamps=data["date"], window=10)
+        assert np.isnan(z[:9]).all()
+        assert np.isfinite(z[9:]).all()
 
     def test_window_must_be_at_least_two(self) -> None:
-        with pytest.raises(ValueError, match="zscore_window"):
-            funding_zscore(np.arange(10.0), window=1)
+        data = _funding_series(n=10)
+        with pytest.raises(ValueError, match="window_settlements"):
+            funding_zscore(data["funding_pct_8h"], settlement_timestamps=data["date"], window=1)
+
+    @pytest.mark.parametrize("cadence", ["8h", "2h"])
+    def test_calendar_window_and_settlement_count(self, cadence: str) -> None:
+        timestamps = pl.Series(pd.date_range("2023-01-01", periods=750, freq=cadence, tz="UTC"))
+        values = np.arange(750, dtype=float)
+        by_count = funding_zscore(values, settlement_timestamps=timestamps, window_settlements=180)
+        by_days = funding_zscore(values, settlement_timestamps=timestamps, calendar_days=60)
+        observations = 180 if cadence == "8h" else 720
+        assert np.isnan(by_count[:179]).all()
+        assert np.isnan(by_days[:observations]).all()
+        expected = (observations - 1) / 2 / np.arange(observations).std()
+        assert by_days[observations] == pytest.approx(expected)
+        assert (by_count[-1] == pytest.approx(by_days[-1])) == (cadence == "8h")
+
+    def test_hourly_copies_cannot_enter_settlement_zscore(self) -> None:
+        data = _funding_series(n=3)
+        grid = pl.Series(pd.date_range("2023-01-01", periods=18, freq="1h"))
+        expanded = align_hourly(
+            data["funding_pct_8h"],
+            funding_timestamps=data["date"],
+            hourly_index=grid,
+            funding_interval=timedelta(hours=8),
+        )
+        with pytest.raises(ValueError, match="settlement_timestamps"):
+            funding_zscore(expanded, settlement_timestamps=grid, window_settlements=2)
 
 
 class TestComputeFundingExtremum:
@@ -335,26 +361,38 @@ class TestComputeFundingExtremum:
 
 
 class TestAlignHourly:
-    def test_forward_fill_no_interpolation(self) -> None:
-        """The spec forbids interpolation — verify with two distinct values."""
-        # Two 8h settlements: t=0 and t=8h.  The hourly grid spans 0..16h.
-        funding_ts = pd.date_range("2023-01-01 00:00", periods=2, freq="8h")
-        funding_df = pl.DataFrame({"ts": funding_ts, "funding": [0.01, 0.02]})
-        hourly_ts = pd.date_range("2023-01-01 00:00", periods=17, freq="1h")
-        hourly_df = pl.DataFrame({"ts": hourly_ts})
-        merged = hourly_df.join_asof(funding_df, on="ts", strategy="backward")
-        out = merged["funding"]
-        # First 8 hours = 0.01 (forward filled from t=0), next 9 = 0.02.
-        assert out[0] == 0.01
-        assert out[7] == 0.01
-        assert out[8] == 0.02
-        assert out[16] == 0.02
+    def test_explicit_timestamps_and_strict_availability(self) -> None:
+        funding_ts = pl.Series("event", pd.date_range("2023-01-01", periods=2, freq="8h", tz="UTC"))
+        hourly_ts = pl.Series("bar", pd.date_range("2023-01-01", periods=15, freq="1h", tz="UTC"))
+        out = align_hourly(
+            pl.Series("rate", [0.01, 0.02]),
+            funding_timestamps=funding_ts,
+            hourly_index=hourly_ts,
+            funding_interval=timedelta(hours=8),
+            availability_lag=timedelta(hours=1),
+        )
+        assert out.to_list() == [None, None] + [0.01] * 7 + [None] + [0.02] * 5
 
-    def test_empty_inputs_raise(self) -> None:
-        with pytest.raises(ValueError):
-            align_hourly(
-                pl.Series("x", []),
-                hourly_index=pl.Series("ts", pd.date_range("2023-01-01", periods=3, freq="h")),
-            )
-        with pytest.raises(ValueError):
-            align_hourly(pl.Series("x", [1.0]), hourly_index=pl.Series("ts", []))
+    def test_staleness_follows_known_cadence_changes(self) -> None:
+        funding_ts = pl.Series(
+            pd.to_datetime(["2023-01-01 00:00", "2023-01-01 08:00", "2023-01-01 12:00"], utc=True)
+        )
+        hourly_ts = pl.Series(pd.date_range("2023-01-01 07:00", periods=10, freq="1h", tz="UTC"))
+        out = align_hourly(
+            pl.Series([1.0, 2.0, 3.0]),
+            funding_timestamps=funding_ts,
+            hourly_index=hourly_ts,
+            funding_interval=pl.Series([timedelta(hours=h) for h in (8, 4, 2)]),
+        )
+        assert out.to_list() == [1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 3.0, 3.0, None, None]
+
+    def test_rejects_non_datetime_or_missing_timestamps(self) -> None:
+        hourly_ts = pl.Series(pd.date_range("2023-01-01", periods=1, freq="1h", tz="UTC"))
+        for invalid in (pl.Series([0]), pl.Series([None], dtype=pl.Datetime)):
+            with pytest.raises(ValueError, match="funding_timestamps"):
+                align_hourly(
+                    pl.Series([0.01]),
+                    funding_timestamps=invalid,
+                    hourly_index=hourly_ts,
+                    funding_interval=timedelta(hours=8),
+                )

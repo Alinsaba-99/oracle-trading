@@ -46,7 +46,7 @@ hypotheses:
   dati_richiesti:
   - Binance Vision liquidationSnapshot 2020→ ($0)
   - OHLCV 1h lake
-  dati_posseduti: true
+  dati_posseduti: false
   asset_candidati:
   - BTCUSDT, ETHUSDT
   timeframe:
@@ -57,6 +57,11 @@ hypotheses:
     tipo: miner
     testo: fattore triaged MoonDev; claim di rendimento NON verificato
     ref: trading-os/knowledge/moondev-repos/RISPOSTE_D1-D15.md
+  - data: '2026-11-29'
+    tipo: report
+    testo: >-
+      Il preflight G5 Phase 0 del lake del soak non ha rilevato file liquidationSnapshot.
+      La qualifica richiede il feed di liquidazioni con copertura e disponibilità verificabili.
 - id: EF-003
   nome: bb-squeeze-release
   meccanismo: 'BB dentro Keltner (squeeze ON) → transizione release + ADX>25 + rottura banda BB = entrata
@@ -96,7 +101,7 @@ hypotheses:
   dati_richiesti:
   - Binance Vision aggTrades (~1-2.5 GB/anno, $0)
   - OHLCV 1h lake
-  dati_posseduti: true
+  dati_posseduti: false
   asset_candidati:
   - BTCUSDT
   timeframe:
@@ -107,6 +112,11 @@ hypotheses:
     tipo: miner
     testo: fattore triaged MoonDev; claim di rendimento NON verificato
     ref: trading-os/knowledge/moondev-repos/RISPOSTE_D1-D15.md
+  - data: '2026-11-29'
+    tipo: report
+    testo: >-
+      Il preflight G5 Phase 0 del lake del soak non ha rilevato file aggTrades.
+      La qualifica richiede trade aggregati con timestamp e lato aggressore.
 - id: EF-005
   nome: session-seasonality
   meccanismo: 'hour-of-day (UTC) + day-of-week come feature condizionanti su BTC 24/7: open US (14:30
@@ -163,6 +173,14 @@ hypotheses:
       t=6.94, haircut Sharpe +4.04, DSR 1.0. Sprint 2b: IC pass 5/5 cross-section ma hSR mediano negativo
       → edge direzionale solido, payoff sign-based debole: promuovere a sizing/conditioning feature.'
     ref: docs/reports/edge-factory/sprint-2.md, docs/reports/edge-factory/sprint-2b.md
+  - data: '2026-11-29'
+    tipo: report
+    testo: >-
+      Il preflight G5 Phase 0 ha verificato che APPROVED si riferisce alla specifica
+      single-asset degli Sprint 2/2b, con z-score su 180 righe orarie dopo il forward-fill
+      e prezzi spot. La variante cross-sectional dollar-neutral richiede una qualifica
+      indipendente. La correzione del catalogo lascia invariata l'evidenza storica.
+    ref: scripts/run_factory_sprint2_qualification.py, scripts/run_factory_sprint2b_extended.py
 - id: EF-007
   nome: perp-basis-carry
   meccanismo: 'basis perp-spot estremo (annualizzato) → il costo del carry attira gli arbitraggisti e
