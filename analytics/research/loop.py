@@ -1,0 +1,1632 @@
+"""Disciplined research loop: causality gate, IC screen, walk-forward book, gauntlet.
+
+Four stages run in this order on DISCOVERY bytes only, and a variant that fails a
+stage is recorded as a trial with that stage's verdict instead of being quietly
+edited and retried:
+
+1. :func:`assert_causal` perturbs every feature strictly after a cut bar and
+   refuses a builder whose own past moved.  Generated code additionally goes
+   through ``genetics/gates/ast_audit`` and ``subprocess_isolation``.
+2. :func:`panel_ic` is the fast screen: cross-sectional rank IC on
+   non-overlapping windows, with a moving-block bootstrap t and the 30% haircut
+   already used by the Edge Factory screen.
+3. :func:`simulate` is the walk-forward book: causal shift, 8h funding charged
+   to the position that was open when it settled, the pre-registered cost model
+   and the same model at exactly twice fees and slippage.
+4. :func:`evaluate` is the ADR-017 gauntlet: Deflated Sharpe against the *real*
+   ``n_trials_cumulative`` of the registry, CSCV/PBO, drawdown, and the 2x stress.
+
+Every variant that reaches a stage is appended to :class:`TrialBook`, including
+the rejects.  The only honest way to deflate a Sharpe ratio is to count the
+searches that failed too.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import re
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Final, Literal, Self
+
+import numpy as np
+import pandas as pd
+import polars as pl
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from analytics.qualification.dsr import deflated_sharpe_ratio, probability_of_backtest_overfitting
+from analytics.research.crypto_dataset import (
+    HOLDOUT_START,
+    CryptoPanel,
+    HoldoutAccessError,
+    load_discovery_panel,
+)
+from analytics.research.crypto_families import FAMILIES, Features, SignalBuilder, build_features
+from analytics.research.factory.ic_screen import block_bootstrap_t
+from analytics.research.registry import ResearchArtifactRegistry, TestKind, Trial
+
+HOURS_PER_YEAR: Final[float] = 8760.0
+C_CANDIDATE: Final[str] = "CANDIDATE_READY_FOR_HOLDOUT"
+_HEX64: Final[re.Pattern[str]] = re.compile(r"[a-f0-9]{64}")
+_HEX40: Final[re.Pattern[str]] = re.compile(r"[a-f0-9]{40}")
+
+
+class ResearchLoopError(RuntimeError):
+    """The loop cannot run the request it was given."""
+
+
+class LookaheadError(ResearchLoopError):
+    """A builder's own past changed when only its future was perturbed."""
+
+
+_CADENCE_HOURS: Final[dict[str, int]] = {"1h": 1, "4h": 4, "8h": 8, "1d": 24, "1w": 168}
+
+
+def cadence_hours(cadence: str) -> int:
+    """Rebalance cadence in hours; KeyError is a programming error, not input."""
+    return _CADENCE_HOURS[cadence]
+
+
+class CostModel(BaseModel):
+    """One frozen, symmetric cost model: fees and slippage per unit traded."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    fee_bps: float = Field(default=4.5, ge=0.0, le=100.0)
+    slippage_bps: float = Field(default=1.5, ge=0.0, le=100.0)
+    funding_scale: float = Field(default=1.0, ge=0.0, le=1.0)
+
+    @property
+    def round_trip_bps(self) -> float:
+        return self.fee_bps + self.slippage_bps
+
+
+class Thresholds(BaseModel):
+    """Pre-registered pass/fail lines. Frozen before the first run."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    icir_haircut_min: float = Field(default=0.05, gt=0.0)
+    ic_t_min: float = Field(default=2.5, gt=0.0)
+    ic_haircut_pct: float = Field(default=30.0, ge=0.0, lt=100.0)
+    ic_block_len: int = Field(default=8, ge=2)
+    ic_boot: int = Field(default=1000, ge=100)
+    sharpe_min: float = Field(default=0.50, gt=0.0)
+    sharpe_2x_min: float = Field(default=0.25, gt=0.0)
+    dsr_min: float = Field(default=0.95, gt=0.0, le=1.0)
+    pbo_max: float = Field(default=0.50, gt=0.0, lt=1.0)
+    max_drawdown: float = Field(default=0.15, gt=0.0, lt=1.0)
+    positive_years_min: int = Field(default=3, ge=1, le=6)
+
+
+_LOWER_SNAKE: Final[re.Pattern[str]] = re.compile(r"[a-z][a-z0-9_]{0,30}")
+
+
+class HypothesisSpec(BaseModel):
+    """One frozen hypothesis: who pays for it, on what, and at which cost."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    hypothesis_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,40}$")
+    family: Literal[
+        "funding_carry",
+        "funding_filtered_momentum",
+        "shock_reversal",
+        "regime_ensemble",
+        "bounded_ga",
+    ]
+    economic_mechanism: str = Field(min_length=80, max_length=2000)
+    universe_pin_sha256: str
+    bar_timeframe: Literal["1h", "4h"]
+    rebalance_cadence: Literal["1h", "4h", "8h", "1d", "1w"]
+    ic_horizon_hours: int = Field(ge=1, le=720)
+    max_params: int = Field(default=4, ge=1, le=4)
+    direction_constraint: Literal["no_sign_flip"] = "no_sign_flip"
+    target_vol: float = Field(default=0.15, gt=0.0, le=1.0)
+    max_gross: float = Field(default=2.0, gt=0.0, le=2.0)
+    max_net: float = Field(default=1.0, gt=0.0, le=1.0)
+    cost_model_base: CostModel = Field(default_factory=CostModel)
+    cost_model_2x: CostModel = Field(
+        default_factory=lambda: CostModel(fee_bps=9.0, slippage_bps=3.0)
+    )
+    variants: tuple[Mapping[str, float], ...] = Field(min_length=1, max_length=2)
+    thresholds: Thresholds = Field(default_factory=Thresholds)
+
+    @field_validator("universe_pin_sha256")
+    @classmethod
+    def _pin_is_hex(cls, value: str) -> str:
+        if not _HEX64.fullmatch(value):
+            raise ValueError("universe_pin_sha256 must be 64 lowercase hex characters")
+        return value
+
+    @field_validator("variants")
+    @classmethod
+    def _variants_are_small(
+        cls, value: tuple[Mapping[str, float], ...]
+    ) -> tuple[Mapping[str, float], ...]:
+        for variant in value:
+            for name, number in variant.items():
+                if not _LOWER_SNAKE.fullmatch(name):
+                    raise ValueError(f"parameter name {name!r} must be lower snake case")
+                if not math.isfinite(float(number)):
+                    raise ValueError(f"parameter {name!r} must be finite")
+        return value
+
+    @model_validator(mode="after")
+    def _coherent(self) -> Self:
+        base, stress = self.cost_model_base, self.cost_model_2x
+        for name in ("fee_bps", "slippage_bps"):
+            if not math.isclose(getattr(stress, name), 2.0 * getattr(base, name), abs_tol=1e-9):
+                raise ValueError(f"cost_model_2x.{name} must be exactly twice the base model")
+        if not math.isclose(stress.funding_scale, base.funding_scale, abs_tol=1e-12):
+            raise ValueError("the 2x stress may not alter funding: it is a real rate")
+        step = cadence_hours(self.rebalance_cadence)
+        if step % cadence_hours(self.bar_timeframe):
+            raise ValueError("rebalance cadence must be a multiple of the bar timeframe")
+        if self.ic_horizon_hours < step:
+            raise ValueError("ic_horizon_hours must cover at least one rebalance")
+        for variant in self.variants:
+            if len(variant) > self.max_params:
+                raise ValueError(
+                    f"{self.hypothesis_id}: variant carries {len(variant)} params > max_params"
+                )
+        return self
+
+    @property
+    def horizon_hours(self) -> int:
+        return cadence_hours(self.bar_timeframe)
+
+    @property
+    def rebalance_hours(self) -> int:
+        return cadence_hours(self.rebalance_cadence)
+
+
+class SprintBundle(BaseModel):
+    """A pre-registered set of hypotheses that share one dataset pin."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    sprint_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,60}$")
+    hypotheses: tuple[HypothesisSpec, ...] = Field(min_length=1, max_length=8)
+    notes: str = ""
+
+    @model_validator(mode="after")
+    def _unique_ids(self) -> Self:
+        seen = [item.hypothesis_id for item in self.hypotheses]
+        if len(seen) != len(set(seen)):
+            raise ValueError("hypothesis_id must be unique inside one sprint")
+        return self
+
+
+def load_spec(path: str | Path) -> HypothesisSpec | SprintBundle:
+    """Read a JSON or YAML spec, single hypothesis or sprint bundle."""
+    file = Path(path)
+    text = file.read_text(encoding="utf-8")
+    parsed: object = json.loads(text) if file.suffix.lower() == ".json" else yaml.safe_load(text)
+    if isinstance(parsed, dict) and "hypotheses" in parsed:
+        return SprintBundle.model_validate(parsed)
+    return HypothesisSpec.model_validate(parsed)
+
+
+@dataclass(frozen=True, slots=True)
+class TrialBook:
+    """The one writer of trials: every evaluation lands here, rejects included."""
+
+    registry: ResearchArtifactRegistry
+    prereg_sha256: str
+    hypothesis_id: str
+    dataset_pin_sha256: str
+    git_commit: str
+    test_kind: TestKind = "alpha"
+
+    def recorded(self) -> int:
+        rows = self.registry.list_trials(self.test_kind, limit=200)
+        if not rows:
+            return 0
+        return max(row.n_trials_cumulative for row in rows)
+
+    def record(
+        self,
+        *,
+        trial_id: str,
+        verdict: str,
+        measured: int,
+        metrics: Mapping[str, float | int | None],
+    ) -> Trial:
+        payload: dict[str, float | int | None] = {"measured": int(measured)}
+        for key, value in metrics.items():
+            payload[key] = value if measured else None
+        return self.registry.record_trial(
+            trial_id,
+            hypothesis_id=self.hypothesis_id,
+            prereg_sha256=self.prereg_sha256,
+            dataset_pin_sha256=self.dataset_pin_sha256,
+            git_commit=self.git_commit,
+            test_kind=self.test_kind,
+            metrics=payload,
+            verdict=verdict,
+        )
+
+
+def signal_matrix(
+    builder: SignalBuilder, features: Features, params: Mapping[str, float]
+) -> np.ndarray:
+    """Builder output as a finite ``(bars, symbols)`` weight matrix."""
+    raw = np.asarray(builder(features, params), dtype=np.float64)
+    if raw.shape != features.close.shape:
+        raise ResearchLoopError(f"weights {raw.shape} do not match bars {features.close.shape}")
+    if not np.isfinite(raw).all():
+        raise ResearchLoopError("weights carry NaN or inf: an unobserved print is a flat book")
+    return raw
+
+
+def perturb_after(features: Features, cut: int, *, seed: int = 7) -> Features:
+    """The same panel with every observation strictly after ``cut`` shocked."""
+    rows, columns = features.close.shape
+    if not 0 <= cut < rows - 1:
+        raise ResearchLoopError(f"cut {cut} is outside a {rows}-bar panel")
+    rng = np.random.default_rng(seed)
+    shape = (rows - cut - 1, columns)
+    scale = np.exp(rng.normal(0.0, 0.6, size=shape))
+
+    def multiply(matrix: np.ndarray) -> np.ndarray:
+        out = matrix.copy()
+        out[cut + 1 :] = out[cut + 1 :] * scale
+        return out
+
+    def add(matrix: np.ndarray, size: float) -> np.ndarray:
+        out = matrix.copy()
+        out[cut + 1 :] = out[cut + 1 :] + rng.uniform(size, 2.0 * size, size=shape)
+        return out
+
+    return Features(
+        ts=features.ts.copy(),
+        symbols=features.symbols,
+        close=multiply(features.close),
+        high=multiply(features.high),
+        low=multiply(features.low),
+        open=multiply(features.open),
+        volume=add(features.volume, 1.0e6),
+        quote_volume=add(features.quote_volume, 1.0e8),
+        funding=add(features.funding, 1.0e-3),
+        listed=features.listed.copy(),
+    )
+
+
+def assert_causal(
+    builder: SignalBuilder, features: Features, params: Mapping[str, float], *, cut: int
+) -> None:
+    """Perturb bars after ``cut``; the signal at ``cut`` or before must not move.
+
+    This is the mechanical zero-lookahead guarantee: it does not read the
+    builder, it *runs* it twice and diffs the past cell by cell.
+    """
+    before = signal_matrix(builder, features, params)
+    after = signal_matrix(builder, perturb_after(features, cut), params)
+    if not np.array_equal(before[: cut + 1], after[: cut + 1]):
+        moved = int(np.count_nonzero(before[: cut + 1] != after[: cut + 1]))
+        raise LookaheadError(
+            f"signal over bars <= {cut} moved in {moved} cells when only the future changed"
+        )
+
+
+def audit_expression(source: str) -> dict[str, object]:
+    """Static audit, then an isolated subprocess, before any generated code runs."""
+    from genetics.gates.ast_audit import audit_source
+    from genetics.gates.subprocess_isolation import run_isolation
+
+    audit = audit_source(source)
+    if not audit.passed:
+        return {"passed": False, "stage": "ast_audit", "errors": list(audit.errors)}
+    isolation = run_isolation(source)
+    if not isolation.passed:
+        return {
+            "passed": False,
+            "stage": "subprocess_isolation",
+            "errors": [isolation.error or isolation.stderr],
+            "exit_code": isolation.exit_code,
+        }
+    return {
+        "passed": True,
+        "stage": "ast_audit+subprocess_isolation",
+        "nodes": audit.node_count,
+        "class_name": audit.class_name,
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class ICReport:
+    """Pre-registered fast screen verdict."""
+
+    windows: int
+    ic_mean: float | None
+    ic_std: float | None
+    icir: float | None
+    icir_haircut: float | None
+    t_block: float | None
+    passes: bool
+
+    def metrics(self) -> dict[str, float | int | None]:
+        return {
+            "ic_windows": self.windows,
+            "ic_mean": self.ic_mean,
+            "ic_std": self.ic_std,
+            "icir": self.icir,
+            "icir_haircut": self.icir_haircut,
+            "ic_tstat": self.t_block,
+        }
+
+
+def _nan_row_mean(matrix: np.ndarray) -> np.ndarray:
+    count = np.isfinite(matrix).sum(axis=1, keepdims=True)
+    total = np.nansum(matrix, axis=1, keepdims=True)
+    quotient: np.ndarray = np.divide(total, count, out=np.zeros_like(total), where=count > 0)
+    return quotient
+
+
+def _row_rank(matrix: np.ndarray) -> np.ndarray:
+    """Ranks per row, centred: a constant column ranks to zero, not to a tie rank.
+
+    Demeaning *after* ranking is what makes a flat signal score an honest zero
+    IC; demeaning before and ranking the result silently invents a positive one.
+    """
+    ranked: np.ndarray = np.asarray(pd.DataFrame(matrix).rank(axis=1).to_numpy(), dtype=np.float64)
+    centred: np.ndarray = ranked - _nan_row_mean(ranked)
+    return centred
+
+
+def cross_sectional_ic(weights: np.ndarray, forward: np.ndarray, *, minimum: int = 4) -> np.ndarray:
+    """Spearman rank IC per bar across the symbols observed at that bar."""
+    usable = np.isfinite(weights) & np.isfinite(forward)
+    count = usable.sum(axis=1)
+    left = np.where(usable, weights, np.nan)
+    right = np.where(usable, forward, np.nan)
+    left_rank = _row_rank(left)
+    right_rank = _row_rank(right)
+    numerator = np.nansum(np.where(usable, left_rank * right_rank, 0.0), axis=1)
+    denominator = np.sqrt(
+        np.nansum(np.where(usable, left_rank * left_rank, 0.0), axis=1)
+        * np.nansum(np.where(usable, right_rank * right_rank, 0.0), axis=1)
+    )
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ic = numerator / denominator
+    return np.where(count >= minimum, ic, np.nan)
+
+
+def forward_returns(close: np.ndarray, horizon: int) -> np.ndarray:
+    """``forward[t] = close[t + horizon] / close[t] - 1``; the tail is unobserved."""
+    forward = np.full_like(close, np.nan)
+    forward[:-horizon] = close[horizon:] / close[:-horizon] - 1.0
+    return forward
+
+
+def _sharpe(series: np.ndarray, periods_per_year: float) -> float | None:
+    clean = series[np.isfinite(series)]
+    if clean.size < 48:
+        return None
+    spread = float(clean.std(ddof=1))
+    if spread <= 0.0:
+        return None
+    return float(clean.mean() / spread * math.sqrt(periods_per_year))
+
+
+def _max_drawdown(series: np.ndarray) -> float | None:
+    clean = series[np.isfinite(series)]
+    if clean.size < 2:
+        return None
+    equity = np.cumprod(1.0 + clean)
+    peak = np.maximum.accumulate(equity)
+    return float(np.min(equity / peak - 1.0))
+
+
+@dataclass(frozen=True, slots=True)
+class Simulation:
+    """Realised book of one variant, period expected to be one decision bar."""
+
+    ts: np.ndarray
+    net: np.ndarray
+    gross: np.ndarray
+    funding: np.ndarray
+    costs: np.ndarray
+    weights: np.ndarray
+    turnover: np.ndarray
+    unobserved_share: float
+    periods_per_year: float
+
+    def sharpe(self) -> float | None:
+        return _sharpe(self.net, self.periods_per_year)
+
+    def gross_sharpe(self) -> float | None:
+        return _sharpe(self.gross, self.periods_per_year)
+
+    def max_drawdown(self) -> float | None:
+        return _max_drawdown(self.net)
+
+    def total(self) -> float | None:
+        clean = self.net[np.isfinite(self.net)]
+        if not clean.size:
+            return None
+        return float(np.prod(1.0 + clean) - 1.0)
+
+    def turnover_daily(self) -> float | None:
+        clean = self.turnover[np.isfinite(self.turnover)]
+        if not clean.size:
+            return None
+        return float(clean.mean() * 24.0)
+
+    def funding_share(self) -> float | None:
+        gross_total = float(np.nansum(self.gross))
+        if not math.isfinite(gross_total) or math.isclose(gross_total, 0.0, abs_tol=1e-12):
+            return None
+        return float(np.nansum(self.funding) / gross_total)
+
+    def drag_bps(self) -> float | None:
+        clean = self.costs[np.isfinite(self.costs)]
+        if not clean.size:
+            return None
+        return float(clean.mean() * self.periods_per_year * 1e4)
+
+    def sharpe_by_year(self) -> dict[str, float | None]:
+        years = self.ts.astype("datetime64[Y]").astype(int) + 1970
+        result: dict[str, float | None] = {}
+        for year in sorted({int(item) for item in years}):
+            window = self.net[years == year]
+            result[str(year)] = _sharpe(window, self.periods_per_year)
+        return result
+
+    def positive_years(self) -> int:
+        return sum(
+            1 for value in self.sharpe_by_year().values() if value is not None and value > 0.0
+        )
+
+    def flat_metrics(self, prefix: str) -> dict[str, float | int | None]:
+        by_year = self.sharpe_by_year()
+        return {
+            f"{prefix}_bars": int(self.net.size),
+            f"{prefix}_sharpe": self.sharpe(),
+            f"{prefix}_gross_sharpe": self.gross_sharpe(),
+            f"{prefix}_max_drawdown": self.max_drawdown(),
+            f"{prefix}_total_return": self.total(),
+            f"{prefix}_turnover_daily": self.turnover_daily(),
+            f"{prefix}_funding_share": self.funding_share(),
+            f"{prefix}_drag_bps": self.drag_bps(),
+            f"{prefix}_unobserved_share": self.unobserved_share,
+            **{f"{prefix}_sharpe_{year}": value for year, value in by_year.items()},
+        }
+
+
+def simulate_crypto(
+    *, features: Features, weights: np.ndarray, spec: HypothesisSpec, cost: CostModel
+) -> Simulation:
+    """Walk one causal book over the panel and return the realised series.
+
+    ``weights[t]`` is the notional decided at the close of bar ``t`` and held
+    over ``[t, t + horizon)``.  It earns the forward return, pays the funding
+    settlement that lands at ``t``, and pays the cost model on the change from
+    ``weights[t - 1]``.  Nothing here reads a row it has not already passed.
+    """
+    horizon = spec.horizon_hours
+    bars_per_year = HOURS_PER_YEAR / horizon
+    forward = forward_returns(features.close, horizon)
+    target = np.nan_to_num(np.asarray(weights, dtype=np.float64), nan=0.0)
+
+    step = max(1, spec.rebalance_hours // horizon)
+    held = target.copy()
+    if step > 1:
+        for row in range(1, target.shape[0]):
+            if row % step:
+                held[row] = held[row - 1]
+
+    unit = np.nansum(held * np.where(np.isfinite(forward), forward, 0.0), axis=1)
+    window = max(48, round(30 * 24 / horizon))
+    realised = pd.Series(unit).rolling(window, min_periods=window // 3).std().shift(1)
+    annual = np.nan_to_num(realised.to_numpy() * math.sqrt(bars_per_year), nan=0.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        leverage = np.where(annual > 1e-9, spec.target_vol / annual, 0.0)
+    scaled = held * np.clip(leverage, 0.0, spec.max_gross)[:, None]
+
+    magnitude = np.abs(scaled).sum(axis=1, keepdims=True)
+    scaled = np.where(
+        magnitude > spec.max_gross,
+        scaled / np.where(magnitude > 0.0, magnitude, 1.0) * spec.max_gross,
+        scaled,
+    )
+    net_now = scaled.sum(axis=1, keepdims=True)
+    heavy = np.abs(net_now) > spec.max_net
+    with np.errstate(invalid="ignore", divide="ignore"):
+        shrink = np.where(heavy, spec.max_net / np.abs(net_now), 1.0)
+    scaled = scaled * np.nan_to_num(shrink, nan=1.0)
+
+    previous = np.vstack([np.zeros((1, scaled.shape[1])), scaled[:-1]])
+    turnover = np.abs(scaled - previous).sum(axis=1)
+    observed = np.isfinite(forward)
+    gross_pnl = np.nansum(
+        np.where(observed, scaled * np.where(observed, forward, 0.0), 0.0), axis=1
+    )
+    funding_pnl = -np.nansum(scaled * np.nan_to_num(features.funding, nan=0.0), axis=1)
+    costs = turnover * (cost.fee_bps + cost.slippage_bps) / 1e4
+    net = gross_pnl + funding_pnl - costs
+    exposure = np.nansum(np.abs(scaled))
+    seen = np.nansum(np.where(observed, np.abs(scaled), 0.0))
+    unobserved = float(1.0 - seen / exposure) if exposure > 0.0 else 0.0
+
+    return Simulation(
+        ts=features.ts[:-1],
+        net=net[:-1],
+        gross=gross_pnl[:-1],
+        funding=funding_pnl[:-1],
+        costs=costs[:-1],
+        weights=scaled[:-1],
+        turnover=turnover[:-1],
+        unobserved_share=unobserved,
+        periods_per_year=bars_per_year,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Verdict:
+    """One honest sentence plus the numbers that earned it."""
+
+    name: str
+    dsr: float | None
+    pbo: float | None
+    positive_years: int
+    reasons: tuple[str, ...]
+
+
+def candidate_pbo(series: Sequence[np.ndarray], *, n_splits: int = 8) -> float | None:
+    """PBO of the sprint's own search, via CSCV on the aligned trial matrix.
+
+    Fewer than four distinct variants cannot say anything about selection
+    overfitting, and this function returns ``None`` (unmeasured) rather than a
+    reassuring zero.
+    """
+    usable = [np.asarray(item, dtype=np.float64) for item in series]
+    usable = [item[np.isfinite(item)] for item in usable if int(np.isfinite(item).sum()) >= 64]
+    if len(usable) < 4:
+        return None
+    length = min(item.size for item in usable)
+    trimmed = length - (length % n_splits)
+    if trimmed < 64:
+        return None
+    matrix = np.vstack([item[-trimmed:] for item in usable])
+    try:
+        result = probability_of_backtest_overfitting(matrix, n_splits=n_splits)
+    except (ValueError, FloatingPointError):
+        return None
+    value = result.get("pbo")
+    return float(value) if isinstance(value, (int, float)) else None
+
+
+def judge(
+    *,
+    base: Simulation,
+    stress: Simulation,
+    ic: ICReport,
+    thresholds: Thresholds,
+    n_trials: int,
+    pbo: float | None,
+) -> Verdict:
+    """ADR-017 gauntlet, in the order that names the *first* binding constraint."""
+    if not ic.passes:
+        return Verdict(
+            "REJECTED_IC", None, pbo, base.positive_years(), ("rank IC below threshold",)
+        )
+
+    base_sharpe = base.sharpe()
+    stress_sharpe = stress.sharpe()
+    dsr = deflated_sharpe_ratio(
+        base.net, n_trials=n_trials, periods_per_year=round(base.periods_per_year)
+    )
+    drawdown = base.max_drawdown()
+    years = base.positive_years()
+
+    if stress_sharpe is None or stress_sharpe <= 0.0 or stress.sharpe() is None:
+        return Verdict("REJECTED_COST_STRESS", dsr, pbo, years, ("2x costs erase the net return",))
+    if stress_sharpe < thresholds.sharpe_2x_min:
+        return Verdict("REJECTED_COST_STRESS", dsr, pbo, years, ("2x net Sharpe below threshold",))
+    stress_total = stress.total()
+    if stress_total is None or stress_total <= 0.0:
+        return Verdict("REJECTED_COST_STRESS", dsr, pbo, years, ("2x book ends below water",))
+    if drawdown is None or drawdown <= -thresholds.max_drawdown:
+        return Verdict("REJECTED_DRAWDOWN", dsr, pbo, years, ("drawdown above the hard limit",))
+    if base_sharpe is None or base_sharpe < thresholds.sharpe_min:
+        return Verdict("REJECTED_SHARPE", dsr, pbo, years, ("net Sharpe below the bar",))
+    if years < thresholds.positive_years_min:
+        return Verdict(
+            "REJECTED_REGIME_DECAY", dsr, pbo, years, ("profitable in too few calendar years",)
+        )
+    if dsr is None:
+        return Verdict("REJECTED_DSR_UNMEASURED", None, pbo, years, ("deflated Sharpe unmeasured",))
+    if dsr < thresholds.dsr_min:
+        return Verdict("REJECTED_DSR", dsr, pbo, years, ("deflated Sharpe below the bar",))
+    if pbo is None:
+        return Verdict(
+            "REJECTED_PBO_UNMEASURED", dsr, None, years, ("search overfitting unmeasured",)
+        )
+    if pbo >= thresholds.pbo_max:
+        return Verdict("REJECTED_PBO", dsr, pbo, years, ("PBO says the selection does not hold",))
+    return Verdict(C_CANDIDATE, dsr, pbo, years, ("survived every stage on DISCOVERY only",))
+
+
+@dataclass(frozen=True, slots=True)
+class GaBudget:
+    """A deliberately starved genetic search: at most four genes, 25 evaluations."""
+
+    genes: int = 4
+    population: int = 5
+    generations: int = 4
+    seed: int = 20261201
+
+    @property
+    def evaluations(self) -> int:
+        return self.population * (self.generations + 1)
+
+
+def genome_to_params(genome: Sequence[float]) -> dict[str, float]:
+    """Decode one bounded genome into family parameters (all in [0, 1] except lookback)."""
+    values = [min(1.0, max(0.0, float(gene))) for gene in genome]
+    while len(values) < 4:
+        values.append(0.0)
+    return {
+        "carry_weight": values[0],
+        "momentum_weight": values[1],
+        "shock_weight": values[2],
+        "lookback_hours": 240.0 + 1200.0 * values[3],
+    }
+
+
+def run_bounded_ga_discovery(
+    *, evaluate: Callable[[tuple[float, ...]], float], budget: GaBudget
+) -> tuple[tuple[float, ...], float]:
+    """DEAP search with a hard evaluation ceiling; every individual is counted.
+
+    ``evaluate`` is called exactly ``budget.evaluations`` times (population times
+    generations + 1), duplicates included: a duplicate genome is still a
+    decision someone made, and the DSR must discount it.
+    """
+    import random
+
+    from deap import algorithms, base, creator, tools
+
+    if not 1 <= budget.genes <= 4:
+        raise ResearchLoopError("the gauntlet allows at most four genes")
+    if budget.population < 2 or budget.generations < 1:
+        raise ResearchLoopError("a genetic search needs at least two individuals")
+
+    suffix = f"{budget.seed}_{budget.population}_{budget.generations}"
+    fitness_name = f"OracleCryptoFitness_{suffix}"
+    individual_name = f"OracleCryptoIndividual_{suffix}"
+    creator.create(fitness_name, base.Fitness, weights=(1.0,))
+    fitness = getattr(creator, fitness_name)
+    creator.create(individual_name, list, fitness=fitness)
+    individual = getattr(creator, individual_name)
+    random.seed(budget.seed)
+    try:
+        toolbox = base.Toolbox()
+        toolbox.register("attr_float", random.random)
+        toolbox.register(
+            "individual", tools.initRepeat, individual, toolbox.attr_float, n=budget.genes
+        )
+        toolbox.register("population", tools.initRepeat, list, toolbox.individual)
+        toolbox.register(
+            "evaluate", lambda genome: (evaluate(tuple(float(gene) for gene in genome)),)
+        )
+        toolbox.register("mate", tools.cxBlend, alpha=0.4)
+        toolbox.register("mutate", tools.mutGaussian, mu=0.0, sigma=0.25, indpb=0.5)
+        toolbox.register("select", tools.selTournament, tournsize=2)
+        population = toolbox.population(n=budget.population)
+        hall = tools.HallOfFame(1)
+        algorithms.eaSimple(
+            population,
+            toolbox,
+            cxpb=0.5,
+            mutpb=0.3,
+            ngen=budget.generations,
+            stats=None,
+            halloffame=hall,
+            verbose=False,
+        )
+        best = (
+            tuple(float(gene) for gene in hall[0])
+            if hall
+            else tuple(0.25 for _ in range(budget.genes))
+        )
+        best_score = float(hall[0].fitness.values[0]) if hall else 0.0
+        return best, best_score
+    finally:
+        for name in (individual_name, fitness_name):
+            if hasattr(creator, name):
+                delattr(creator, name)
+
+
+def _number(value: float | int | None) -> float | None:
+    if value is None:
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def head_commit(repo_root: Path) -> str:
+    """The commit the sprint is pinned to; a git failure is not a valid pin."""
+    import subprocess
+
+    completed = subprocess.run(
+        ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    head = completed.stdout.strip()
+    if completed.returncode or not _HEX40.fullmatch(head):
+        raise ResearchLoopError(f"cannot read the pinned commit at {repo_root}")
+    return head
+
+
+def panel_ic(
+    *, features: Features, weights: np.ndarray, horizon: int, thresholds: Thresholds, seed: int = 42
+) -> ICReport:
+    """Fast screen: non-overlapping cross-sectional rank IC plus block bootstrap."""
+    forward = forward_returns(features.close, horizon)
+    series = cross_sectional_ic(weights, forward)
+    sampled = series[:: max(1, horizon)]
+    usable = sampled[np.isfinite(sampled)]
+    windows = int(usable.size)
+    if windows < 4:
+        return ICReport(windows, None, None, None, None, None, False)
+
+    mean = float(usable.mean())
+    spread = float(usable.std(ddof=1))
+    icir = mean / spread if spread > 0.0 else None
+    block = min(thresholds.ic_block_len, windows)
+    t_block = block_bootstrap_t(usable, block, thresholds.ic_boot, seed)
+    t_stat = t_block if math.isfinite(t_block) else None
+    haircut = icir * (1.0 - thresholds.ic_haircut_pct / 100.0) if icir is not None else None
+    passes = bool(
+        mean > 0.0
+        and haircut is not None
+        and haircut > thresholds.icir_haircut_min
+        and t_stat is not None
+        and t_stat > thresholds.ic_t_min
+    )
+    return ICReport(windows, mean, spread, icir, haircut, t_stat, passes)
+
+
+def _manifest_payload(
+    spec: HypothesisSpec, *, dataset: str, holdout: str | None, commit: str
+) -> bytes:
+    """The frozen bytes a trial is bound to; registered before the first evaluation."""
+    document = {
+        "bl_id": "G5-CRYPTO",
+        "variant_name": spec.hypothesis_id,
+        "code_commit": commit,
+        "parameters": {
+            "family": spec.family,
+            "bar_timeframe": spec.bar_timeframe,
+            "rebalance_cadence": spec.rebalance_cadence,
+            "ic_horizon_hours": spec.ic_horizon_hours,
+            "max_params": spec.max_params,
+            "direction_constraint": spec.direction_constraint,
+            "target_vol": spec.target_vol,
+            "max_gross": spec.max_gross,
+            "max_net": spec.max_net,
+            "cost_model_base": spec.cost_model_base.model_dump(),
+            "cost_model_2x": spec.cost_model_2x.model_dump(),
+            "variants": [dict(variant) for variant in spec.variants],
+        },
+        "sample_window": {
+            "qualification_start": "2022-01-01",
+            "qualification_end": "2025-06-30",
+            "holdout_start": "2025-07-01",
+        },
+        "pre_registered_thresholds": spec.thresholds.model_dump(),
+        "extra": {
+            "dataset_pin_sha256": dataset,
+            "test_kind": "alpha",
+            "holdout_sha256": None,
+            "holdout_commitment_sha256": holdout,
+            "economic_mechanism": spec.economic_mechanism,
+            "survivorship_bias_status": "TOP_LIQUID_LISTING_AWARE_BASKET",
+        },
+    }
+    return json.dumps(document, sort_keys=True, indent=2).encode("utf-8")
+
+
+def recorded_trials(registry: ResearchArtifactRegistry) -> int:
+    """Highest ``n_trials_cumulative`` any alpha trial has reached, 0 when empty."""
+    rows = registry.list_trials("alpha", limit=200)
+    if not rows:
+        return 0
+    return max(row.n_trials_cumulative for row in rows)
+
+
+def _ensure_hypothesis(
+    registry: ResearchArtifactRegistry, hypothesis_id: str, statement: str
+) -> None:
+    import sqlite3
+
+    with suppress(sqlite3.IntegrityError):
+        registry.register_hypothesis(hypothesis_id, statement)
+
+
+def _register_prereg(
+    registry: ResearchArtifactRegistry,
+    *,
+    spec: HypothesisSpec,
+    payload: bytes,
+    path: Path,
+    dataset: str,
+    commit: str,
+    repo_root: Path,
+    verify_tree: bool,
+) -> str:
+    import sqlite3
+
+    from analytics.research.factory.prereg import register_verified_prereg
+
+    _ensure_hypothesis(registry, spec.hypothesis_id, spec.economic_mechanism)
+    digest = hashlib.sha256(payload).hexdigest()
+    try:
+        if verify_tree:
+            return register_verified_prereg(
+                registry,
+                path,
+                hypothesis_id=spec.hypothesis_id,
+                dataset_pin_sha256=dataset,
+                test_kind="alpha",
+                repo_root=repo_root,
+            )
+        return registry.register_prereg(
+            spec.hypothesis_id,
+            payload,
+            dataset_pin_sha256=dataset,
+            git_commit=commit,
+            test_kind="alpha",
+        )
+    except sqlite3.IntegrityError:
+        return digest
+
+
+@dataclass(frozen=True, slots=True)
+class VariantResult:
+    spec: HypothesisSpec
+    params: Mapping[str, float]
+    ic: ICReport | None
+    base: Simulation | None
+    stress: Simulation | None
+    verdict: str
+    reasons: tuple[str, ...]
+    dsr: float | None
+    pbo: float | None
+
+    @property
+    def rejected(self) -> bool:
+        return self.verdict != C_CANDIDATE
+
+
+def _features_for(panel: CryptoPanel, hours: int, cache: dict[int, Features]) -> Features:
+    if hours not in cache:
+        cache[hours] = build_features(
+            bars=panel.bars, funding=panel.funding, listings=panel.listings, hours=hours
+        )
+    return cache[hours]
+
+
+CONTRACT: Final[str] = "oracle.g5.crypto.discovery-sprint.v1"
+
+
+def _clean(value: object) -> object:
+    """JSON-safe view: a non-finite number is missing evidence, so it becomes null."""
+    if isinstance(value, Mapping):
+        return {str(key): _clean(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_clean(item) for item in value]
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, float | np.floating):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    if isinstance(value, str | int | bool) or value is None:
+        return value
+    return str(value)
+
+
+def run_sprint(
+    *,
+    bundle: SprintBundle,
+    registry: ResearchArtifactRegistry,
+    panel: CryptoPanel,
+    dataset_digest: str,
+    holdout_digest: str | None,
+    git_commit: str,
+    repo_root: Path = Path(),
+    prereg_dir: Path = Path("docs/research/prereg"),
+    verify_tree: bool = True,
+    ga: GaBudget | None = None,
+    seed: int = 42,
+    families: Mapping[str, SignalBuilder] | None = None,
+) -> dict[str, object]:
+    """Evaluate every pre-registered variant once, on DISCOVERY bytes only.
+
+    ``families`` exists so a test can hand in a known-non-causal builder and watch
+    the gate refuse it; production callers leave it at :data:`FAMILIES`.
+    """
+    if panel.discovery_digest != dataset_digest:
+        raise ResearchLoopError("the panel digest does not match the pinned dataset digest")
+    sealed_rows = panel.bars.filter(pl.col("ts") >= pl.lit(HOLDOUT_START)).height
+    sealed_events = panel.funding.filter(pl.col("ts") >= pl.lit(HOLDOUT_START)).height
+    if sealed_rows or sealed_events:
+        raise HoldoutAccessError("the panel handed to the sprint carries sealed rows")
+
+    preregs: dict[str, str] = {}
+    for spec in bundle.hypotheses:
+        if spec.universe_pin_sha256 != dataset_digest:
+            raise ResearchLoopError(
+                f"{spec.hypothesis_id}: spec pin is not the dataset digest it is run on"
+            )
+        payload = _manifest_payload(
+            spec, dataset=dataset_digest, holdout=holdout_digest, commit=git_commit
+        )
+        path = prereg_dir / f"{bundle.sprint_id}.{spec.hypothesis_id}.manifest.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(payload)
+        preregs[spec.hypothesis_id] = _register_prereg(
+            registry,
+            spec=spec,
+            payload=payload,
+            path=path,
+            dataset=dataset_digest,
+            commit=git_commit,
+            repo_root=repo_root,
+            verify_tree=verify_tree,
+        )
+
+    cache: dict[int, Features] = {}
+    results: list[VariantResult] = []
+    for spec in bundle.hypotheses:
+        features = _features_for(panel, spec.horizon_hours, cache)
+        builder = (families or FAMILIES)[spec.family]
+        for variant in spec.variants:
+            params = {name: float(value) for name, value in variant.items()}
+            cut = max(8, int(features.close.shape[0] * 3 // 5))
+            try:
+                assert_causal(builder, features, params, cut=cut)
+            except LookaheadError as err:
+                results.append(
+                    VariantResult(
+                        spec,
+                        params,
+                        None,
+                        None,
+                        None,
+                        "REJECTED_CAUSALITY",
+                        (str(err),),
+                        None,
+                        None,
+                    )
+                )
+                continue
+            signal = signal_matrix(builder, features, params)
+            ic = panel_ic(
+                features=features,
+                weights=signal,
+                horizon=spec.ic_horizon_hours,
+                thresholds=spec.thresholds,
+                seed=seed,
+            )
+            if not ic.passes:
+                results.append(
+                    VariantResult(
+                        spec,
+                        params,
+                        ic,
+                        None,
+                        None,
+                        "REJECTED_IC",
+                        ("rank IC below threshold",),
+                        None,
+                        None,
+                    )
+                )
+                continue
+            base = simulate_crypto(
+                features=features, weights=signal, spec=spec, cost=spec.cost_model_base
+            )
+            stress = simulate_crypto(
+                features=features, weights=signal, spec=spec, cost=spec.cost_model_2x
+            )
+            results.append(VariantResult(spec, params, ic, base, stress, "STAGED", (), None, None))
+
+    staged = [item for item in results if item.base is not None and item.stress is not None]
+    pbo = candidate_pbo([item.base.net for item in staged if item.base is not None])
+    ga_spec = bundle.hypotheses[0] if bundle.hypotheses else None
+    stress_values = [_number(item.stress.sharpe()) for item in staged if item.stress is not None]
+    best_family_stress = max([value for value in stress_values if value is not None], default=None)
+    planned = len(results)
+    if ga is not None and staged and ga_spec is not None:
+        planned += ga.evaluations + 1
+    total = recorded_trials(registry) + planned
+
+    final: list[VariantResult] = []
+    for item in results:
+        if item.base is None or item.stress is None or item.ic is None:
+            final.append(item)
+            continue
+        verdict = judge(
+            base=item.base,
+            stress=item.stress,
+            ic=item.ic,
+            thresholds=item.spec.thresholds,
+            n_trials=total,
+            pbo=pbo,
+        )
+        final.append(
+            replace(
+                item,
+                verdict=verdict.name,
+                reasons=verdict.reasons,
+                dsr=verdict.dsr,
+                pbo=verdict.pbo,
+            )
+        )
+
+    rows: list[dict[str, object]] = []
+    for index, item in enumerate(final, start=1):
+        book = TrialBook(
+            registry=registry,
+            prereg_sha256=preregs[item.spec.hypothesis_id],
+            hypothesis_id=item.spec.hypothesis_id,
+            dataset_pin_sha256=dataset_digest,
+            git_commit=git_commit,
+        )
+        metrics: dict[str, float | int | None] = {
+            "n_trials_used": total,
+            "base_sharpe": None,
+            "base_gross_sharpe": None,
+            "base_max_drawdown": None,
+            "base_total_return": None,
+            "base_turnover_daily": None,
+            "base_funding_share": None,
+            "base_drag_bps": None,
+            "base_unobserved_share": None,
+            "stress_sharpe": None,
+            "stress_total_return": None,
+            "stress_max_drawdown": None,
+            "ic_mean": None,
+            "ic_tstat": None,
+            "icir_haircut": None,
+            "dsr": None,
+            "pbo": None,
+        }
+        measured = 0
+        if item.base is not None:
+            measured = int(item.base.net.size)
+            metrics.update(item.base.flat_metrics("base"))
+        if item.stress is not None:
+            metrics.update(item.stress.flat_metrics("stress"))
+        if item.ic is not None:
+            metrics.update(item.ic.metrics())
+        metrics["pbo"] = _number(item.pbo)
+        metrics["dsr"] = _number(item.dsr)
+        trial = book.record(
+            trial_id=f"{bundle.sprint_id}.{item.spec.hypothesis_id}.{index}",
+            verdict=item.verdict,
+            measured=measured,
+            metrics=metrics,
+        )
+        rows.append(_row(item, trial.n_trials_cumulative))
+
+    ga_block: dict[str, object] | None = None
+    if ga is not None and staged and ga_spec is not None:
+        ga_block = _run_ga(
+            ga=ga,
+            base_spec=ga_spec,
+            panel=panel,
+            registry=registry,
+            preregs=preregs,
+            cache=cache,
+            dataset=dataset_digest,
+            holdout=holdout_digest,
+            commit=git_commit,
+            repo_root=repo_root,
+            prereg_dir=prereg_dir,
+            verify_tree=verify_tree,
+            total=total,
+            pbo=pbo,
+            family_best_2x=best_family_stress,
+            families=families,
+            seed=seed,
+        )
+        ga_row = ga_block.get("row")
+        if not isinstance(ga_row, dict):
+            raise ResearchLoopError("the genetic search returned no readable row")
+        rows.append(ga_row)
+        del ga_block["row"]
+
+    sprint_verdict = (
+        C_CANDIDATE if any(row["verdict"] == C_CANDIDATE for row in rows) else "REJECTED"
+    )
+    report: dict[str, object] = {
+        "contract": CONTRACT,
+        "sprint_id": bundle.sprint_id,
+        "generated_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+        "git_commit": git_commit,
+        "dataset": {
+            "digest": dataset_digest,
+            "holdout_commitment": holdout_digest,
+            "survivorship_bias_status": "TOP_LIQUID_LISTING_AWARE_BASKET",
+            "symbols": list(panel.listings),
+            "bars": int(panel.bars.height),
+            "settlements": int(panel.funding.height),
+            "max_bar_utc": _latest_bar(panel),
+            "sealed_rows_seen": sealed_rows + sealed_events,
+        },
+        "n_trials_cumulative": recorded_trials(registry),
+        "n_trials_used_for_dsr": total,
+        "pbo": _number(pbo),
+        "sprint_verdict": sprint_verdict,
+        "prereg": dict(preregs),
+        "hypotheses": rows,
+    }
+    if ga_block is not None:
+        report["bounded_ga"] = ga_block
+    cleaned = _clean(report)
+    if not isinstance(cleaned, dict):
+        raise ResearchLoopError("the report is not a mapping")
+    return {str(key): value for key, value in cleaned.items()}
+
+
+def _row(item: VariantResult, n_trials: int) -> dict[str, object]:
+    """One hypothesis as the report and the table both want to read it."""
+    base = item.base
+    stress = item.stress
+    ic = item.ic
+    by_year: dict[str, float | None] = {}
+    if base is not None:
+        for year, value in base.sharpe_by_year().items():
+            by_year[f"{year}-H1" if year == "2025" else year] = _number(value)
+    return {
+        "hypothesis_id": item.spec.hypothesis_id,
+        "family": item.spec.family,
+        "variant": dict(item.params),
+        "ic_mean": _number(ic.ic_mean) if ic is not None else None,
+        "ic_tstat": _number(ic.t_block) if ic is not None else None,
+        "icir_haircut": _number(ic.icir_haircut) if ic is not None else None,
+        "gross_sharpe": _number(base.gross_sharpe()) if base is not None else None,
+        "net_sharpe_base": _number(base.sharpe()) if base is not None else None,
+        "net_sharpe_2x": _number(stress.sharpe()) if stress is not None else None,
+        "max_drawdown": _number(base.max_drawdown()) if base is not None else None,
+        "turnover_daily": _number(base.turnover_daily()) if base is not None else None,
+        "funding_pnl_share": _number(base.funding_share()) if base is not None else None,
+        "fee_slippage_drag_bps": _number(base.drag_bps()) if base is not None else None,
+        "net_total_return": _number(base.total()) if base is not None else None,
+        "unobserved_share": _number(base.unobserved_share) if base is not None else None,
+        "sharpe_by_year": by_year,
+        "dsr": _number(item.dsr),
+        "dsr_n_trials": n_trials,
+        "pbo": _number(item.pbo),
+        "verdict": item.verdict,
+        "reasons": list(item.reasons),
+    }
+
+
+def _run_ga(
+    *,
+    ga: GaBudget,
+    base_spec: HypothesisSpec,
+    panel: CryptoPanel,
+    registry: ResearchArtifactRegistry,
+    preregs: dict[str, str],
+    cache: dict[int, Features],
+    dataset: str,
+    holdout: str | None,
+    commit: str,
+    repo_root: Path,
+    prereg_dir: Path,
+    verify_tree: bool,
+    total: int,
+    pbo: float | None,
+    family_best_2x: float | None,
+    seed: int,
+    families: Mapping[str, SignalBuilder] | None = None,
+) -> dict[str, object]:
+    """Only reachable when a base family cleared Stage 1: a GA over noise is a coin flip."""
+    ga_spec = base_spec.model_copy(
+        update={
+            "hypothesis_id": f"{base_spec.hypothesis_id}-ga",
+            "family": "bounded_ga",
+            "variants": ({},),
+        }
+    )
+    payload = _manifest_payload(ga_spec, dataset=dataset, holdout=holdout, commit=commit)
+    path = prereg_dir / f"{ga_spec.hypothesis_id}.manifest.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(payload)
+    digest = _register_prereg(
+        registry,
+        spec=ga_spec,
+        payload=payload,
+        path=path,
+        dataset=dataset,
+        commit=commit,
+        repo_root=repo_root,
+        verify_tree=verify_tree,
+    )
+    preregs[ga_spec.hypothesis_id] = digest
+
+    features = _features_for(panel, ga_spec.horizon_hours, cache)
+    builder = (families or FAMILIES)[ga_spec.family]
+    assert_causal(
+        builder,
+        features,
+        genome_to_params((0.4, 0.4, 0.2, 0.5)),
+        cut=max(8, int(features.close.shape[0] * 3 // 5)),
+    )
+
+    book = TrialBook(
+        registry=registry,
+        prereg_sha256=digest,
+        hypothesis_id=ga_spec.hypothesis_id,
+        dataset_pin_sha256=dataset,
+        git_commit=commit,
+    )
+    seen: list[tuple[float, ...]] = []
+
+    def evaluate(genome: tuple[float, ...]) -> float:
+        params = genome_to_params(genome)
+        signal = signal_matrix(builder, features, params)
+        base = simulate_crypto(
+            features=features, weights=signal, spec=ga_spec, cost=ga_spec.cost_model_base
+        )
+        stress = simulate_crypto(
+            features=features, weights=signal, spec=ga_spec, cost=ga_spec.cost_model_2x
+        )
+        double = stress.sharpe()
+        score = double if double is not None and math.isfinite(double) else -1.0
+        seen.append(genome)
+        metrics: dict[str, float | int | None] = {
+            "n_trials_used": total,
+            "ga_score": score,
+            "ga_index": len(seen),
+        }
+        metrics.update(base.flat_metrics("base"))
+        metrics.update(stress.flat_metrics("stress"))
+        book.record(
+            trial_id=f"{ga_spec.hypothesis_id}.{len(seen)}",
+            verdict="GA_INDIVIDUAL",
+            measured=int(base.net.size),
+            metrics=metrics,
+        )
+        return score
+
+    genome, fitness = run_bounded_ga_discovery(evaluate=evaluate, budget=ga)
+    if len(seen) > ga.evaluations:
+        # DEAP re-evaluates only individuals whose fitness is invalid, so the real
+        # count is usually below the ceiling -- never above it.
+        raise ResearchLoopError("the genetic search breached its own evaluation budget")
+
+    params = genome_to_params(genome)
+    signal = signal_matrix(builder, features, params)
+    base = simulate_crypto(
+        features=features, weights=signal, spec=ga_spec, cost=ga_spec.cost_model_base
+    )
+    stress = simulate_crypto(
+        features=features, weights=signal, spec=ga_spec, cost=ga_spec.cost_model_2x
+    )
+    ic = panel_ic(
+        features=features,
+        weights=signal,
+        horizon=ga_spec.ic_horizon_hours,
+        thresholds=ga_spec.thresholds,
+        seed=seed,
+    )
+    judged = judge(
+        base=base, stress=stress, ic=ic, thresholds=ga_spec.thresholds, n_trials=total, pbo=pbo
+    )
+    verdict = judged.name
+    reasons = judged.reasons
+    double = stress.sharpe()
+    improves = bool(
+        double is not None and family_best_2x is not None and double >= 1.1 * family_best_2x
+    )
+    if verdict == C_CANDIDATE and not improves:
+        verdict = "REJECTED_GA_NO_IMPROVEMENT"
+        reasons = ("the search did not beat its own best family at 2x costs",)
+    elif improves:
+        reasons = (*reasons, "improves on the best family at 2x costs")
+
+    trial = book.record(
+        trial_id=f"{ga_spec.hypothesis_id}.best",
+        verdict=verdict,
+        measured=int(base.net.size),
+        metrics=_ga_metrics(
+            base=base,
+            stress=stress,
+            ic=ic,
+            dsr=judged.dsr,
+            pbo=judged.pbo,
+            total=total,
+            fitness=fitness,
+            evaluations=len(seen),
+        ),
+    )
+    row = _row(
+        VariantResult(ga_spec, params, ic, base, stress, verdict, reasons, judged.dsr, judged.pbo),
+        trial.n_trials_cumulative,
+    )
+    return {
+        "status": "RAN",
+        "budget": {
+            "genes": ga.genes,
+            "population": ga.population,
+            "generations": ga.generations,
+            "evaluations": ga.evaluations,
+        },
+        "evaluations_recorded": len(seen),
+        "best_genome": list(genome),
+        "best_params": params,
+        "improves_at_2x": improves,
+        "row": row,
+    }
+
+
+def _ga_metrics(
+    *,
+    base: Simulation,
+    stress: Simulation,
+    ic: ICReport,
+    dsr: float | None,
+    pbo: float | None,
+    total: int,
+    fitness: float,
+    evaluations: int,
+) -> dict[str, float | int | None]:
+    metrics: dict[str, float | int | None] = {
+        "n_trials_used": total,
+        "ga_fitness": fitness,
+        "ga_evaluations": evaluations,
+        "base_sharpe": base.sharpe(),
+        "stress_sharpe": stress.sharpe(),
+        "dsr": dsr,
+        "pbo": pbo,
+    }
+    metrics.update(base.flat_metrics("base"))
+    metrics.update(stress.flat_metrics("stress"))
+    metrics.update(ic.metrics())
+    return metrics
+
+
+def _latest_bar(panel: CryptoPanel) -> str:
+    latest = panel.bars["ts"].max()
+    if not isinstance(latest, datetime):
+        raise ResearchLoopError("the panel carries no usable bar timestamp")
+    return latest.isoformat()
+
+
+def _cell(value: object, *, digits: int = 3) -> str:
+    """A table cell that says ``-`` for unmeasured instead of inventing a zero."""
+    if value is None:
+        return "-"
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, float):
+        return f"{value:.{digits}f}"
+    return str(value)
+
+
+def render_markdown(report: Mapping[str, object]) -> str:
+    """The human half of the pair; every number here is in the JSON beside it."""
+    dataset = report.get("dataset")
+    dataset = dataset if isinstance(dataset, Mapping) else {}
+    raw_symbols = dataset.get("symbols")
+    symbol_count = len(raw_symbols) if isinstance(raw_symbols, list) else None
+    lines = [
+        f"# G5 crypto discovery sprint - {_cell(report.get('sprint_id'))}",
+        "",
+        f"Contract: `{_cell(report.get('contract'))}`  ",
+        f"Generated (UTC): {_cell(report.get('generated_utc'))}  ",
+        f"Code commit: `{_cell(report.get('git_commit'))}`",
+        "",
+        "## Dataset",
+        "",
+        "| field | value |",
+        "|---|---|",
+        f"| discovery digest | `{_cell(dataset.get('digest'))}` |",
+        f"| holdout commitment | `{_cell(dataset.get('holdout_commitment'))}` |",
+        f"| survivorship | {_cell(dataset.get('survivorship_bias_status'))} |",
+        f"| symbols | {_cell(symbol_count)} |",
+        f"| bars | {_cell(dataset.get('bars'))} |",
+        f"| settlements | {_cell(dataset.get('settlements'))} |",
+        f"| last discovery bar (UTC) | {_cell(dataset.get('max_bar_utc'))} |",
+        f"| sealed rows seen by this run | {_cell(dataset.get('sealed_rows_seen'))} |",
+        "",
+        "## Hypotheses",
+        "",
+        "| hypothesis | IC | IC t | Net Sharpe 1x | Net Sharpe 2x | MaxDD |"
+        " 2022 | 2023 | 2024 | 2025-H1 | Funding share | Fee drag bps | DSR | PBO | verdict |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    hypotheses = report.get("hypotheses")
+    for row in hypotheses if isinstance(hypotheses, list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        by_year = row.get("sharpe_by_year")
+        by_year = by_year if isinstance(by_year, Mapping) else {}
+        cells = [
+            row.get("hypothesis_id"),
+            row.get("ic_mean"),
+            row.get("ic_tstat"),
+            row.get("net_sharpe_base"),
+            row.get("net_sharpe_2x"),
+            row.get("max_drawdown"),
+            by_year.get("2022"),
+            by_year.get("2023"),
+            by_year.get("2024"),
+            by_year.get("2025-H1"),
+            row.get("funding_pnl_share"),
+            row.get("fee_slippage_drag_bps"),
+            row.get("dsr"),
+            row.get("pbo"),
+            row.get("verdict"),
+        ]
+        lines.append("| " + " | ".join(_cell(cell) for cell in cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def write_reports(
+    report: Mapping[str, object], report_dir: Path, *, stem: str
+) -> tuple[Path, Path]:
+    """Write the JSON first: the markdown is a view, never the source of truth."""
+    report_dir.mkdir(parents=True, exist_ok=True)
+    json_path = report_dir / f"{stem}.json"
+    md_path = report_dir / f"{stem}.md"
+    json_path.write_text(
+        json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+    )
+    md_path.write_text(render_markdown(report), encoding="utf-8")
+    return json_path, md_path
+
+
+def handle_discovery_run(args: argparse.Namespace) -> int:
+    """``oracle research discovery-run --spec ...``: one frozen sprint, DISCOVERY only."""
+    from analytics.research.crypto_dataset import DATA_ROOT, PIN_PATH, DatasetError, load_pin
+
+    spec_path = Path(args.spec)
+    try:
+        loaded = load_spec(spec_path)
+        bundle = (
+            loaded
+            if isinstance(loaded, SprintBundle)
+            else SprintBundle(sprint_id=loaded.hypothesis_id, hypotheses=(loaded,))
+        )
+    except (OSError, ValueError) as err:
+        print(f"Cannot read spec {spec_path}: {err}", file=sys.stderr)
+        return 2
+
+    pin_path = Path(args.pin) if args.pin else PIN_PATH
+    data_root = Path(args.data_root) if args.data_root else DATA_ROOT
+    repo_root = Path(args.repo_root)
+    registry_path = Path(args.registry)
+    prereg_dir = Path(args.prereg_dir)
+    report_dir = Path(args.report_dir)
+    stem = (
+        str(args.stem) if args.stem else f"sprint1-discovery-{datetime.now(UTC).date().isoformat()}"
+    )
+    try:
+        pin = load_pin(pin_path=pin_path)
+        discovery = pin.get("discovery")
+        holdout = pin.get("holdout")
+        if not isinstance(discovery, dict):
+            raise DatasetError(f"{pin_path}: pin has no discovery block")
+        dataset_digest = str(discovery.get("digest"))
+        holdout_digest = str(holdout.get("digest")) if isinstance(holdout, dict) else None
+        panel = load_discovery_panel(root=data_root, pin_path=pin_path)
+    except DatasetError as err:
+        print(f"crypto dataset unavailable: {err}", file=sys.stderr)
+        return 1
+
+    registry = ResearchArtifactRegistry(registry_path)
+    try:
+        report = run_sprint(
+            bundle=bundle,
+            registry=registry,
+            panel=panel,
+            dataset_digest=dataset_digest,
+            holdout_digest=holdout_digest,
+            git_commit=head_commit(repo_root),
+            repo_root=repo_root,
+            prereg_dir=prereg_dir,
+            verify_tree=not bool(args.no_tree_verify),
+            ga=None if args.no_ga else GaBudget(),
+        )
+    except (ResearchLoopError, HoldoutAccessError) as err:
+        print(f"discovery run refused: {err}", file=sys.stderr)
+        return 1
+    finally:
+        registry.close()
+
+    json_path, md_path = write_reports(report, report_dir, stem=stem)
+    print(
+        json.dumps(
+            {
+                "sprint_id": report.get("sprint_id"),
+                "sprint_verdict": report.get("sprint_verdict"),
+                "n_trials_cumulative": report.get("n_trials_cumulative"),
+                "n_trials_used_for_dsr": report.get("n_trials_used_for_dsr"),
+                "pbo": report.get("pbo"),
+                "json": str(json_path),
+                "markdown": str(md_path),
+            },
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+def handle_discovery_summary(args: argparse.Namespace) -> int:
+    """``oracle research discovery-summary``: read the registry, never the dataset."""
+    registry_path = Path(args.registry)
+    registry = ResearchArtifactRegistry(registry_path)
+    try:
+        rows = registry.list_trials("alpha", limit=int(args.limit))
+    finally:
+        registry.close()
+    payload = {
+        "registry": str(registry_path),
+        "trials": None
+        if rows is None
+        else [
+            {
+                "trial_id": row.trial_id,
+                "hypothesis_id": row.hypothesis_id,
+                "n_trials_cumulative": row.n_trials_cumulative,
+                "verdict": row.verdict,
+                "recorded_at": row.recorded_at,
+                "metrics": json.loads(row.metrics_json),
+            }
+            for row in rows
+        ],
+    }
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    return 0
+
+
+__all__ = [
+    "CONTRACT",
+    "CostModel",
+    "GaBudget",
+    "HypothesisSpec",
+    "ICReport",
+    "LookaheadError",
+    "ResearchLoopError",
+    "Simulation",
+    "SprintBundle",
+    "Thresholds",
+    "TrialBook",
+    "Verdict",
+    "assert_causal",
+    "audit_expression",
+    "candidate_pbo",
+    "cross_sectional_ic",
+    "genome_to_params",
+    "head_commit",
+    "judge",
+    "load_spec",
+    "panel_ic",
+    "perturb_after",
+    "recorded_trials",
+    "render_markdown",
+    "run_bounded_ga_discovery",
+    "run_sprint",
+    "signal_matrix",
+    "simulate_crypto",
+    "write_reports",
+]

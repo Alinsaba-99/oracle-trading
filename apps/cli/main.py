@@ -50,6 +50,35 @@ def main() -> None:
         "--symbols", default=None, help="Comma separated subset of the declared basket"
     )
     crypto_sync.add_argument("--workers", type=int, default=6, help="Concurrent downloads")
+    discovery_run = research_sub.add_parser(
+        "discovery-run", help="Run a pre-registered discovery sprint on DISCOVERY only"
+    )
+    discovery_run.add_argument("--spec", required=True, help="Hypothesis spec (JSON or YAML)")
+    discovery_run.add_argument("--pin", default=None, help="Dataset pin JSON")
+    discovery_run.add_argument("--data-root", default=None, help="Dataset directory")
+    discovery_run.add_argument(
+        "--registry", default="experiments/research_registry.db", help="Trial registry"
+    )
+    discovery_run.add_argument(
+        "--prereg-dir", default="docs/research/prereg", help="Frozen manifest directory"
+    )
+    discovery_run.add_argument(
+        "--report-dir", default="docs/reports/g5-crypto", help="Report directory"
+    )
+    discovery_run.add_argument("--stem", default=None, help="Report file stem")
+    discovery_run.add_argument("--repo-root", default=".", help="Git work tree")
+    discovery_run.add_argument("--no-ga", action="store_true", help="Skip the bounded GA")
+    discovery_run.add_argument(
+        "--no-tree-verify", action="store_true", help="Skip the clean-tree check (tests only)"
+    )
+
+    discovery_summary = research_sub.add_parser(
+        "discovery-summary", help="Read trials back from the registry"
+    )
+    discovery_summary.add_argument(
+        "--registry", default="experiments/research_registry.db", help="Trial registry"
+    )
+    discovery_summary.add_argument("--limit", type=int, default=50, help="Trials (max 200)")
 
     # config validate
     config_parser = subparsers.add_parser("config", help="Configuration management")
@@ -227,10 +256,19 @@ def main() -> None:
 
         sys.exit(handle_manifest_verify(args))
     elif args.command == "research":
-        from apps.cli.research_commands import handle_ac07_verify_spec, handle_crypto_sync
+        from apps.cli.research_commands import (
+            handle_ac07_verify_spec,
+            handle_crypto_sync,
+            handle_discovery_run,
+            handle_discovery_summary,
+        )
 
         if args.research_action == "crypto-sync":
             sys.exit(handle_crypto_sync(args))
+        if args.research_action == "discovery-run":
+            sys.exit(handle_discovery_run(args))
+        if args.research_action == "discovery-summary":
+            sys.exit(handle_discovery_summary(args))
         sys.exit(handle_ac07_verify_spec())
     elif args.command == "config":
         _handle_config(args)

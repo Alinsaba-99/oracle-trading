@@ -49,8 +49,12 @@ def _window_ics(factor: pd.Series, fwd: pd.Series, window: int) -> list[float]:
     return ics
 
 
-def _block_bootstrap_t(ics: np.ndarray, block_len: int, n_boot: int, seed: int) -> float:
-    """t-stat of mean IC under a moving-block bootstrap of the IC series."""
+def block_bootstrap_t(ics: np.ndarray, block_len: int, n_boot: int, seed: int) -> float:
+    """t-stat of mean IC under a moving-block bootstrap of the IC series.
+
+    Public so the crypto discovery loop reuses this statistic instead of
+    growing a second, subtly different copy of it.
+    """
     rng = np.random.default_rng(seed)
     n = len(ics)
     if n < 2 or block_len > n:
@@ -103,7 +107,7 @@ def screen_factor(
     ic_mean = float(ics.mean())
     ic_std = float(ics.std(ddof=1))
     icir = ic_mean / ic_std if ic_std > 0 else float("nan")
-    t_block = _block_bootstrap_t(ics, block_len, n_boot, seed)
+    t_block = block_bootstrap_t(ics, block_len, n_boot, seed)
     icir_haircut = icir * (1.0 - haircut_pct / 100.0) if np.isfinite(icir) else float("nan")
     passes = bool(
         np.isfinite(icir_haircut)
@@ -126,4 +130,4 @@ def screen_factor(
     )
 
 
-__all__ = ["ICResult", "screen_factor"]
+__all__ = ["ICResult", "block_bootstrap_t", "screen_factor"]

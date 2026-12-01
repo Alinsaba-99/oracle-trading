@@ -97,3 +97,17 @@ def handle_crypto_sync(args: argparse.Namespace) -> int:
         )
     )
     return 0
+
+
+def handle_discovery_run(args: argparse.Namespace) -> int:
+    """Run one frozen discovery sprint; delegated to analytics/research/loop.py."""
+    from analytics.research.loop import handle_discovery_run as run
+
+    return run(args)
+
+
+def handle_discovery_summary(args: argparse.Namespace) -> int:
+    """Read the research registry back; no dataset is opened."""
+    from analytics.research.loop import handle_discovery_summary as summarise
+
+    return summarise(args)
