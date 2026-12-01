@@ -10,6 +10,8 @@ from tests.integration.disposable import (
     nats_endpoint,
     postgres_endpoints,
 )
+from tests.integration.intel_stack import empty_intel_tables as empty_intel_tables
+from tests.integration.intel_stack import intel_stack as intel_stack
 
 
 @pytest.fixture(scope="session")

@@ -1,10 +1,11 @@
 # Oracle Lean v2 CI prerequisites
 
 The workflow checks both repositories out under the workspace as siblings. Its
-Intel source pin is `Alinsaba-99/oracle-intel@3c958fdf017b9611984119215bb6103b14c260e0`.
+Intel source pin is `Alinsaba-99/oracle-intel@f23625e17de211a41619da85142373caa0f79ece`.
 The commit exists **locally**; make that exact object reachable on the authorized
-remote before expecting GitHub Actions to pass checkout. The soak service in the
-later Intel commit isn't needed by the Python lock. Private sibling access needs an
+remote before expecting GitHub Actions to pass checkout. The pin includes the
+revision-aware publisher; the local editable package retains its v1 wire schema.
+Private sibling access needs an
 approved contents-read token (`ORACLE_INTEL_READ_TOKEN`); the default repository
 `github.token` does not grant cross-repository access to a private sibling. On fork
 PRs without credentials this will fail at checkout, not silently fall back or run
@@ -26,7 +27,11 @@ change secrets or run hosted jobs.
   after pulling those two images and syncing locked extras, run
   `bash -p ops/test_paper_postgres.sh full` and `bash -p ops/test_paper_postgres.sh marked`.
   There is no supported arbitrary DSN substitution or fallback. These tests may
-  intentionally simulate reconciliation damage in their own DB only.
+  intentionally simulate reconciliation damage in their own DB only. The revision
+  suite uses the pinned sibling's real publisher and consumer configuration. It waits
+  out JetStream's real 60 s ACK wait in each of two fault cases; do not shorten the
+  production policy or simulate a retry to speed up the gate. Decision clocks in
+  those scenarios are injected for exact boundaries; this is not a latency soak.
 - `ci-replay-determinism`: `ops/replay-inputs.sha256` pins explicit checked-in input
   files. `ops/check_replay_determinism.sh` runs the same diagnostic twice in separate
   processes (`PYTHONHASHSEED=1` and `9999`) and compares SHA-256 of canonical replay

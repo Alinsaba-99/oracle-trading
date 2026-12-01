@@ -73,7 +73,7 @@ def test_frozen_fixture_matches_companion_if_available() -> None:
     # Wheel CI need not have a sibling checkout, so always verify the frozen hash.
     fixture = _FIXTURE.read_bytes()
     assert sha256(fixture).hexdigest() == (
-        "1448f6a9116e7d20d9851daf6674b70b414bf62814d8aa81d09a592b0d2d378f"
+        "d35af0ac2c4d4812cf62c427b3a303f57f73914f10141c0229d7d89a25190bd6"
     )
     sibling_fixture = _ROOT.parent / "oracle-intel/tests/fixtures/bridge_snapshots.json"
     if sibling_fixture.is_file():

@@ -34,6 +34,7 @@ async def test_jetstream_decision_quarantine_and_read_only_projection(
     clock = count(signal.ts_published_ns + 10).__next__
     spec = stream_by_name(SIGNALS_STREAM)
     nc = await nats.connect(disposable_nats, allow_reconnect=False, connect_timeout=3)
+    stream_created = False
     try:
         js = nc.jetstream(timeout=3)
         await js.add_stream(
@@ -46,6 +47,7 @@ async def test_jetstream_decision_quarantine_and_read_only_projection(
                 max_msg_size=spec.max_msg_size,
             )
         )
+        stream_created = True
         await js.add_consumer(
             SIGNALS_STREAM,
             config=ConsumerConfig(
@@ -96,4 +98,8 @@ async def test_jetstream_decision_quarantine_and_read_only_projection(
             with pytest.raises(asyncpg.ReadOnlySQLTransactionError):
                 await read_connection.execute("DELETE FROM intel_shadow.decisions WHERE false")
     finally:
-        await nc.close()
+        try:
+            if stream_created and nc.is_connected:
+                await js.delete_stream(SIGNALS_STREAM)
+        finally:
+            await nc.close()

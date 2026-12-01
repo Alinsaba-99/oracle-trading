@@ -156,6 +156,59 @@
         "verify_state": "INSTITUTIONAL_CONFIRMED"
       }
     },
+    "institutional_revision_2": {
+      "signal": {
+        "analog_summary": null,
+        "assets": [
+          {
+            "edge_weight": 1.0,
+            "expected_sign": -1,
+            "hop": 0,
+            "quote": {
+              "ask": 161.874278,
+              "bid": 161.825722,
+              "executable": true,
+              "mid": 161.85000000000002,
+              "quote_ts_ns": 1796049056000949000,
+              "return_since_event_z": null,
+              "session_state": "RTH",
+              "spread_bps": 3.00006178560338,
+              "staleness_sec": 4.0,
+              "ticker": "NVDA",
+              "venue_track": "DIRECT_EQUITY_ETF"
+            },
+            "ticker": "NVDA",
+            "venue_track": "DIRECT_EQUITY_ETF"
+          }
+        ],
+        "cluster_id": "adad87ea7529eaf8ac55c663dcd70aeb",
+        "direction": -0.95,
+        "event_type": "EDGAR_8K_NON_RELIANCE",
+        "expires_at_ns": 1796481060000949000,
+        "half_life_sec": 432000,
+        "lane": "L1_STRUCT",
+        "novelty_score": 1.0,
+        "revision": 2,
+        "schema_version": "v1",
+        "signal_id": "01a22cdd-c0a0-7d6c-83b7-1ab3cd9df5f0",
+        "source_credibility": 0.95,
+        "ts_event_ns": 1796049060000000000,
+        "ts_ingest_ns": 1796049060000000000,
+        "ts_published_ns": 1796049060000949000,
+        "ts_triaged_ns": 1796049060000000000,
+        "verify_score": 95.0,
+        "verify_state": "INSTITUTIONAL_CONFIRMED",
+        "vertical": "AI_SEMIS_CYBER"
+      },
+      "triage": {
+        "cluster_id": "adad87ea7529eaf8ac55c663dcd70aeb",
+        "decision": "EMITTED",
+        "reason": "issuer",
+        "rule_id": "edgar.8k.item_4_02",
+        "verify_score": 95.0,
+        "verify_state": "INSTITUTIONAL_CONFIRMED"
+      }
+    },
     "market_closed": {
       "signal": {
         "analog_summary": null,

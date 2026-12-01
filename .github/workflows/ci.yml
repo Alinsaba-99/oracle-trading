@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Alinsaba-99/oracle-intel
-          ref: 3c958fdf017b9611984119215bb6103b14c260e0
+          ref: f23625e17de211a41619da85142373caa0f79ece
           path: oracle-intel
           persist-credentials: false
           token: ${{ secrets.ORACLE_INTEL_READ_TOKEN || github.token }}

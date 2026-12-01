@@ -45,9 +45,17 @@ SELECT count(*) AS decisions, max(ts_received_ns) AS latest_ts_received_ns,
        )) AS latest_current_ts_received_ns
 FROM intel_shadow.decisions
 """
+# The arrival metrics above include audit dispositions. Report a current
+# decision identity, not a late audit row or a lower revision whose receipt
+# time happens to be newer (e.g. two consumers racing for the same id).
 _LATEST_DECISION_SQL = """
-SELECT d.signal_id::text AS signal_id, revision FROM intel_shadow.decisions AS d
-ORDER BY ts_received_ns DESC, d.signal_id, revision DESC LIMIT 1
+SELECT d.signal_id::text AS signal_id, d.revision FROM intel_shadow.decisions AS d
+WHERE d.action <> 'IGNORED_STALE_REVISION'
+  AND NOT EXISTS (
+      SELECT 1 FROM intel_shadow.decisions AS newer
+      WHERE newer.signal_id = d.signal_id AND newer.revision > d.revision
+  )
+ORDER BY d.ts_received_ns DESC, d.signal_id, d.revision DESC LIMIT 1
 """
 _QUARANTINE_HEALTH_SQL = """
 SELECT count(*) AS count, max(ts_received_ns) AS latest_ts_received_ns

@@ -75,10 +75,15 @@ class FakeReader:
     async def fetchrow(self, query: str, *args: int) -> dict[str, Any] | None:
         self._record(query, args)
         if "LIMIT 1" in query:
-            if not self.decisions:
-                return None
-            row = self._newest_first()[0]
-            return {key: row[key] for key in ("signal_id", "revision")}
+            assert "WHERE d.action <> 'IGNORED_STALE_REVISION'" in query
+            assert "newer.revision > d.revision" in query
+            for row in self._newest_first():
+                if row["action"] != "IGNORED_STALE_REVISION" and not any(
+                    other["signal_id"] == row["signal_id"] and other["revision"] > row["revision"]
+                    for other in self.decisions
+                ):
+                    return {key: row[key] for key in ("signal_id", "revision")}
+            return None
         if "FROM intel_shadow.quarantine" in query:
             return {
                 "count": len(self.quarantine),
@@ -402,9 +407,8 @@ async def test_health_uses_observed_age_not_a_new_stale_revision(
     assert health["intel_shadow"]["latest_current_age_s"] == (
         current_age if current_age >= 0 else None
     )
-    newest = max(conn.decisions, key=lambda decision: decision["ts_received_ns"])
-    assert health["intel_shadow"]["latest_signal_id"] == newest["signal_id"]
-    assert health["intel_shadow"]["latest_revision"] == newest["revision"]
+    assert health["intel_shadow"]["latest_signal_id"] == conn.decisions[0]["signal_id"]
+    assert health["intel_shadow"]["latest_revision"] == 2
     assert health["intel_shadow"]["quarantine"]["age_s"] == quarantine_age
     assert "payload_head" not in repr(conn.queries)
 
