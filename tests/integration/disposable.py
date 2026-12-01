@@ -10,7 +10,7 @@ _ROLES = {
     "ORACLE_TEST_PAPER_DSN": "oracle_paper_writer",
     "ORACLE_TEST_MIGRATION_DSN": "oracle_migrator",
     "ORACLE_TEST_READER_DSN": "oracle_reader",
-    "ORACLE_TEST_INTEL_DSN": "oracle_intel_writer",
+    "ORACLE_TEST_INTEL_DSN": "oracle_intel_shadow_writer",
 }
 
 

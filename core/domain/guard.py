@@ -8,9 +8,12 @@ that all required credentials are present.
 from __future__ import annotations
 
 import os
+import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
 
 from core.domain.mode import MODE_ENV_PREFIX, VALID_TRANSITIONS, OracleMode, can_transition
-from core.domain.promotion_manifest import PromotionApproval, PromotionContext, PromotionManifest
+from core.domain.promotion_manifest import PromotionApproval, PromotionManifest, measure_runtime
 
 # ── Error codes ──────────────────────────────────────────────────────
 
@@ -23,6 +26,7 @@ PROMOTION_MISMATCH = "PROMOTION_MISMATCH"
 PROMOTION_DISABLED = "PROMOTION_DISABLED"
 
 _FROZEN_MODES = frozenset({OracleMode.SHADOW, OracleMode.EVALUATION, OracleMode.FUNDED})
+_RUNTIME_ROOT = Path(__file__).resolve().parents[2]
 
 
 class ModeGuardError(RuntimeError):
@@ -47,8 +51,8 @@ def guard(
     env: dict[str, str] | None = None,
     previous_mode: OracleMode | None = None,
     manifest: PromotionManifest | None = None,
-    observed: PromotionContext | None = None,
     approval: PromotionApproval | None = None,
+    runtime_root: Path = _RUNTIME_ROOT,
 ) -> None:
     """Startup guard for Oracle mode.
 
@@ -57,8 +61,8 @@ def guard(
         env: Environment variables (defaults to ``os.environ``).
         previous_mode: If set, verifies that the mode transition is valid.
         manifest: Claimed evidence and configuration of the promotion.
-        observed: Independently measured fingerprint of the current environment.
         approval: Independently trusted review, never derived from the manifest.
+        runtime_root: Checkout containing the executable. No caller-supplied fingerprint.
 
     Raises:
         ModeGuardError: If the mode guard rejects startup.
@@ -100,19 +104,20 @@ def guard(
     if mode in _FROZEN_MODES:
         if manifest is None:
             raise ModeGuardError("A promotion manifest is required", PROMOTION_MANIFEST_REQUIRED)
-        if approval is None or not approval.approves(manifest):
+        now = datetime.now(UTC)
+        if approval is None or not approval.approves(manifest, at=now):
             raise ModeGuardError("No matching independent approval", PROMOTION_UNAPPROVED)
-        if (
-            observed is None
-            or observed.mode is not mode
-            or observed.account_id != env.get(f"{prefix}ACCOUNT_ID")
-            or not manifest.matches(observed)
-        ):
+        try:
+            observed = measure_runtime(runtime_root, mode, env)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+            # Git/validation errors may carry paths or input; don't disclose them.
+            raise ModeGuardError("Cannot measure promotion runtime", PROMOTION_MISMATCH) from None
+        if not manifest.time_window.contains(now) or not manifest.matches(observed):
             raise ModeGuardError(
                 "Manifest does not match the current environment", PROMOTION_MISMATCH
             )
         # Independent lockdown, not an environment option or a manifest attribute.
-        raise ModeGuardError("Trading promotion is disabled in Oracle Lean v2", PROMOTION_DISABLED)
+        raise ModeGuardError("Trading promotion is disabled", PROMOTION_DISABLED)
 
     # 3. Check required env vars
     missing: list[str] = []

@@ -19,8 +19,12 @@ import asyncpg
 
 from core.domain.broker import BrokerFill
 
-PAPER_SCHEMA_VERSION = 2
-_PAPER_MIGRATION = "002_paper_execution_state.sql"
+PROMOTION_SCHEMA_VERSION = 4
+PROMOTION_MIGRATION = "004_promotion_rollback_state.sql"
+_PAPER_MIGRATIONS = {
+    2: "002_paper_execution_state.sql",
+    PROMOTION_SCHEMA_VERSION: PROMOTION_MIGRATION,
+}
 _QUANTUM = Decimal("0.00000001")
 _ZERO = Decimal(0)
 _NUMERIC_LIMIT = Decimal("1000000000000")
@@ -64,10 +68,16 @@ class PaperExecutionRepository:
 
     @classmethod
     async def create(
-        cls, *, dsn: str, account_id: str, readonly: bool = False, require_reader_role: bool = False
+        cls,
+        *,
+        dsn: str,
+        account_id: str,
+        readonly: bool = False,
+        require_reader_role: bool = False,
+        rollout_only: bool = False,
     ) -> PaperExecutionRepository:
-        if require_reader_role and not readonly:
-            raise ValueError("Reader role validation requires a read-only repository")
+        if (require_reader_role and not readonly) or (rollout_only and readonly):
+            raise ValueError("Inconsistent paper repository role")
         try:
             parsed_id = UUID(account_id)
         except ValueError as exc:
@@ -79,16 +89,14 @@ class PaperExecutionRepository:
         started = False
         try:
             async with pool.acquire(timeout=5) as conn:
-                if not await conn.fetchval(
-                    "SELECT EXISTS (SELECT 1 FROM schema_migrations "
-                    "WHERE version=$1 AND filename=$2)",
-                    PAPER_SCHEMA_VERSION,
-                    _PAPER_MIGRATION,
-                ):
-                    raise PaperStateError("Apply the paper PostgreSQL migration before starting")
+                await check_paper_schema(conn)
                 if require_reader_role:
                     await _check_reader_role(conn)
-            await repository.recover()
+            if rollout_only:
+                async with repository.rollout_transaction():
+                    pass  # Recovery must be able to persist PAUSED even if the ledger is dirty.
+            else:
+                await repository.recover()
             started = True
             return repository
         finally:
@@ -101,8 +109,34 @@ class PaperExecutionRepository:
     @asynccontextmanager
     async def account_transaction(self) -> AsyncIterator[PaperAccountTransaction]:
         """Lock writers by account and give readers a consistent read-only snapshot."""
+        async with self._locked_account() as (_, tx):
+            await tx.reconcile()
+            yield tx
+
+    @asynccontextmanager
+    async def rollout_transaction(
+        self,
+    ) -> AsyncIterator[tuple[asyncpg.Connection, PaperAccountTransaction, asyncpg.Record]]:
+        """Lock an explicitly provisioned rollout without implicitly healing ledger drift."""
+        if self._readonly:
+            raise PaperStateError("Rollout transactions require a writer")
+        async with self._locked_account() as (conn, ledger):
+            state = await conn.fetchrow(
+                "SELECT * FROM public.promotion_rollout_state WHERE account_id=$1 FOR UPDATE",
+                self.account_id,
+            )
+            if state is None:
+                raise PaperStateError("Rollout account must be provisioned by the migration owner")
+            yield conn, ledger, state
+
+    @asynccontextmanager
+    async def _locked_account(
+        self,
+    ) -> AsyncIterator[tuple[asyncpg.Connection, PaperAccountTransaction]]:
+        # Rollout uses the same account lock, even when the ledger is dirty: it
+        # must be able to commit PAUSED without a ledger-mutating transaction.
         sql = """SELECT initial_balance, current_balance, updated_at
-                 FROM accounts WHERE account_id=$1 AND account_type='paper'
+                 FROM public.accounts WHERE account_id=$1 AND account_type='paper'
                  AND mode='paper' AND status='active' AND currency='USD'"""
         if not self._readonly:
             sql += " FOR UPDATE"
@@ -116,14 +150,24 @@ class PaperExecutionRepository:
             account = await conn.fetchrow(sql, self.account_id)
             if account is None:
                 raise PaperStateError("An active USD paper account must be provisioned explicitly")
-            tx = PaperAccountTransaction(conn, self.account_id, account)
-            await tx.reconcile()
-            yield tx
+            yield conn, PaperAccountTransaction(conn, self.account_id, account)
 
     async def recover(self) -> PaperAccountState:
         """Check persisted state at startup or on demand; never resubmit an order."""
         async with self.account_transaction() as tx:
             return await tx.state()
+
+
+async def check_paper_schema(conn: asyncpg.Connection) -> None:
+    count = await conn.fetchval(
+        """SELECT count(*) FROM public.schema_migrations m
+           JOIN unnest($1::int[], $2::text[]) AS r(version, filename)
+               USING (version, filename)""",
+        list(_PAPER_MIGRATIONS),
+        list(_PAPER_MIGRATIONS.values()),
+    )
+    if count != len(_PAPER_MIGRATIONS):
+        raise PaperStateError("Apply the paper PostgreSQL migrations before starting")
 
 
 async def _check_reader_role(conn: asyncpg.Connection) -> None:
@@ -143,6 +187,8 @@ async def _check_reader_role(conn: asyncpg.Connection) -> None:
             "outbox",
             "paper_cash_entries",
             "schema_migrations",
+            "promotion_rollout_state",
+            "inflight_orders",
         ],
     )
     if can_write is not False:
@@ -289,8 +335,14 @@ class PaperAccountTransaction:
         strategy_id: str,
         source: str,
         fill: BrokerFill,
+        _reconciled_at: datetime | None = None,
     ) -> PaperRecordedExecution:
-        """Write all effects; any failure rolls back the containing transaction."""
+        """Append a full fill; failure rolls back the containing transaction."""
+        if _reconciled_at is None and await self._conn.fetchval(
+            "SELECT EXISTS (SELECT 1 FROM public.promotion_rollout_state WHERE account_id=$1)",
+            self._account_id,
+        ):
+            raise PaperStateError("PAPER v1 cannot write a rollout-managed account")
         qty, price, commission = fill.quantity, fill.price, fill.commission
         if (
             side not in {"buy", "sell"}
@@ -339,11 +391,12 @@ class PaperAccountTransaction:
                 order_id,account_id,client_order_id,broker_order_id,instrument_id,side,
                 order_type,quantity,filled_quantity,avg_fill_price,status,source,strategy_id,
                 submitted_at,filled_at,paper_request_hash
-            ) VALUES ($1,$2,$3,$4,$5,$6,'market',$7,$7,$8,'filled',$9,$10,now(),now(),$11)""",
+            ) VALUES ($1,$2,$3,$4,$5,$6,'market',$7,$7,$8,'filled',$9,$10,now(),
+                      coalesce($12,now()),$11)""",
             order_id,
             account,
             client_order_id,
-            f"paper:{order_id}",
+            f"paper:{order_id}" if _reconciled_at is None else fill.broker_order_id,
             instrument_id,
             side,
             qty,
@@ -351,12 +404,13 @@ class PaperAccountTransaction:
             source,
             strategy_id or None,
             request_hash,
+            _reconciled_at,
         )
         fill_id = UUID(fill.fill_id)
         await conn.execute(
             """INSERT INTO fills (fill_id,order_id,account_id,broker_fill_id,quantity,
-                                  price,commission,realized_pnl,idempotency_key)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)""",
+                                  price,commission,realized_pnl,idempotency_key,fill_time)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,coalesce($10,now()))""",
             fill_id,
             order_id,
             account,
@@ -366,6 +420,7 @@ class PaperAccountTransaction:
             commission,
             realized,
             client_order_id,
+            _reconciled_at,
         )
         await conn.execute(
             """INSERT INTO paper_cash_entries(fill_id,account_id,component,amount)
@@ -375,12 +430,16 @@ class PaperAccountTransaction:
             notional if selling else -notional,
             -commission,
         )
-        await conn.execute(
+        updated = await conn.fetchrow(
             """UPDATE accounts SET current_balance=current_balance+$2,updated_at=now(),
-                                  version=version+1 WHERE account_id=$1""",
+                                  version=version+1 WHERE account_id=$1
+               RETURNING initial_balance,current_balance,updated_at""",
             account,
             cash_delta,
         )
+        if updated is None:
+            raise PaperStateError("Locked paper account disappeared")
+        self._account = updated
         if new_qty == 0:
             await conn.execute(
                 "DELETE FROM positions WHERE account_id=$1 AND instrument_id=$2",
@@ -425,12 +484,7 @@ async def create_paper_account(*, dsn: str, account_id: str, initial_balance: De
         raise ValueError("initial_balance must be positive and fit NUMERIC(20,8)")
     conn = await asyncpg.connect(dsn=dsn, timeout=5, command_timeout=5)
     try:
-        if not await conn.fetchval(
-            "SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version=$1 AND filename=$2)",
-            PAPER_SCHEMA_VERSION,
-            _PAPER_MIGRATION,
-        ):
-            raise PaperStateError("Apply the paper PostgreSQL migration before creating an account")
+        await check_paper_schema(conn)
         await conn.execute(
             """INSERT INTO accounts(account_id,account_type,mode,initial_balance,current_balance)
                VALUES ($1,'paper','paper',$2,$2)""",

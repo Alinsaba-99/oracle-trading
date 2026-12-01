@@ -71,7 +71,7 @@ printf '$ ORACLE_TEST_PAPER_DSN=<disposable> uv run --frozen pytest '; printf '%
 status=0
 isolated ORACLE_TEST_RUN_ID="$run_id" ORACLE_TEST_PAPER_DSN="$(dsn oracle_paper_writer)" \
     ORACLE_TEST_MIGRATION_DSN="$migration_dsn" ORACLE_TEST_READER_DSN="$(dsn oracle_reader)" \
-    ORACLE_TEST_INTEL_DSN="$(dsn oracle_intel_writer)" \
+    ORACLE_TEST_INTEL_DSN="$(dsn oracle_intel_shadow_writer)" \
     ORACLE_TEST_NATS_URL="nats://$password@127.0.0.1:$js_port" \
     uv run --frozen pytest "${selection[@]}" -o junit_family=xunit1 --junitxml "$scratch/results.xml" || status=$?
 if [[ -n ${ORACLE_TEST_JUNIT:-} && -f $scratch/results.xml ]]; then

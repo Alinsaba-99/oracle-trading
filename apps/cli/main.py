@@ -31,6 +31,12 @@ def main() -> None:
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
+    manifest_parser = subparsers.add_parser("manifest", help="Read-only promotion evidence")
+    manifest_sub = manifest_parser.add_subparsers(dest="manifest_action", required=True)
+    verify = manifest_sub.add_parser("verify", help="Verify canonical manifest JSON")
+    verify.add_argument("--manifest", required=True, help="Path to the sealed manifest JSON")
+    verify.add_argument("--runtime", action="store_true", help="Also compare measured runtime")
+
     # config validate
     config_parser = subparsers.add_parser("config", help="Configuration management")
     config_sub = config_parser.add_subparsers(dest="config_action")
@@ -202,7 +208,11 @@ def main() -> None:
         print(f"oracle v{ver}")
         sys.exit(0)
 
-    if args.command == "config":
+    if args.command == "manifest":
+        from apps.cli.manifest_commands import handle_manifest_verify
+
+        sys.exit(handle_manifest_verify(args))
+    elif args.command == "config":
         _handle_config(args)
     elif args.command == "nats":
         _handle_nats(args)

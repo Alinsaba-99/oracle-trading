@@ -1,14 +1,15 @@
-"""Promotion is independently checked and remains hard-disabled."""
+"""Promotion is independently measured and remains hard-disabled."""
 
 from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
+from apps.cli.main import main
 from core.domain.guard import (
     MODE_MISMATCH,
     PROMOTION_DISABLED,
@@ -18,145 +19,124 @@ from core.domain.guard import (
     ModeGuardError,
     guard,
 )
-from core.domain.mode import OracleMode, mode_env_var
-from core.domain.promotion_manifest import PromotionApproval, PromotionContext, PromotionManifest
+from core.domain.mode import OracleMode
+from core.domain.promotion_manifest import PromotionManifest
+from tests.fixtures.promotion import approval, fixture_checkout, make_manifest
 
 
-def _document(mode: OracleMode = OracleMode.SHADOW) -> dict[str, Any]:
-    return {
-        "git_commit": "a" * 40,
-        "uv_lock_sha256": "b" * 64,
-        "dataset_pins": [
-            {"dataset": "Z", "sha256": "c" * 64},
-            {"dataset": "A", "sha256": "d" * 64},
-        ],
-        "policy_version_sha256": "e" * 64,
-        "mode": mode,
-        "account_id": "account-fixture",
-        "instruments": ["SPY", "QQQ"],
-        "risk_limits": [{"name": "size", "value": "2.00"}, {"name": "max_loss", "value": "3"}],
-        "approved_by": "independent fixture reviewer",
-        "approved_at": "2025-10-03T12:00:00Z",
-        "evidence_artifacts": [
-            {"criterion": "AC-08", "sha256": "f" * 64},
-            {"criterion": "AC-01", "sha256": "0" * 64},
-        ],
-    }
-
-
-def _approval(manifest: PromotionManifest, **overrides: Any) -> PromotionApproval:
-    return PromotionApproval.model_validate(
-        {
-            "status": "APPROVED",
-            "manifest_sha256": manifest.compute_digest(),
-            "approved_by": manifest.approved_by,
-            "approved_at": manifest.approved_at,
-            **overrides,
-        }
-    )
-
-
-def test_manifest_is_deeply_frozen_and_canonical() -> None:
-    payload = _document()
-    manifest = PromotionManifest.model_validate(payload)
+def test_manifest_is_deeply_frozen_and_canonical(tmp_path: Path) -> None:
+    fixture_checkout(tmp_path)
+    _, _, manifest = make_manifest(tmp_path, mode=OracleMode.SHADOW)
+    payload = manifest.model_dump(mode="json")
     alternate = dict(reversed(list(payload.items())))
-    for key in ("dataset_pins", "instruments", "risk_limits", "evidence_artifacts"):
-        alternate[key] = list(reversed(payload[key]))
-    alternate["risk_limits"][1] = {"value": "2.0", "name": "size"}
-    alternate["approved_at"] = "2025-10-03T07:00:00-05:00"
+    for key in ("dataset_pins", "exposure_limits", "evidence_artifacts"):
+        alternate[key] = dict(reversed(list(payload[key].items())))
+    alternate["instruments"] = list(reversed(payload["instruments"]))
+    alternate["exposure_limits"]["max_order_quantity"] = "5.00"
     again = PromotionManifest.model_validate_json(json.dumps(alternate))
-    assert again == manifest and again.compute_digest() == manifest.compute_digest()
-    assert len(manifest.compute_digest()) == 64
-    assert (
-        len(
-            {
-                manifest.compute_digest(),
-                manifest.model_copy(update={"account_id": "other"}).compute_digest(),
-            }
-        )
-        == 2
-    )
-    with pytest.raises(ValidationError, match="frozen"):
-        manifest.dataset_pins[0].sha256 = "0" * 64
+    assert again == manifest and again.manifest_digest == manifest.compute_digest()
+    with pytest.raises(TypeError):
+        manifest.dataset_pins["fixtures/data.txt"] = "0" * 64
+    with pytest.raises(TypeError):
+        manifest.evidence_artifacts["AC-09"] = "0" * 64
     with pytest.raises(ValidationError, match="frozen"):
         manifest.mode = OracleMode.FUNDED
     with pytest.raises(ValidationError, match="extra_forbidden"):
         PromotionManifest.model_validate({**payload, "approved": True})
+    with pytest.raises(ValidationError, match="canonical content"):
+        PromotionManifest.model_validate({**payload, "account_id": "other"})
+    with pytest.raises(ValidationError):
+        PromotionManifest.model_validate(
+            {**payload, "rollback_plan": {**payload["rollback_plan"], "on_dirty": "RESUME"}}
+        )
 
 
 @pytest.mark.parametrize("mode", [OracleMode.SHADOW, OracleMode.EVALUATION, OracleMode.FUNDED])
-def test_valid_manifest_and_independent_approval_do_not_enable_trading(mode: OracleMode) -> None:
-    payload = _document(mode)
-    manifest = PromotionManifest.model_validate(payload)
-    observed = PromotionContext.model_validate(
-        {key: payload[key] for key in PromotionContext.model_fields}
-    )
-    env = {
-        "ORACLE_MODE": mode.value,
-        mode_env_var(mode, "ACCOUNT_ID"): "account-fixture",
-        mode_env_var(mode, "API_KEY"): "fixture",
-        mode_env_var(mode, "BROKER_TOKEN"): "fixture",
-    }
+def test_valid_manifest_and_independent_approval_do_not_enable_trading(
+    mode: OracleMode, tmp_path: Path
+) -> None:
+    fixture_checkout(tmp_path)
+    env, _, manifest = make_manifest(tmp_path, mode=mode)
     for code, extra in (
         (PROMOTION_MANIFEST_REQUIRED, {}),
+        (PROMOTION_UNAPPROVED, {"manifest": manifest}),
         (
             PROMOTION_UNAPPROVED,
-            {"manifest": manifest, "observed": observed},
-        ),  # self-hash isn't approval
-        (
-            PROMOTION_UNAPPROVED,
-            {"manifest": manifest, "approval": _approval(manifest, status="REJECTED")},
+            {"manifest": manifest, "approval": approval(manifest, status="REJECTED")},
         ),
         (
             PROMOTION_UNAPPROVED,
-            {"manifest": manifest, "approval": _approval(manifest, manifest_sha256="0" * 64)},
+            {"manifest": manifest, "approval": approval(manifest, manifest_sha256="0" * 64)},
         ),
-        (PROMOTION_MISMATCH, {"manifest": manifest, "approval": _approval(manifest)}),
-        (
-            PROMOTION_DISABLED,
-            {"manifest": manifest, "approval": _approval(manifest), "observed": observed},
-        ),
+        (PROMOTION_DISABLED, {"manifest": manifest, "approval": approval(manifest)}),
     ):
         with pytest.raises(ModeGuardError) as caught:
-            guard(mode, env=env, **extra)
+            guard(mode, env=env, runtime_root=tmp_path, **extra)
         assert caught.value.args[-1] == code
 
 
 @pytest.mark.parametrize(
-    "field,value",
+    "key,value",
     [
-        ("git_commit", "0" * 40),
-        ("policy_version_sha256", "0" * 64),
-        ("uv_lock_sha256", "0" * 64),
-        ("dataset_pins", [{"dataset": "Z", "sha256": "0" * 64}]),
-        ("mode", OracleMode.EVALUATION),
-        ("risk_limits", [{"name": "size", "value": "5"}]),
-        ("instruments", ["NVDA"]),
-        ("account_id", "other-account"),
+        ("BROKER", "other"),
+        ("EXPOSURE_LIMITS", '{"max_order_quantity":"6"}'),
+        ("STRATEGY_ID", "other"),
+        ("INSTRUMENTS", '["NVDA"]'),
+        ("TIME_WINDOW", '{"starts_at":"2025-10-03T12:00:00Z","ends_at":"2099-10-03T12:00:00Z"}'),
+        ("DATASET_PATHS", '[".env"]'),
     ],
 )
-def test_mismatch_is_fail_closed(field: str, value: object) -> None:
-    payload = _document()
-    manifest = PromotionManifest.model_validate(payload)
-    observed = PromotionContext.model_validate(
-        {**{key: payload[key] for key in PromotionContext.model_fields}, field: value}
-    )
+def test_runtime_settings_are_not_manifest_claims(tmp_path: Path, key: str, value: str) -> None:
+    fixture_checkout(tmp_path)
+    env, _, manifest = make_manifest(tmp_path, mode=OracleMode.SHADOW)
+    env[f"ORACLE_SHADOW_{key}"] = value
     with pytest.raises(ModeGuardError) as caught:
         guard(
             OracleMode.SHADOW,
-            env={"ORACLE_MODE": "shadow", "ORACLE_SHADOW_ACCOUNT_ID": "account-fixture"},
+            env=env,
+            runtime_root=tmp_path,
             manifest=manifest,
-            observed=observed,
-            approval=_approval(manifest),
+            approval=approval(manifest),
         )
     assert caught.value.args[-1] == PROMOTION_MISMATCH
 
 
-def test_future_approval_and_unrecognized_live_are_rejected() -> None:
-    m = PromotionManifest.model_validate(
-        {**_document(), "approved_at": datetime.now(UTC) + timedelta(days=1)}
+def test_future_approval_and_unrecognized_live_are_rejected(tmp_path: Path) -> None:
+    fixture_checkout(tmp_path)
+    _, _, manifest = make_manifest(tmp_path, mode=OracleMode.SHADOW)
+    future = PromotionManifest.model_validate(
+        {
+            **manifest.model_dump(exclude={"manifest_digest"}),
+            "approved_at": datetime.now(UTC) + timedelta(days=1),
+        }
     )
-    assert not _approval(m).approves(m)
+    assert not approval(future).approves(future)
     with pytest.raises(ModeGuardError) as caught:
         guard(OracleMode.RESEARCH, env={"ORACLE_MODE": "LIVE"})
     assert caught.value.args[-1] == MODE_MISMATCH
+
+
+def test_cli_verifies_seal_but_never_authorizes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture_checkout(tmp_path)
+    _, _, manifest = make_manifest(tmp_path, mode=OracleMode.PAPER)
+    path = tmp_path / "manifest.json"
+    path.write_text(manifest.model_dump_json(), encoding="utf-8")
+    monkeypatch.setenv("ORACLE_MODE", "research")
+    monkeypatch.setattr("sys.argv", ["oracle", "manifest", "verify", "--manifest", str(path)])
+    with pytest.raises(SystemExit) as done:
+        main()
+    assert done.value.code == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["canonical_integrity"] is True
+    assert result["authorization"] == "NOT_CHECKED__NO_STARTUP_PERMISSION"
+    payload = manifest.model_dump(mode="json")
+    path.write_text(json.dumps({**payload, "git_commit": "0" * 40}), encoding="utf-8")
+    with pytest.raises(SystemExit) as rejected:
+        main()
+    assert rejected.value.code == 1
+    path.write_text('{"account_id":"duplicate",' + manifest.model_dump_json()[1:], encoding="utf-8")
+    with pytest.raises(SystemExit) as duplicate:
+        main()
+    assert duplicate.value.code == 1

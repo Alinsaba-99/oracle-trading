@@ -10,6 +10,7 @@ from pathlib import Path
 import asyncpg
 
 from core.config.storage import PostgresDsn, find_dsn
+from core.paper_execution_repository import PROMOTION_MIGRATION, PROMOTION_SCHEMA_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_SCHEMA = ROOT / "db" / "schema.sql"
@@ -27,6 +28,8 @@ def _steps() -> dict[int, Path]:
         if not number.isdecimal() or int(number) != max(paths) + 1:
             raise MigrationError("Migration filenames must be consecutively numbered")
         paths[int(number)] = path
+    if paths.get(PROMOTION_SCHEMA_VERSION) != MIGRATIONS / PROMOTION_MIGRATION:
+        raise MigrationError("The AC-09 additive rollout migration is required")
     return paths
 
 
