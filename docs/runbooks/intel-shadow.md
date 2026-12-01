@@ -64,11 +64,29 @@ with the `research` extra and the reader identity. Use explicit receipt bounds w
 `--since-ns` / `--as-of-ns` for a frozen cohort. The Parquet price input includes
 independent ticker, effective epoch ns (`ts_ns`), price, feed, venue, venue track,
 calendar, session, availability epoch ns, finality, and synthetic/executable flags.
-Legacy Yahoo `Date`/`Close` labels alone cannot supply those facts. The default output
-is `logs/intel_shadow/markout-report.json`; the API and dashboard consume that
-precomputed report. The row's scalar provenance is for t0; the `t0` and `tn` objects
-retain the exact provenance at each endpoint. `total_measured` counts rows across
-both views, not distinct signals or trades.
+The canonical columns are `ticker`, `ts_ns`, `price`, `feed`, `venue`,
+`venue_track`, `calendar`, `session`, `availability_ns`, `bar_final`, `synthetic`,
+and `executable`. Legacy `Date`/`Close` files or incomplete schemas cannot supply
+these facts; they are never upgraded by inference.
+
+`uv run --frozen python scripts/backfill_intel_intraday_yfinance.py` writes new
+per-ticker/interval files under `data/ohlcv_intraday/pit-v1/`. Pick the relevant
+Parquet file (or combine one resolution into a single PIT dataset for a basket).
+It requests unadjusted Yahoo closes, calculates effective UTC close from the
+intraday open label, and uses the sibling's covered US equity calendar with an
+explicit extended-hours policy; supported crypto spot data is `CRYPTO_SPOT`, not a
+proxy for `CRYPTO_PERP`. The venue denotes a Yahoo aggregate, not a verified
+exchange quote. Availability is no earlier than actual fetch completion; the
+first final observed price is preserved on refresh. This means a late historical
+fetch usually cannot meet the max-lag windows and is **not** backdated into a
+measure. Yahoo OHLCV always sets `synthetic=False` and **`executable=False`**;
+it cannot produce an executable measurement. No remote Yahoo data is needed for
+the fixture test; that test is not an independent market result.
+
+The default output is `logs/intel_shadow/markout-report.json`; the API and
+dashboard consume that precomputed report. The row's scalar provenance is for t0;
+the `t0` and `tn` objects retain both endpoint observations. `total_measured` counts
+rows across both views, not distinct signals or trades.
 For a zero-observation cell, the mean and hit rate are `null`. A missing producer
 population leaves upstream funnel counts unknown. The observed basket is not proof
 of point-in-time membership, corporate-action coverage or absence of survivorship

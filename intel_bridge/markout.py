@@ -24,6 +24,7 @@ from intel_contracts import SESSION_STATES, ShockSignal
 from intel_contracts.vocab import NS_PER_DAY, NS_PER_HOUR, NS_PER_MIN
 
 from .gate import AdvisoryAction, AdvisoryAssetView, ConfluenceStatus
+from .price_provenance import YAHOO_INTRADAY_FEED
 
 DEFAULT_REPORT_PATH = "logs/intel_shadow/markout-report.json"
 SURVIVORSHIP_BIAS_STATUS: Final = "UNVERIFIED_OBSERVED_BASKET_ONLY"
@@ -376,6 +377,7 @@ class _PriceIndex:
     points: dict[str, list[PricePoint]]
     stamps: dict[str, list[int]]
     unknown_effective_time: set[str]
+    yahoo_only: set[str]
 
     @classmethod
     def build(cls, prices: Iterable[PricePoint]) -> _PriceIndex:
@@ -409,6 +411,11 @@ class _PriceIndex:
             points,
             {ticker: [stamp(p) for p in data] for ticker, data in points.items()},
             unknown_effective_time,
+            {
+                ticker
+                for ticker, data in points.items()
+                if all((p.feed or "").casefold() == YAHOO_INTRADAY_FEED for p in data)
+            },
         )
 
     def select(
@@ -425,6 +432,11 @@ class _PriceIndex:
     ) -> Endpoint:
         stamps = self.stamps.get(asset.ticker, [])
         start = (bisect_right if opportunity else bisect_left)(stamps, target_ns)
+        data = self.points.get(asset.ticker, [])
+        if opportunity and asset.ticker in self.yahoo_only:
+            # A bar-only feed cannot supply t0 even if its lag and flags qualify.
+            point = data[start] if start < len(data) else None
+            return Endpoint(target_ns, max_lag_ns, point, "non_executable_price_feed")
         if not stamps or start == len(stamps):
             reason = (
                 "missing_price_effective_time"
@@ -432,7 +444,6 @@ class _PriceIndex:
                 else f"missing_{endpoint}_price"
             )
             return Endpoint(target_ns, max_lag_ns, reason=reason)
-        data = self.points[asset.ticker]
         deadline = target_ns + max_lag_ns
         end = bisect_right(stamps, deadline, lo=start)
         first_failure: Endpoint | None = None
@@ -474,6 +485,8 @@ def _price_failure(
     expires_at_ns: int | None,
     anchor: PricePoint | None,
 ) -> str | None:
+    if opportunity and (point.feed or "").casefold() == YAHOO_INTRADAY_FEED:
+        return "non_executable_price_feed"
     if point.disqualification is not None:
         return point.disqualification
     if point.synthetic is True:

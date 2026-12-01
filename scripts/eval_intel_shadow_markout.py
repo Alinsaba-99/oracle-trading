@@ -21,7 +21,6 @@ from tempfile import NamedTemporaryFile
 from typing import Literal, TypedDict
 from uuid import UUID
 
-import msgspec
 from intel_contracts.vocab import TICKER_PATTERN, VENUE_TRACKS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +40,7 @@ from intel_bridge.markout import (  # noqa: E402
     SignalIdentity,
     evaluate_markouts,
 )
+from intel_bridge.price_provenance import read_prices  # noqa: E402
 
 _MAX_BIGINT = 2**63 - 1
 _LEGACY_RESOLUTIONS = ("1m", "5m", "15m", "1h", "4h", "1d")
@@ -172,20 +172,25 @@ def load_legacy_decisions(path: Path) -> tuple[list[MarkoutDecision], int, int]:
 
 
 def load_price_points(path: Path, tickers: set[str]) -> list[PricePoint]:
-    """Read local typed observations; filenames and old Date columns are not clocks."""
-    from pyarrow.parquet import ParquetFile
-
-    points: list[PricePoint] = []
-    with path.open("rb") as handle:
-        parquet = ParquetFile(handle)
-        if not {"ticker", "ts_ns", "price"} <= set(parquet.schema_arrow.names):
-            raise ValueError("Independent prices require ticker, ts_ns, and price columns")
-        for batch in parquet.iter_batches():
-            for row in batch.to_pylist():
-                ticker = row["ticker"]
-                if isinstance(ticker, str) and ticker in tickers:
-                    points.append(msgspec.convert(row, type=PricePoint, strict=True))
-    return points
+    """Read canonical PIT prices; never infer effective time or provenance from a label."""
+    return [
+        PricePoint(
+            ticker=row.ticker,
+            ts_ns=row.ts_ns,
+            price=row.price,
+            feed=row.feed,
+            venue=row.venue,
+            venue_track=row.venue_track,
+            calendar=row.calendar,
+            session_state=row.session,
+            available_at_ns=row.availability_ns,
+            is_final=row.bar_final,
+            synthetic=row.synthetic,
+            executable=row.executable,
+        )
+        for row in read_prices(path)
+        if row.ticker in tickers
+    ]
 
 
 def load_legacy_ohlcv(ohlcv_dir: Path, tickers: Iterable[str]) -> list[PricePoint]:

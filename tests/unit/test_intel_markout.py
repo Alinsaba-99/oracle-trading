@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock
 
 import asyncpg
+import polars as pl
 import pytest
 from intel_contracts import ShockSignal, canonical_bytes
 from msgspec.structs import replace as replace_wire
@@ -30,6 +32,8 @@ from intel_bridge.markout import (
     evaluate_markouts,
     summarize_markouts,
 )
+from intel_bridge.price_provenance import PriceObservation, write_prices
+from scripts import backfill_intel_intraday_yfinance as backfill
 from scripts import eval_intel_shadow_markout as cli
 from tests.unit.test_intel_bridge import fixture_payload, make_signal_at
 from tests.unit.test_intel_shadow_runner import FakeJetStream, FakeMessage, FakePool, make_runner
@@ -88,6 +92,99 @@ def _views(
     study, executable = compute_markouts(decision, points, horizons=(HORIZON,), policy=policy)
     assert (study.view, executable.view) == (MarkoutView.STUDY, MarkoutView.EXECUTABLE)
     return study, executable
+
+
+async def test_yahoo_pit_refresh_is_measured_in_study_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, record_property: pytest.RecordProperty
+) -> None:
+    d = _decision()
+    assert d.published_ns and d.decision_time_ns
+    # A deterministic source fixture, not financial market evidence. It sends
+    # the bar *opens* from the provider. Observe each endpoint close promptly.
+    base_ns = (d.published_ns // MIN + 1) * MIN
+    base = datetime.fromtimestamp(base_ns // 1_000_000_000, tz=UTC)
+    batches = iter(
+        [
+            pl.DataFrame({"Datetime": [base - timedelta(minutes=1)], "close": [100.0]}),
+            pl.DataFrame({"Datetime": [base + timedelta(minutes=14)], "close": [102.0]}),
+        ]
+    )
+    clocks = iter([base_ns + 1, base_ns + M15 + 1])
+
+    class FixtureSource:
+        async def fetch_history(self, ticker: str, **kwargs: object) -> pl.DataFrame:
+            assert ticker == d.assets[0].ticker and kwargs["auto_adjust"] is False
+            return next(batches)
+
+    monkeypatch.setattr(backfill, "yfinanceSource", FixtureSource)
+    ticker = d.assets[0].ticker
+    for _ in range(2):
+        result = await backfill.refresh([ticker], ["1m"], tmp_path, "5d", clock_ns=clocks.__next__)
+        assert result["ok"] is True
+    points = cli.load_price_points(tmp_path / f"{ticker}_1m.parquet", {ticker})
+    report = evaluate_markouts([d], points, durable_input=True, horizons=(HORIZON,))
+    study, executable = (report[view] for view in ("study", "executable"))
+    assert report["status"] == "study_only" and report["total_measured"] == 1
+    assert study["measured_rows"] == 1 and executable["measured_rows"] == 0
+    [result] = study["rows"]
+    assert result["gross_return"] == pytest.approx(-0.02)
+    for label, stamp, price in (("t0", base_ns, 100.0), ("tn", base_ns + M15, 102.0)):
+        target = d.published_ns + (M15 if label == "tn" else 0)
+        assert result[label] == {
+            "target_ns": target,
+            "effective_ns": stamp,
+            "max_lag_ns": 5 * MIN,
+            "lag_ns": stamp - target,
+            "available_at_ns": stamp + 1,
+            "availability_lag_ns": stamp + 1 - target,
+            "price": price,
+            "feed": "yfinance_intraday",
+            "venue": "YAHOO_US_EQUITY_AGGREGATE",
+            "venue_track": "DIRECT_EQUITY_ETF",
+            "calendar": "US_RTH_EXT_V1",
+            "session_state": "RTH",
+            "is_final": True,
+            "synthetic": False,
+            "executable": False,
+            "instrument_id": None,
+            "reason": None,
+        }
+    [not_executable] = executable["rows"]
+    assert not_executable["absence_reason"] == "non_executable_price_feed"
+    assert not_executable["net_return"] is None and not_executable["price_t0"] is None
+    assert all(
+        item[key] is None
+        for item in executable["summary"].values()
+        for key in ("gross_mean", "net_mean", "hit_rate", "coverage")
+    )
+    stages = ("observed", "emitted", "received", "eligible", "measurable", "measured")
+    assert [study["funnel"][key]["n"] for key in stages] == [None, None, 1, 1, 1, 1]
+    assert [executable["funnel"][key]["n"] for key in stages] == [None, None, 1, 1, 0, 0]
+    assert report["survivorship_bias_status"] == "UNVERIFIED_OBSERVED_BASKET_ONLY"
+    assert not report["scope"]["cross_universe_comparison_allowed"]
+    cutoff = base_ns - d.published_ns - 1
+    late, _ = _views(d, points, policy=MarkoutPolicy(max_tn_lag_ns=cutoff))
+    assert late.reason == "tn_lag_exceeded" and not late.measured and late.net_return is None
+    record_property(
+        "yahoo_pit_observation",
+        json.dumps(
+            {
+                "input_scope": "OFFLINE_FIXTURE__NOT_MARKET_EVIDENCE",
+                "study_measured": study["measured_rows"],
+                "executable_measured": executable["measured_rows"],
+                "executable_absence": not_executable["absence_reason"],
+                "executable_summary": executable["summary"],
+                "study_t0": result["t0"],
+                "study_tn": result["tn"],
+                "late_tn_absence": late.reason,
+                "study_funnel": {stage: study["funnel"][stage]["n"] for stage in stages},
+                "executable_funnel": {stage: executable["funnel"][stage]["n"] for stage in stages},
+                "survivorship_bias_status": report["survivorship_bias_status"],
+            },
+            allow_nan=False,
+            sort_keys=True,
+        ),
+    )
 
 
 def test_pre_registered_horizons_are_frozen() -> None:
@@ -476,9 +573,6 @@ class _ReaderDouble:
 def test_postgres_cli_report_is_accepted_by_api_at_default_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import pyarrow as pa
-    from pyarrow.parquet import write_table
-
     d = _decision()
     # Deliberately store a different verdict than the current gate would compute.
     conn = _ReaderDouble(_stored_row(replace(d, action=AdvisoryAction.DEFERRED_QUOTE)))
@@ -488,13 +582,28 @@ def test_postgres_cli_report_is_accepted_by_api_at_default_path(
     monkeypatch.setenv("ORACLE_PAPER_POSTGRES_DSN", "writer-must-not-be-used")
     monkeypatch.chdir(tmp_path)
     assert d.published_ns and d.ts_received_ns
-    start = _point(d, d.published_ns)
     end_time = d.published_ns + M15
-    end = _point(d, end_time, 103)
-    from dataclasses import asdict
-
     prices = tmp_path / "independent.parquet"
-    write_table(pa.Table.from_pylist([asdict(start), asdict(end)]), prices)
+    write_prices(
+        prices,
+        [
+            PriceObservation(
+                d.assets[0].ticker,
+                stamp,
+                value,
+                "independent-feed",
+                "fixture-venue",
+                "DIRECT_EQUITY_ETF",
+                "recorded-calendar-v1",
+                "RTH",
+                stamp,
+                True,
+                False,
+                True,
+            )
+            for stamp, value in ((d.published_ns, 100.0), (end_time, 103.0))
+        ],
+    )
     cutoff = end_time + MIN
     assert (
         cli.main(

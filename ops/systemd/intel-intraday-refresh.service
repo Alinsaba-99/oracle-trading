@@ -7,4 +7,4 @@ Wants=network-online.target
 Type=oneshot
 WorkingDirectory=%h/_repos/oracle-trading
 Environment=UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1
-ExecStart=%h/.local/bin/uv run --frozen python scripts/backfill_intel_intraday_yfinance.py --period 5d --output data/ohlcv_intraday --report logs/intel_shadow/intraday-refresh.json
+ExecStart=%h/.local/bin/uv run --frozen python scripts/backfill_intel_intraday_yfinance.py --period 5d --output data/ohlcv_intraday/pit-v1 --report logs/intel_shadow/intraday-refresh.json
