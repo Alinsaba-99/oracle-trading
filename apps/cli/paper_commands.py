@@ -26,6 +26,7 @@ import asyncio
 import hashlib
 import json
 import statistics
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -330,3 +331,70 @@ __all__ = [
     "load_spec",
     "run_paper_spec",
 ]
+
+
+def handle_paper_crypto(args: argparse.Namespace) -> int:
+    """``oracle paper crypto`` -- wire the simulated perpetual book, emit nothing.
+
+    Ready but off: this command builds the adapter with a read-only ledger view,
+    links no strategy unless a promotion manifest is named on the command line,
+    and prints what it would have done.  It never starts a service, never opens a
+    socket and never places an order -- ``NoopStrategy`` is the default linkage.
+    """
+    import json
+
+    from execution.crypto_paper_adapter import CryptoPaperAdapter, FeeSchedule, NoopStrategy
+
+    quotes = _LedgerQuotes.from_ledger(Path(args.ledger)) if args.ledger else _LedgerQuotes({})
+    book = CryptoPaperAdapter(
+        quotes=quotes,
+        equity=Decimal(args.equity),
+        fees=FeeSchedule(),
+        max_gross=Decimal(args.max_gross),
+        max_net=Decimal(args.max_net),
+        max_drawdown=Decimal(args.max_drawdown),
+        strategy=NoopStrategy(),
+    )
+    print(
+        json.dumps(
+            {
+                "mode": "paper/simulated",
+                "strategy": "NoopStrategy",
+                "qualified": book.strategy.qualified,
+                "marks": len(quotes.marks),
+                "targets": {symbol: str(size) for symbol, size in book.allowed_targets().items()},
+                "equity": str(book.equity),
+                "orders_emitted": 0,
+                "note": "link a promotion manifest in a later operator decision to enable targets",
+            },
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+class _LedgerQuotes:
+    """Marks read from a local JSON ledger; funding stays unobserved unless given.
+
+    This is the CLI half of the dependency inversion: ``execution`` never imports
+    ``market`` or ``ccxt``, it receives an object shaped like this one.  A missing
+    mark returns ``None`` and the book refuses the order; a missing funding rate
+    returns ``None`` and the ledger records no settlement, never a zero one.
+    """
+
+    def __init__(self, marks: Mapping[str, Decimal]) -> None:
+        self.marks = dict(marks)
+
+    @classmethod
+    def from_ledger(cls, path: Path) -> _LedgerQuotes:
+        payload: object = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError(f"{path}: expected a symbol -> price object")
+        return cls({str(symbol): Decimal(str(price)) for symbol, price in payload.items()})
+
+    def mark(self, symbol: str) -> Decimal | None:
+        return self.marks.get(symbol)
+
+    def funding_rate(self, symbol: str, *, at: datetime) -> Decimal | None:
+        del symbol, at
+        return None

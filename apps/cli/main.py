@@ -241,6 +241,15 @@ def main() -> None:
         help="Path to the run spec (YAML or JSON) — see apps/cli/paper_commands.py",
     )
 
+    paper_crypto = paper_sub.add_parser(
+        "crypto", help="Simulated perpetual paper book (no broker, no orders by default)"
+    )
+    paper_crypto.add_argument("--ledger", default=None, help="Local JSON of symbol -> mark")
+    paper_crypto.add_argument("--equity", default="1000", help="Starting paper equity")
+    paper_crypto.add_argument("--max-gross", default="2.0", help="Gross leverage cap (<= 2.0)")
+    paper_crypto.add_argument("--max-net", default="1.0", help="Net leverage cap (<= 1.0)")
+    paper_crypto.add_argument("--max-drawdown", default="0.15", help="Drawdown stop")
+
     args = parser.parse_args()
 
     if args.version:
@@ -303,6 +312,10 @@ def main() -> None:
             from apps.cli.paper_commands import handle_paper_run
 
             sys.exit(handle_paper_run(args))
+        if args.paper_action == "crypto":
+            from apps.cli.paper_commands import handle_paper_crypto
+
+            sys.exit(handle_paper_crypto(args))
         else:
             paper_parser.print_help()
     else:
