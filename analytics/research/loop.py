@@ -355,11 +355,13 @@ class ICReport:
     icir_haircut: float | None
     t_block: float | None
     passes: bool
+    price_ic_mean: float | None = None
 
     def metrics(self) -> dict[str, float | int | None]:
         return {
             "ic_windows": self.windows,
             "ic_mean": self.ic_mean,
+            "price_ic_mean": self.price_ic_mean,
             "ic_std": self.ic_std,
             "icir": self.icir,
             "icir_haircut": self.icir_haircut,
@@ -408,6 +410,13 @@ def forward_returns(close: np.ndarray, horizon: int) -> np.ndarray:
     forward = np.full_like(close, np.nan)
     forward[:-horizon] = close[horizon:] / close[:-horizon] - 1.0
     return forward
+
+
+def _continuous_forward(features: Features, horizon: int) -> np.ndarray:
+    """Identify forward windows with no missing slot on the shared time grid."""
+    intervals = np.diff(features.ts) == np.timedelta64(features.bar_hours, "h")
+    gaps = np.concatenate(([0], np.cumsum(~intervals)))
+    return np.asarray(gaps[horizon:] == gaps[:-horizon], dtype=bool)
 
 
 def _sharpe(series: np.ndarray, periods_per_year: float) -> float | None:
@@ -462,13 +471,16 @@ class Simulation:
         clean = self.turnover[np.isfinite(self.turnover)]
         if not clean.size:
             return None
-        return float(clean.mean() * 24.0)
+        return float(clean.mean() * (self.periods_per_year / 365.0))
 
     def funding_share(self) -> float | None:
-        gross_total = float(np.nansum(self.gross))
-        if not math.isfinite(gross_total) or math.isclose(gross_total, 0.0, abs_tol=1e-12):
+        observed = np.isfinite(self.gross) & np.isfinite(self.funding)
+        funding = self.funding[observed]
+        price = self.gross[observed] - funding
+        absolute_pnl = float(np.sum(np.abs(price) + np.abs(funding)))
+        if absolute_pnl <= 1e-12 or not math.isfinite(absolute_pnl):
             return None
-        return float(np.nansum(self.funding) / gross_total)
+        return float(funding.sum() / absolute_pnl)
 
     def drag_bps(self) -> float | None:
         clean = self.costs[np.isfinite(self.costs)]
@@ -508,16 +520,18 @@ class Simulation:
 def simulate_crypto(
     *, features: Features, weights: np.ndarray, spec: HypothesisSpec, cost: CostModel
 ) -> Simulation:
-    """Walk one causal book over the panel and return the realised series.
+    """Hold the close-of-``t`` decision through bar ``t + 1``.
 
-    ``weights[t]`` is the notional decided at the close of bar ``t`` and held
-    over ``[t, t + horizon)``.  It earns the forward return, pays the funding
-    settlement that lands at ``t``, and pays the cost model on the change from
-    ``weights[t - 1]``.  Nothing here reads a row it has not already passed.
+    P&L is stamped with the held bar's open label and uses its close and funding.
+    Volatility sizing uses only realised price returns through bar ``t``.
     """
-    horizon = spec.horizon_hours
+    horizon = features.bar_hours
+    if horizon != spec.horizon_hours:
+        raise ResearchLoopError("feature grid differs from the hypothesis bar timeframe")
     bars_per_year = HOURS_PER_YEAR / horizon
-    forward = forward_returns(features.close, horizon)
+    continuous = _continuous_forward(features, 1)
+    forward = forward_returns(features.close, 1)
+    forward[:-1] = np.where(continuous[:, None], forward[:-1], np.nan)
     target = np.nan_to_num(np.asarray(weights, dtype=np.float64), nan=0.0)
 
     step = max(1, spec.rebalance_hours // horizon)
@@ -527,12 +541,16 @@ def simulate_crypto(
             if row % step:
                 held[row] = held[row - 1]
 
-    unit = np.nansum(held * np.where(np.isfinite(forward), forward, 0.0), axis=1)
+    unit = np.nansum(held * forward, axis=1)
+    unit[~np.isfinite(forward).any(axis=1)] = np.nan
     window = max(48, round(30 * 24 / horizon))
     realised = pd.Series(unit).rolling(window, min_periods=window // 3).std().shift(1)
-    annual = np.nan_to_num(realised.to_numpy() * math.sqrt(bars_per_year), nan=0.0)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        leverage = np.where(annual > 1e-9, spec.target_vol / annual, 0.0)
+    annual = realised.to_numpy() * math.sqrt(bars_per_year)
+    # An observed zero-volatility window uses the cap; an unobserved warm-up stays flat.
+    leverage = np.divide(
+        spec.target_vol, annual, out=np.full_like(annual, spec.max_gross), where=annual > 1e-9
+    )
+    leverage = np.where(np.isfinite(annual), leverage, 0.0)
     scaled = held * np.clip(leverage, 0.0, spec.max_gross)[:, None]
 
     magnitude = np.abs(scaled).sum(axis=1, keepdims=True)
@@ -547,27 +565,29 @@ def simulate_crypto(
         shrink = np.where(heavy, spec.max_net / np.abs(net_now), 1.0)
     scaled = scaled * np.nan_to_num(shrink, nan=1.0)
 
-    previous = np.vstack([np.zeros((1, scaled.shape[1])), scaled[:-1]])
+    scaled = scaled[:-1]
+    previous = np.vstack([np.zeros((1, scaled.shape[1])), scaled[:-1]]) if scaled.size else scaled
     turnover = np.abs(scaled - previous).sum(axis=1)
-    observed = np.isfinite(forward)
-    gross_pnl = np.nansum(
-        np.where(observed, scaled * np.where(observed, forward, 0.0), 0.0), axis=1
-    )
-    funding_pnl = -np.nansum(scaled * np.nan_to_num(features.funding, nan=0.0), axis=1)
+    observed = np.isfinite(forward[:-1])
+    price_pnl = np.nansum(scaled * forward[:-1], axis=1)
+    funding_pnl = -np.nansum(scaled * np.nan_to_num(features.funding[1:], nan=0.0), axis=1)
+    funding_pnl *= cost.funding_scale
+    funding_pnl[~continuous] = np.nan
+    gross = price_pnl + funding_pnl
     costs = turnover * (cost.fee_bps + cost.slippage_bps) / 1e4
-    net = gross_pnl + funding_pnl - costs
-    exposure = np.nansum(np.abs(scaled))
-    seen = np.nansum(np.where(observed, np.abs(scaled), 0.0))
+    net = gross - costs
+    exposure = np.abs(scaled).sum()
+    seen = np.where(observed, np.abs(scaled), 0.0).sum()
     unobserved = float(1.0 - seen / exposure) if exposure > 0.0 else 0.0
 
     return Simulation(
-        ts=features.ts[:-1],
-        net=net[:-1],
-        gross=gross_pnl[:-1],
-        funding=funding_pnl[:-1],
-        costs=costs[:-1],
-        weights=scaled[:-1],
-        turnover=turnover[:-1],
+        ts=features.ts[1:],
+        net=net,
+        gross=gross,
+        funding=funding_pnl,
+        costs=costs,
+        weights=scaled,
+        turnover=turnover,
         unobserved_share=unobserved,
         periods_per_year=bars_per_year,
     )
@@ -776,14 +796,22 @@ def head_commit(repo_root: Path) -> str:
 def panel_ic(
     *, features: Features, weights: np.ndarray, horizon: int, thresholds: Thresholds, seed: int = 42
 ) -> ICReport:
-    """Fast screen: non-overlapping cross-sectional rank IC plus block bootstrap."""
-    forward = forward_returns(features.close, horizon)
-    series = cross_sectional_ic(weights, forward)
-    sampled = series[:: max(1, horizon)]
+    """Screen rank IC on forward long total return; price IC is diagnostic only."""
+    price_fwd = forward_returns(features.close, horizon)
+    price_fwd[:-horizon] = np.where(
+        _continuous_forward(features, horizon)[:, None], price_fwd[:-horizon], np.nan
+    )
+    paid = np.cumsum(np.nan_to_num(features.funding, nan=0.0), axis=0)
+    total_fwd = price_fwd.copy()
+    total_fwd[:-horizon] -= paid[horizon:] - paid[:-horizon]
+    price_sample = cross_sectional_ic(weights, price_fwd)[::horizon]
+    price_sample = price_sample[np.isfinite(price_sample)]
+    price_mean = float(price_sample.mean()) if price_sample.size >= 4 else None
+    sampled = cross_sectional_ic(weights, total_fwd)[::horizon]
     usable = sampled[np.isfinite(sampled)]
     windows = int(usable.size)
     if windows < 4:
-        return ICReport(windows, None, None, None, None, None, False)
+        return ICReport(windows, None, None, None, None, None, False, price_mean)
 
     mean = float(usable.mean())
     spread = float(usable.std(ddof=1))
@@ -799,7 +827,7 @@ def panel_ic(
         and t_stat is not None
         and t_stat > thresholds.ic_t_min
     )
-    return ICReport(windows, mean, spread, icir, haircut, t_stat, passes)
+    return ICReport(windows, mean, spread, icir, haircut, t_stat, passes, price_mean)
 
 
 def _manifest_payload(
@@ -1103,6 +1131,7 @@ def run_sprint(
             "stress_total_return": None,
             "stress_max_drawdown": None,
             "ic_mean": None,
+            "price_ic_mean": None,
             "ic_tstat": None,
             "icir_haircut": None,
             "dsr": None,
@@ -1172,6 +1201,10 @@ def run_sprint(
     )
     report: dict[str, object] = {
         "contract": CONTRACT,
+        "metric_definitions": {
+            "funding_pnl_share": "sum(funding PnL) / sum(abs(price PnL) + abs(funding PnL))",
+            "fee_slippage_drag_bps": "annualized mean fee + slippage, in bps",
+        },
         "sprint_id": bundle.sprint_id,
         "generated_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit,
@@ -1214,6 +1247,7 @@ def _row(item: VariantResult, n_trials: int) -> dict[str, object]:
         "family": item.spec.family,
         "variant": dict(item.params),
         "ic_mean": _number(ic.ic_mean) if ic is not None else None,
+        "price_ic_mean": _number(ic.price_ic_mean) if ic is not None else None,
         "ic_tstat": _number(ic.t_block) if ic is not None else None,
         "icir_haircut": _number(ic.icir_haircut) if ic is not None else None,
         "gross_sharpe": _number(base.gross_sharpe()) if base is not None else None,
@@ -1466,9 +1500,13 @@ def render_markdown(report: Mapping[str, object]) -> str:
         "",
         "## Hypotheses",
         "",
-        "| hypothesis | IC | IC t | Net Sharpe 1x | Net Sharpe 2x | MaxDD |"
-        " 2022 | 2023 | 2024 | 2025-H1 | Funding share | Fee drag bps | DSR | PBO | verdict |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "Funding share = `sum(funding PnL) / sum(abs(price PnL) + abs(funding PnL))`. "
+        "Fee drag includes slippage and is annualized.",
+        "",
+        "| hypothesis | variant | IC total | IC price | IC t | Net Sharpe 1x | Net Sharpe 2x |"
+        " MaxDD | 2022 | 2023 | 2024 | 2025-H1 | Funding share | Fee drag bps |"
+        " Turnover/day | DSR | PBO | verdict |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     hypotheses = report.get("hypotheses")
     for row in hypotheses if isinstance(hypotheses, list) else []:
@@ -1478,7 +1516,9 @@ def render_markdown(report: Mapping[str, object]) -> str:
         by_year = by_year if isinstance(by_year, Mapping) else {}
         cells = [
             row.get("hypothesis_id"),
+            row.get("variant"),
             row.get("ic_mean"),
+            row.get("price_ic_mean"),
             row.get("ic_tstat"),
             row.get("net_sharpe_base"),
             row.get("net_sharpe_2x"),
@@ -1489,6 +1529,7 @@ def render_markdown(report: Mapping[str, object]) -> str:
             by_year.get("2025-H1"),
             row.get("funding_pnl_share"),
             row.get("fee_slippage_drag_bps"),
+            row.get("turnover_daily"),
             row.get("dsr"),
             row.get("pbo"),
             row.get("verdict"),

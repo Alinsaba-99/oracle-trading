@@ -36,6 +36,7 @@ from analytics.research.crypto_dataset import (
 )
 from analytics.research.crypto_families import FAMILIES, Features, build_features
 from analytics.research.loop import (
+    CostModel,
     GaBudget,
     HypothesisSpec,
     ICReport,
@@ -45,8 +46,10 @@ from analytics.research.loop import (
     Thresholds,
     assert_causal,
     judge,
+    panel_ic,
     recorded_trials,
     run_sprint,
+    simulate_crypto,
 )
 from analytics.research.registry import ResearchArtifactRegistry
 
@@ -223,6 +226,83 @@ def test_regime_tilt_favors_carry_in_calm_tape(monkeypatch: pytest.MonkeyPatch) 
     assert tilt[-1] == pytest.approx(0.3)
     with pytest.raises(ValueError, match="calm_carry"):
         crypto_families.regime_ensemble(features, {"calm_carry": 0.5})
+
+
+def test_four_hour_simulation_earns_one_bar_and_six_turnovers_per_day() -> None:
+    panel = _panel(bars=4 * 160)
+    features = build_features(
+        bars=panel.bars, funding=panel.funding.clear(), listings=panel.listings, hours=4
+    )
+    close = np.broadcast_to(100.0 * 1.01 ** np.arange(160)[:, None], features.close.shape)
+    weights = np.zeros_like(close)
+    weights[np.arange(160), np.arange(160) % 2] = 1.0
+    spec = _spec().model_copy(update={"bar_timeframe": "4h", "rebalance_cadence": "4h"})
+    sim = simulate_crypto(
+        features=replace(features, close=close),
+        weights=weights,
+        spec=spec,
+        cost=CostModel(fee_bps=0, slippage_bps=0),
+    )
+    np.testing.assert_allclose(sim.net[60:], 0.01, atol=1e-12)
+    assert sim.turnover_daily() == pytest.approx(6 * sim.turnover.mean())
+    np.testing.assert_array_equal(sim.ts, features.ts[1:])
+
+
+@pytest.mark.parametrize("gap", [False, True])
+def test_simulation_only_pays_the_next_contiguous_bars_funding(gap: bool) -> None:
+    panel = _panel(bars=270)
+    features = build_features(
+        bars=panel.bars, funding=panel.funding.clear(), listings=panel.listings, hours=1
+    )
+    entry = 245
+    close = np.full_like(features.close, 100)
+    funding = np.zeros_like(close)
+    funding[entry, 0] = -0.01
+    funding[entry + (1 if gap else 2), 0] = -0.02
+    ts = features.ts.copy()
+    if gap:
+        ts[entry + 1 :] += np.timedelta64(1, "h")
+    weights = np.zeros_like(close)
+    weights[entry:, 0] = 1.0
+    sim = simulate_crypto(
+        features=replace(features, ts=ts, close=close, funding=funding),
+        weights=weights,
+        spec=_spec().model_copy(update={"rebalance_cadence": "1h"}),
+        cost=CostModel(fee_bps=0, slippage_bps=0),
+    )
+    assert sim.weights[entry, 0] == pytest.approx(1.0)
+    assert sim.funding[entry - 1] == 0.0
+    if gap:
+        assert np.isnan(sim.net[entry])
+        assert np.isnan(sim.funding[entry])
+        assert sim.funding[entry + 1] == 0.0
+        assert sim.unobserved_share > 0.0
+        assert sim.funding_share() is None
+    else:
+        assert sim.funding[entry] == 0.0
+        assert sim.funding[entry + 1] == pytest.approx(0.02)
+        assert sim.gross[entry + 1] == sim.net[entry + 1] == sim.funding[entry + 1]
+        assert sim.funding_share() == pytest.approx(1.0)
+
+
+def test_total_return_ic_detects_persistent_carry_at_flat_prices() -> None:
+    panel = _panel(bars=256)
+    features = build_features(
+        bars=panel.bars, funding=panel.funding.clear(), listings=panel.listings, hours=1
+    )
+    rng = np.random.default_rng(13)
+    close = np.full_like(features.close, 100.0)
+    close[:128] = 100 + np.arange(128)[:, None] % 2
+    funding = np.zeros_like(close)
+    for row in range(1, len(funding)):
+        funding[row] = 0.99 * funding[row - 1] + rng.normal(0, 0.0001, close.shape[1])
+    features = replace(features, close=close, funding=funding)
+    weights = crypto_families.funding_carry(features, {"carry_hours": 8, "vol_hours": 256})
+    weights[:128] = 0.0  # Use early prices only to warm up the H1 volatility estimate.
+    ic = panel_ic(features=features, weights=weights, horizon=8, thresholds=Thresholds())
+    assert ic.windows > 4
+    assert ic.ic_mean is not None and ic.ic_mean > 0.0
+    assert ic.price_ic_mean is None
 
 
 def test_one_bar_lookahead_is_refused() -> None:
