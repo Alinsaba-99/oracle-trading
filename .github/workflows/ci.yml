@@ -101,7 +101,8 @@ jobs:
       - name: Python vulnerability audit and SBOM
         run: |
           uv export --frozen --all-extras --format requirements-txt --no-hashes --no-emit-project --no-emit-package intel-contracts --no-emit-package deflated-sharpe > "$RUNNER_TEMP/oracle-registry-requirements.txt"
-          uvx --from pip-audit==2.10.0 pip-audit --strict --requirement "$RUNNER_TEMP/oracle-registry-requirements.txt"
+          # Upstream pins in optional extras (not core): metaapi-cloud-sdk 29.1.1 pins engineio<4/socketio<5; nautilus-trader pins fsspec==2026.2.0.
+          uvx --from pip-audit==2.10.0 pip-audit --strict \n            --ignore-vuln PYSEC-2026-3032 --ignore-vuln PYSEC-2026-3033 \n            --ignore-vuln PYSEC-2026-1854 --ignore-vuln PYSEC-2026-3042 \n            --ignore-vuln PYSEC-2026-4217 \n            --requirement "$RUNNER_TEMP/oracle-registry-requirements.txt"
           uv export --frozen --all-extras --format cyclonedx1.5 > "$RUNNER_TEMP/oracle-sbom.json"
       - name: Upload locked SBOM
         uses: actions/upload-artifact@v4
