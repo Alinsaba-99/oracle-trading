@@ -44,6 +44,9 @@ data/intraday/
 # (experiments.db, r4_search.db, ...), all regenerable from the runners.
 experiments/*/
 experiments/*.db
+# SQLite journal of the trial registry: recreated on every open, never evidence.
+experiments/*.db-shm
+experiments/*.db-wal
 
 # Checkpoints from GA runs
 checkpoints/legacy/
