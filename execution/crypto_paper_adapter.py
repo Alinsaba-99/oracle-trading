@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Final, Literal, Protocol
 
 Side = Literal["buy", "sell"]
@@ -276,10 +276,16 @@ class CryptoPaperAdapter:
             sign = Decimal(1) if book.quantity > 0 else Decimal(-1)
             realised = closed * (price - book.entry) * sign
             remaining = book.quantity + signed
-            updated = Position(remaining, book.entry) if remaining else Position()
+            entry = price if (remaining > 0) != (book.quantity > 0) else book.entry
+            updated = Position(remaining, entry) if remaining else Position()
 
         cash_after = self.cash + realised - cost
-        equity_after = cash_after + self.unrealised()
+        unrealised_after = (
+            self.unrealised()
+            - book.quantity * (price - book.entry)
+            + updated.quantity * (price - updated.entry)
+        )
+        equity_after = cash_after + unrealised_after
         gross_after = self.gross() - abs(book.quantity * price) + abs(updated.quantity * price)
         net_after = self.net() - book.quantity * price + updated.quantity * price
         if not self._caps_ok(
@@ -361,6 +367,17 @@ class CryptoPaperAdapter:
                 [symbol, str(position.quantity), str(position.entry)]
                 for symbol, position in sorted(self.positions.items())
             ],
+            "fills": [
+                [
+                    fill.client_order_id,
+                    fill.symbol,
+                    fill.side,
+                    str(fill.quantity),
+                    str(fill.price),
+                    str(fill.cost),
+                ]
+                for _, fill in sorted(self.fills.items())
+            ],
         }
 
     def persist(self) -> None:
@@ -374,20 +391,33 @@ class CryptoPaperAdapter:
         if snapshot is None:
             return
         try:
-            self.cash = Decimal(str(snapshot["equity"]))
-            self.high_water = Decimal(str(snapshot["high_water"]))
+            cash = Decimal(str(snapshot["equity"]))
+            high_water = Decimal(str(snapshot["high_water"]))
             halted = snapshot["halted"]
-            self.halted = str(halted) if halted is not None else None
-            positions = snapshot["positions"]
-            if isinstance(positions, list | tuple):
-                self.positions = {
-                    str(row[0]): Position(Decimal(str(row[1])), Decimal(str(row[2])))
-                    for row in positions
-                    if isinstance(row, list | tuple) and len(row) == 3
-                }
-        except (KeyError, IndexError, TypeError, ValueError) as err:
+            position_rows = snapshot["positions"]
+            fill_rows = snapshot.get("fills", [])
+            if not isinstance(position_rows, list | tuple) or not isinstance(
+                fill_rows, list | tuple
+            ):
+                raise ValueError("expected position and fill lists")
+            positions: dict[str, Position] = {}
+            for symbol, quantity, entry in position_rows:
+                positions[str(symbol)] = Position(Decimal(str(quantity)), Decimal(str(entry)))
+            fills: dict[str, Fill] = {}
+            for order_id, symbol, side, quantity, price, cost in fill_rows:
+                if side not in ("buy", "sell") or order_id in fills:
+                    raise ValueError("invalid fill side or duplicate client order ID")
+                fills[order_id] = Fill(
+                    order_id, symbol, side, Decimal(quantity), Decimal(price), Decimal(cost)
+                )
+        except (InvalidOperation, KeyError, IndexError, TypeError, ValueError) as err:
             self.halt("unreadable stored state")
             raise ReconciliationBlockedError(f"stored state is not readable: {err}") from err
+        self.cash = cash
+        self.high_water = high_water
+        self.halted = str(halted) if halted is not None else None
+        self.positions = positions
+        self.fills = fills
 
 
 __all__ = [

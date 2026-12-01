@@ -7,6 +7,7 @@ restarts cannot forget a stop, and that a retry cannot double a position.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -19,7 +20,9 @@ from execution.crypto_paper_adapter import (
     NoopStrategy,
     PaperError,
     PaperQuotes,
+    Position,
     ReconciliationBlockedError,
+    Side,
 )
 
 
@@ -181,3 +184,77 @@ def test_closing_realises_pnl_and_leaves_no_ghost_position() -> None:
     assert book.cash > cash_before + Decimal("39")
     assert book.equity == book.cash
     assert book.net() == Decimal(0)
+
+
+@pytest.mark.parametrize(
+    ("entry_side", "reverse_side", "mark", "residual", "later"),
+    [("buy", "sell", "110", "-3", "105"), ("sell", "buy", "90", "3", "95")],
+)
+def test_reversal_realises_closed_size_and_resets_entry(
+    entry_side: Side, reverse_side: Side, mark: str, residual: str, later: str
+) -> None:
+    book = _book()
+    first = book.submit(
+        client_order_id="first", symbol="BTCUSDT", quantity=Decimal("2"), side=entry_side
+    )
+    book.quotes = PaperQuotes(marks={"BTCUSDT": Decimal(mark)})
+    reverse = book.submit(
+        client_order_id="reverse", symbol="BTCUSDT", quantity=Decimal("5"), side=reverse_side
+    )
+    assert book.positions["BTCUSDT"] == Position(Decimal(residual), Decimal(mark))
+    assert book.cash + first.cost + reverse.cost - Decimal("1000") == Decimal("20")
+    assert book.unrealised() == 0
+    book.quotes = PaperQuotes(marks={"BTCUSDT": Decimal(later)})
+    assert book.unrealised() == Decimal("15")
+
+
+@pytest.mark.parametrize(
+    ("mark", "remaining", "passes"), [("110", "9.95", False), ("90", "9.95", True)]
+)
+def test_closes_use_post_fill_equity_at_the_leverage_cap(
+    mark: str, remaining: str, passes: bool
+) -> None:
+    book = _book()
+    book.fees = FeeSchedule(taker_bps=Decimal(0), slippage_bps=Decimal(0))
+    book.submit(client_order_id="long", symbol="BTCUSDT", quantity=Decimal(10), side="buy")
+    close_price = Decimal(mark)
+    book.quotes = PaperQuotes(marks={"BTCUSDT": close_price})
+    equity = book.equity
+    partial = Decimal(10) - Decimal(remaining)
+    book.max_net = Decimal("0.99502")
+    if not passes:
+        # Add fee drag at the cap. Even the small profitable partial close must be rejected.
+        book.fees = FeeSchedule(taker_bps=Decimal(100), slippage_bps=Decimal(0))
+        snapshot = book.state()
+        with pytest.raises(PaperError, match="cap"):
+            book.submit(client_order_id="partial", symbol="BTCUSDT", quantity=partial, side="sell")
+        assert book.state() == snapshot
+    else:
+        book.submit(client_order_id="partial", symbol="BTCUSDT", quantity=partial, side="sell")
+        assert book.equity == equity
+        assert book.net() <= book.max_net * book.equity
+    size = book.positions["BTCUSDT"].quantity
+    final = book.submit(client_order_id="close", symbol="BTCUSDT", quantity=size, side="sell")
+    assert book.equity == equity - final.cost
+    assert book.positions == {}
+
+
+def test_persisted_fill_retry_returns_original_without_mutations() -> None:
+    book = _book()
+    store = DictStore()
+    book.store = store
+    first = book.submit(client_order_id="z", symbol="BTCUSDT", quantity=Decimal("1"), side="buy")
+    book.submit(client_order_id="a", symbol="ETHUSDT", quantity=Decimal("3"), side="sell")
+    book.persist()
+    store.saved = json.loads(json.dumps(store.saved))
+    assert store.saved is not None
+    assert [row[0] for row in store.saved["fills"]] == ["a", "z"]
+    restarted = CryptoPaperAdapter(quotes=PaperQuotes(), equity=Decimal(1), store=store)
+    restarted.restore()
+    before = restarted.state()
+    retry = restarted.submit(
+        client_order_id="z", symbol="BTCUSDT", quantity=Decimal("2"), side="sell"
+    )
+    assert retry == first
+    assert restarted.state() == before == book.state()
+    assert restarted.ledger == []
