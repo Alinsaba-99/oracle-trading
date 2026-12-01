@@ -123,6 +123,8 @@ data/lake/metadata/
 data/simfin/
 # Lane B screening outputs (archive/research-scripts/run_lane_b_screen.py):
 data/lane-b/
+# G5 crypto perpetual fuel (Binance Vision): downloaded, never committed.
+data/crypto_perp_v1/
 
 # Pinned datasets (track for reproducibility — see data/pinned/*provenance.json)
 !data/pinned/

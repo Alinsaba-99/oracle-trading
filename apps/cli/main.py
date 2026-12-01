@@ -40,6 +40,16 @@ def main() -> None:
     research_parser = subparsers.add_parser("research", help="Offline research verification")
     research_sub = research_parser.add_subparsers(dest="research_action", required=True)
     research_sub.add_parser("ac07-verify-spec", help="Validate unfrozen drafts without data access")
+    crypto_sync = research_sub.add_parser(
+        "crypto-sync", help="Download Binance Vision USD-M data, then pin both partitions"
+    )
+    crypto_sync.add_argument("--root", default=None, help="Dataset directory")
+    crypto_sync.add_argument("--pin", default=None, help="Pin JSON path")
+    crypto_sync.add_argument("--start", default=None, help="First month, YYYY-MM")
+    crypto_sync.add_argument(
+        "--symbols", default=None, help="Comma separated subset of the declared basket"
+    )
+    crypto_sync.add_argument("--workers", type=int, default=6, help="Concurrent downloads")
 
     # config validate
     config_parser = subparsers.add_parser("config", help="Configuration management")
@@ -217,8 +227,10 @@ def main() -> None:
 
         sys.exit(handle_manifest_verify(args))
     elif args.command == "research":
-        from apps.cli.research_commands import handle_ac07_verify_spec
+        from apps.cli.research_commands import handle_ac07_verify_spec, handle_crypto_sync
 
+        if args.research_action == "crypto-sync":
+            sys.exit(handle_crypto_sync(args))
         sys.exit(handle_ac07_verify_spec())
     elif args.command == "config":
         _handle_config(args)
