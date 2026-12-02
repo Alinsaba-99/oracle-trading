@@ -1,0 +1,68 @@
+{
+  "bl_id": "G5-CRYPTO",
+  "code_commit": "3756e60d201adaeeab9190c83ef0480d1daebbea",
+  "extra": {
+    "dataset_pin_sha256": "611fd60f84ba02f2706394a31ada274f36b28c6df429ec8871fdd0107fcc0e79",
+    "economic_mechanism": "Compression of relative risk-adjusted trends may persist as capital reallocates slowly among perpetual futures.",
+    "holdout_commitment_sha256": "0d99aed2a1f2a75032ac6390ceba657962677ddce1aaef98af4c29cb1ee0e951",
+    "holdout_sha256": null,
+    "survivorship_bias_status": "CURATED_LISTING_AWARE_BASKET_WITH_HISTORICAL_CANDIDATES",
+    "test_kind": "alpha"
+  },
+  "parameters": {
+    "bar_timeframe": "4h",
+    "cost_model_2x": {
+      "fee_bps": 12.0,
+      "funding_scale": 1.0,
+      "slippage_bps": 4.0
+    },
+    "cost_model_base": {
+      "fee_bps": 6.0,
+      "funding_scale": 1.0,
+      "slippage_bps": 2.0
+    },
+    "direction_constraint": "no_sign_flip",
+    "family": "ts_mom_cs",
+    "ic_horizon_hours": 168,
+    "max_gross": 2.0,
+    "max_net": 0.05,
+    "max_net_exposure": 0.05,
+    "max_params": 4,
+    "no_trade_band": 0.3,
+    "no_trade_band_mode": "relative_per_name",
+    "pit_universe": {
+      "liquidation_bps_per_side": 8.0,
+      "min_history_bars": 180,
+      "stale_bars": 2,
+      "top_k": 32,
+      "zombie_halt_guard": true
+    },
+    "rebalance_cadence": "1d",
+    "target_vol": 0.12,
+    "variants": [
+      {
+        "lookback_hours": 720.0
+      }
+    ]
+  },
+  "pre_registered_thresholds": {
+    "dsr_min": 0.95,
+    "ic_block_len": 8,
+    "ic_boot": 1000,
+    "ic_haircut_pct": 30.0,
+    "ic_t_min": 2.5,
+    "icir_haircut_min": 0.05,
+    "max_drawdown": 0.15,
+    "pbo_max": 0.5,
+    "positive_years_min": 3,
+    "screen_mode": "linear_ic",
+    "sharpe_2x_min": 0.25,
+    "sharpe_min": 0.5
+  },
+  "sample_window": {
+    "holdout_start": "2025-07-01",
+    "qualification_end": "2025-06-30",
+    "qualification_start": "2022-01-01"
+  },
+  "variant_name": "S3-M1"
+}

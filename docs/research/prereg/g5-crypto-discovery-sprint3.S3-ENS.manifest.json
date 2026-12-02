@@ -1,0 +1,47 @@
+{
+  "bl_id": "G5-CRYPTO",
+  "code_commit": "3756e60d201adaeeab9190c83ef0480d1daebbea",
+  "extra": {
+    "dataset_pin_sha256": "611fd60f84ba02f2706394a31ada274f36b28c6df429ec8871fdd0107fcc0e79",
+    "economic_mechanism": "Different cross-sectional signals may diversify one another. Apply the fixed eligibility rule to discovery legs and size them only on lagged trailing volatility.",
+    "holdout_commitment_sha256": "0d99aed2a1f2a75032ac6390ceba657962677ddce1aaef98af4c29cb1ee0e951",
+    "holdout_sha256": null,
+    "test_kind": "alpha"
+  },
+  "parameters": {
+    "leg_preregs": {
+      "S3-B1": "7ddc805ae68765d8f792b441464798b9a58b2ff8b1259bf93a9cb0328fee518e",
+      "S3-B2": "5880852e2e2b7539ad7692ebc636a971fe555d5f3f11ea95c1ae8874c349ccad",
+      "S3-C1": "11c1b2ee264d03232a463d5cb6f9bf59b802751bee0f7f5d543f6ab12a675a72",
+      "S3-C2": "f1d1d738ad8ca065179447631880e8cd1b6cf25778cc03a1b14c3bf1f779a4ba",
+      "S3-I1": "17c2e54818bb970b35acef0084ea5288114cfe707ba536d4541e9b0d6c7891fd",
+      "S3-I2": "2893e5789db882e40fc5e3151efbf89afa6e5c5a57caae78a25e14f56961180e",
+      "S3-M1": "3fb4280d452c792bbbc959e9c27e82dcd6bfb8bd9def5223646b388af73009b0",
+      "S3-M2": "39bd7a738be40c698ba315334f771b99394cc89679093f1988791f9f8a890bc7"
+    },
+    "min_legs": 2,
+    "selection": "equal within family, only Stage 1 + Stage 2 survivors; 2x Sharpe >= 0.25, positive 2x total return and base MaxDD <= 15%",
+    "volatility_sizing": "30-day trailing base-net family volatility, lagged one bar within calendar year; flat until every estimate is available",
+    "weighting": "equal_vol_infold"
+  },
+  "pre_registered_thresholds": {
+    "dsr_min": 0.95,
+    "ic_block_len": 8,
+    "ic_boot": 1000,
+    "ic_haircut_pct": 30.0,
+    "ic_t_min": 2.5,
+    "icir_haircut_min": 0.05,
+    "max_drawdown": 0.15,
+    "pbo_max": 0.5,
+    "positive_years_min": 3,
+    "screen_mode": "linear_ic",
+    "sharpe_2x_min": 0.25,
+    "sharpe_min": 0.5
+  },
+  "sample_window": {
+    "holdout_start": "2025-07-01",
+    "qualification_end": "2025-06-30",
+    "qualification_start": "2022-01-01"
+  },
+  "variant_name": "S3-ENS"
+}
