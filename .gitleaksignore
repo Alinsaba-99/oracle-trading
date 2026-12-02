@@ -42,3 +42,8 @@ b98af407ca0550665cc94ff4a095965d5bd1f967:integrations/eliza-intelligence/README.
 
 # ba006d3: quoted human-readable PASS line from disposable restore cleanup.
 ba006d3505bf358bba9e10e99da5963dc47fbc31:scripts/verify_paper_restore.sh:broker-password:83
+
+# 857f7b8: historical PostgreSQL bootstrap line for the disposable Intel soak
+# fixture on loopback port 5433. Current bootstrap generates a per-container
+# credential at apply time. This exception covers only the historical line.
+857f7b827468b9a1aff1e2d8eb0c5f7d7dc71317:ops/bootstrap_intel_soak.sh:broker-password:85

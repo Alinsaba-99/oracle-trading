@@ -4,7 +4,7 @@
 # Rules this script exists to keep:
 #   * never localhost:5432 -- that is the operator's cluster, not a fixture;
 #   * never start a service -- schema and roles only, and only with --apply;
-#   * never invent a secret -- the env templates are created empty, mode 0600.
+#   * generate only disposable fixture credentials; env templates stay empty, mode 0600.
 set -euo pipefail
 umask 077
 
@@ -15,7 +15,6 @@ NATS_PORT=4222
 QUESTDB_PORT=9000
 REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 FIXTURE_LABEL=oracle.fixture=intel-soak
-FIXTURE_PASSWORD=soak-only-not-a-secret
 docker_local() { docker --host unix:///var/run/docker.sock "$@"; }
 
 apply=0
@@ -78,12 +77,22 @@ if ((apply)) && docker_local container inspect "$CONTAINER" >/dev/null 2>&1; the
         say "unexpected fixture identity, state or binding for $CONTAINER" >&2
         exit 1
     fi
+    fixture_credential=$(docker_local inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER" |
+        sed -n 's/^POSTGRES_PASSWORD=//p')
+    if [[ -z $fixture_credential ]]; then
+        say "refusing to reuse $CONTAINER: missing fixture credential" >&2
+        exit 1
+    fi
     say "reusing $CONTAINER at $HOST:$PORT"
-else
-    do_or_plan docker_local run --detach --pull=never --name "$CONTAINER" \
+elif ((apply)); then
+    fixture_credential=$(openssl rand -hex 12)
+    say "creating $CONTAINER at $HOST:$PORT"
+    POSTGRES_PASSWORD="${fixture_credential}" docker_local run --detach --pull=never --name "$CONTAINER" \
         --label "$FIXTURE_LABEL" --publish "$HOST:$PORT:5432" \
-        --env "POSTGRES_PASSWORD=$FIXTURE_PASSWORD" --env POSTGRES_DB=oracle \
+        --env POSTGRES_PASSWORD --env POSTGRES_DB=oracle \
         --volume "$CONTAINER-data:/var/lib/postgresql/data" postgres:17-alpine
+else
+    plan "docker_local run --detach --pull=never --name $CONTAINER --label $FIXTURE_LABEL --publish $HOST:$PORT:5432 --env POSTGRES_PASSWORD=<per-run-fixture-secret> --env POSTGRES_DB=oracle --volume $CONTAINER-data:/var/lib/postgresql/data postgres:17-alpine"
 fi
 
 if ((apply)); then
@@ -103,7 +112,7 @@ migrate() {
         (
             cd "$REPO_ROOT"
             UV_NO_ENV_FILE=1 PYTHON_DOTENV_DISABLED=1 \
-                ORACLE_PAPER_POSTGRES_DSN="postgresql://postgres:${FIXTURE_PASSWORD}@${HOST}:${PORT}/oracle" \
+                ORACLE_PAPER_POSTGRES_DSN="postgresql://postgres:${fixture_credential}@${HOST}:${PORT}/oracle" \
                 uv run --frozen python scripts/migrate_postgres.py "$@"
         )
     else
