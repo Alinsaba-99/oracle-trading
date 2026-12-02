@@ -7,9 +7,9 @@ edited and retried:
 1. :func:`assert_causal` perturbs every feature strictly after a cut bar and
    refuses a builder whose own past moved.  Generated code additionally goes
    through ``genetics/gates/ast_audit`` and ``subprocess_isolation``.
-2. :func:`panel_ic` is the fast screen: cross-sectional rank IC on
-   non-overlapping windows, with a moving-block bootstrap t and the 30% haircut
-   already used by the Edge Factory screen.
+2. :func:`panel_ic` measures cross-sectional rank and linear IC on
+   non-overlapping windows. The pre-registered mode gates on a moving-block
+   bootstrap t and the Edge Factory haircut.
 3. :func:`simulate` is the walk-forward book: causal shift, 8h funding charged
    to the position that was open when it settled, the pre-registered cost model
    and the same model at exactly twice fees and slippage.
@@ -89,11 +89,15 @@ class CostModel(BaseModel):
         return self.fee_bps + self.slippage_bps
 
 
+ScreenMode = Literal["rank_ic", "linear_ic"]
+
+
 class Thresholds(BaseModel):
     """Pre-registered pass/fail lines. Frozen before the first run."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    screen_mode: ScreenMode = "rank_ic"
     icir_haircut_min: float = Field(default=0.05, gt=0.0)
     ic_t_min: float = Field(default=2.5, gt=0.0)
     ic_haircut_pct: float = Field(default=30.0, ge=0.0, lt=100.0)
@@ -110,19 +114,18 @@ class Thresholds(BaseModel):
 _LOWER_SNAKE: Final[re.Pattern[str]] = re.compile(r"[a-z][a-z0-9_]{0,30}")
 
 
+FamilyName = Literal[
+    "funding_carry", "funding_filtered_momentum", "shock_reversal", "regime_ensemble", "bounded_ga"
+]
+
+
 class HypothesisSpec(BaseModel):
     """One frozen hypothesis: who pays for it, on what, and at which cost."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     hypothesis_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,40}$")
-    family: Literal[
-        "funding_carry",
-        "funding_filtered_momentum",
-        "shock_reversal",
-        "regime_ensemble",
-        "bounded_ga",
-    ]
+    family: FamilyName
     economic_mechanism: str = Field(min_length=80, max_length=2000)
     universe_pin_sha256: str
     bar_timeframe: Literal["1h", "4h"]
@@ -133,6 +136,7 @@ class HypothesisSpec(BaseModel):
     target_vol: float = Field(default=0.15, gt=0.0, le=1.0)
     max_gross: float = Field(default=2.0, gt=0.0, le=2.0)
     max_net: float = Field(default=1.0, gt=0.0, le=1.0)
+    no_trade_band: float = Field(default=0.0, ge=0.0, le=0.5)
     cost_model_base: CostModel = Field(default_factory=CostModel)
     cost_model_2x: CostModel = Field(
         default_factory=lambda: CostModel(fee_bps=9.0, slippage_bps=3.0)
@@ -173,6 +177,8 @@ class HypothesisSpec(BaseModel):
             raise ValueError("rebalance cadence must be a multiple of the bar timeframe")
         if self.ic_horizon_hours < step:
             raise ValueError("ic_horizon_hours must cover at least one rebalance")
+        if self.ic_horizon_hours % self.horizon_hours:
+            raise ValueError("ic_horizon_hours must be a multiple of the bar timeframe")
         for variant in self.variants:
             if len(variant) > self.max_params:
                 raise ValueError(
@@ -189,6 +195,17 @@ class HypothesisSpec(BaseModel):
         return cadence_hours(self.rebalance_cadence)
 
 
+class EnsembleSpec(BaseModel):
+    """One conditional, pre-registered ensemble trial; no weight search."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    ensemble_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{3,40}$")
+    min_legs: int = Field(default=2, ge=2)
+    weighting: Literal["equal_vol_infold"] = "equal_vol_infold"
+    thresholds: Thresholds = Field(default_factory=Thresholds)
+
+
 class SprintBundle(BaseModel):
     """A pre-registered set of hypotheses that share one dataset pin."""
 
@@ -200,12 +217,17 @@ class SprintBundle(BaseModel):
     holdout_commitment_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     expected_prior_alpha_trials: int | None = Field(default=None, ge=0)
     rejected_ic_diagnostics: bool = False
+    ensemble: EnsembleSpec | None = None
 
     @model_validator(mode="after")
-    def _unique_ids(self) -> Self:
+    def _coherent(self) -> Self:
         seen = [item.hypothesis_id for item in self.hypotheses]
+        if self.ensemble is not None:
+            seen.append(self.ensemble.ensemble_id)
+            if len({item.bar_timeframe for item in self.hypotheses}) != 1:
+                raise ValueError("ensemble legs must share the same bar timeframe")
         if len(seen) != len(set(seen)):
-            raise ValueError("hypothesis_id must be unique inside one sprint")
+            raise ValueError("hypothesis and ensemble IDs must be unique inside one sprint")
         return self
 
 
@@ -316,8 +338,10 @@ def assert_causal(
     """
     before = signal_matrix(builder, features, params)
     after = signal_matrix(builder, perturb_after(features, cut), params)
-    if not np.array_equal(before[: cut + 1], after[: cut + 1]):
-        moved = int(np.count_nonzero(before[: cut + 1] != after[: cut + 1]))
+    left = before[: cut + 1].view(np.uint64)
+    right = after[: cut + 1].view(np.uint64)
+    if not np.array_equal(left, right):
+        moved = int(np.count_nonzero(left != right))
         raise LookaheadError(
             f"signal over bars <= {cut} moved in {moved} cells when only the future changed"
         )
@@ -359,12 +383,20 @@ class ICReport:
     t_block: float | None
     passes: bool
     price_ic_mean: float | None = None
+    linear_ic_mean: float | None = None
+    linear_ic_tstat: float | None = None
+    rank_ic_mean: float | None = None
+    rank_ic_tstat: float | None = None
 
     def metrics(self) -> dict[str, float | int | None]:
         return {
             "ic_windows": self.windows,
             "ic_mean": self.ic_mean,
             "price_ic_mean": self.price_ic_mean,
+            "linear_ic_mean": self.linear_ic_mean,
+            "linear_ic_tstat": self.linear_ic_tstat,
+            "rank_ic_mean": self.rank_ic_mean,
+            "rank_ic_tstat": self.rank_ic_tstat,
             "ic_std": self.ic_std,
             "icir": self.icir,
             "icir_haircut": self.icir_haircut,
@@ -390,18 +422,22 @@ def _row_rank(matrix: np.ndarray) -> np.ndarray:
     return centred
 
 
-def cross_sectional_ic(weights: np.ndarray, forward: np.ndarray, *, minimum: int = 4) -> np.ndarray:
-    """Spearman rank IC per bar across the symbols observed at that bar."""
+def cross_sectional_ic(
+    weights: np.ndarray, forward: np.ndarray, *, mode: ScreenMode = "rank_ic", minimum: int = 4
+) -> np.ndarray:
+    """Spearman or weight-linear Pearson IC over the same observed pairs."""
     usable = np.isfinite(weights) & np.isfinite(forward)
     count = usable.sum(axis=1)
     left = np.where(usable, weights, np.nan)
     right = np.where(usable, forward, np.nan)
-    left_rank = _row_rank(left)
-    right_rank = _row_rank(right)
-    numerator = np.nansum(np.where(usable, left_rank * right_rank, 0.0), axis=1)
+    if mode == "rank_ic":
+        left, right = _row_rank(left), _row_rank(right)
+    else:
+        left, right = left - _nan_row_mean(left), right - _nan_row_mean(right)
+    numerator = np.nansum(np.where(usable, left * right, 0.0), axis=1)
     denominator = np.sqrt(
-        np.nansum(np.where(usable, left_rank * left_rank, 0.0), axis=1)
-        * np.nansum(np.where(usable, right_rank * right_rank, 0.0), axis=1)
+        np.nansum(np.where(usable, left * left, 0.0), axis=1)
+        * np.nansum(np.where(usable, right * right, 0.0), axis=1)
     )
     with np.errstate(invalid="ignore", divide="ignore"):
         ic = numerator / denominator
@@ -452,8 +488,27 @@ class Simulation:
     costs: np.ndarray
     weights: np.ndarray
     turnover: np.ndarray
-    unobserved_share: float
+    unobserved_share: float | None
     periods_per_year: float
+    btc_returns: np.ndarray | None = None
+
+    @property
+    def corr_with_btc(self) -> float | None:
+        return (
+            _paired_correlation(self.net, self.btc_returns)
+            if self.btc_returns is not None
+            else None
+        )
+
+    @property
+    def mean_net_exposure(self) -> float | None:
+        active = np.any(self.weights != 0.0, axis=1)
+        return float(self.weights[active].sum(axis=1).mean()) if active.any() else None
+
+    @property
+    def mean_gross_exposure(self) -> float | None:
+        active = np.any(self.weights != 0.0, axis=1)
+        return float(np.abs(self.weights[active]).sum(axis=1).mean()) if active.any() else None
 
     def sharpe(self) -> float | None:
         return _sharpe(self.net, self.periods_per_year)
@@ -519,8 +574,37 @@ class Simulation:
             f"{prefix}_funding_share": self.funding_share(),
             f"{prefix}_drag_bps": self.drag_bps(),
             f"{prefix}_unobserved_share": self.unobserved_share,
+            f"{prefix}_corr_with_btc": self.corr_with_btc,
+            f"{prefix}_mean_net_exposure": self.mean_net_exposure,
+            f"{prefix}_mean_gross_exposure": self.mean_gross_exposure,
             **{f"{prefix}_sharpe_{year}": value for year, value in by_year.items()},
         }
+
+
+def _paired_correlation(left: np.ndarray, right: np.ndarray) -> float | None:
+    matched = np.isfinite(left) & np.isfinite(right)
+    a, b = left[matched], right[matched]
+    if a.size < 2 or np.ptp(a) == 0.0 or np.ptp(b) == 0.0:
+        return None
+    value = float(np.corrcoef(a, b)[0, 1])
+    return value if math.isfinite(value) else None
+
+
+def _held_targets(target: np.ndarray, step: int, band: float) -> np.ndarray:
+    held = target.copy()
+    if band == 0.0:
+        # Preserve the previous path (including exact rounding and signed zeros).
+        if step > 1:
+            for row in range(1, target.shape[0]):
+                if row % step:
+                    held[row] = held[row - 1]
+        return held
+    previous = np.zeros(target.shape[1], dtype=target.dtype)
+    for row in range(0, target.shape[0], step):
+        # A flat target exits only when the current holding spans the band too.
+        previous = np.where(np.abs(target[row] - previous) >= band, target[row], previous)
+        held[row : row + step] = previous
+    return held
 
 
 def simulate_crypto(
@@ -541,11 +625,7 @@ def simulate_crypto(
     target = np.nan_to_num(np.asarray(weights, dtype=np.float64), nan=0.0)
 
     step = max(1, spec.rebalance_hours // horizon)
-    held = target.copy()
-    if step > 1:
-        for row in range(1, target.shape[0]):
-            if row % step:
-                held[row] = held[row - 1]
+    held = _held_targets(target, step, spec.no_trade_band)
 
     unit = np.nansum(held * forward, axis=1)
     unit[~np.isfinite(forward).any(axis=1)] = np.nan
@@ -584,7 +664,7 @@ def simulate_crypto(
     net = gross - costs
     exposure = np.abs(scaled).sum()
     seen = np.where(observed, np.abs(scaled), 0.0).sum()
-    unobserved = float(1.0 - seen / exposure) if exposure > 0.0 else 0.0
+    unobserved = float(1.0 - seen / exposure) if exposure > 0.0 else None
 
     return Simulation(
         ts=features.ts[1:],
@@ -596,6 +676,9 @@ def simulate_crypto(
         turnover=turnover,
         unobserved_share=unobserved,
         periods_per_year=bars_per_year,
+        btc_returns=forward[:-1, features.symbols.index("BTCUSDT")]
+        if "BTCUSDT" in features.symbols
+        else None,
     )
 
 
@@ -617,21 +700,29 @@ def candidate_pbo(series: Sequence[np.ndarray], *, n_splits: int = 8) -> float |
     overfitting, and this function returns ``None`` (unmeasured) rather than a
     reassuring zero.
     """
-    usable = [np.asarray(item, dtype=np.float64) for item in series]
-    usable = [item[np.isfinite(item)] for item in usable if int(np.isfinite(item).sum()) >= 64]
-    if len(usable) < 4:
+    usable = []
+    for item in series:
+        clean = item[np.isfinite(item)]
+        if clean.size >= 64 and np.ptp(clean) > 0.0:
+            usable.append(item)
+    if len(usable) < 4 or len({item.size for item in usable}) != 1:
         return None
-    length = min(item.size for item in usable)
-    trimmed = length - (length % n_splits)
+    matrix = np.vstack(usable)
+    matrix = matrix[:, np.isfinite(matrix).all(axis=0)]
+    length = matrix.shape[1]
+    trimmed = length - length % n_splits
     if trimmed < 64:
         return None
-    matrix = np.vstack([item[-trimmed:] for item in usable])
+    matrix = matrix[:, -trimmed:]
+    matrix = matrix[np.ptp(matrix, axis=1) > 0.0]
+    if matrix.shape[0] < 4:
+        return None
     try:
         result = probability_of_backtest_overfitting(matrix, n_splits=n_splits)
     except (ValueError, FloatingPointError):
         return None
     value = result.get("pbo")
-    return float(value) if isinstance(value, (int, float)) else None
+    return _number(value) if isinstance(value, (int, float)) else None
 
 
 def judge(
@@ -645,19 +736,36 @@ def judge(
 ) -> Verdict:
     """ADR-017 gauntlet, in the order that names the *first* binding constraint."""
     if not ic.passes:
-        return Verdict(
-            "REJECTED_IC", None, pbo, base.positive_years(), ("rank IC below threshold",)
-        )
+        return Verdict("REJECTED_IC", None, None, base.positive_years(), (_ic_failure(thresholds),))
+    return _judge_performance(
+        base=base, stress=stress, thresholds=thresholds, n_trials=n_trials, pbo=pbo
+    )
 
+
+def _ic_failure(thresholds: Thresholds) -> str:
+    return f"{thresholds.screen_mode} below Stage 1 threshold"
+
+
+def _judge_performance(
+    *,
+    base: Simulation,
+    stress: Simulation,
+    thresholds: Thresholds,
+    n_trials: int,
+    pbo: float | None,
+) -> Verdict:
     base_sharpe = base.sharpe()
     stress_sharpe = stress.sharpe()
-    dsr = deflated_sharpe_ratio(
-        base.net, n_trials=n_trials, periods_per_year=round(base.periods_per_year)
+    dsr = _number(
+        deflated_sharpe_ratio(
+            base.net, n_trials=n_trials, periods_per_year=round(base.periods_per_year)
+        )
     )
+    pbo = _number(pbo)
     drawdown = base.max_drawdown()
     years = base.positive_years()
 
-    if stress_sharpe is None or stress_sharpe <= 0.0 or stress.sharpe() is None:
+    if stress_sharpe is None or stress_sharpe <= 0.0:
         return Verdict("REJECTED_COST_STRESS", dsr, pbo, years, ("2x costs erase the net return",))
     if stress_sharpe < thresholds.sharpe_2x_min:
         return Verdict("REJECTED_COST_STRESS", dsr, pbo, years, ("2x net Sharpe below threshold",))
@@ -799,25 +907,11 @@ def head_commit(repo_root: Path) -> str:
     return head
 
 
-def panel_ic(
-    *, features: Features, weights: np.ndarray, horizon: int, thresholds: Thresholds, seed: int = 42
-) -> ICReport:
-    """Screen rank IC on forward long total return; price IC is diagnostic only."""
-    price_fwd = forward_returns(features.close, horizon)
-    price_fwd[:-horizon] = np.where(
-        _continuous_forward(features, horizon)[:, None], price_fwd[:-horizon], np.nan
-    )
-    paid = np.cumsum(np.nan_to_num(features.funding, nan=0.0), axis=0)
-    total_fwd = price_fwd.copy()
-    total_fwd[:-horizon] -= paid[horizon:] - paid[:-horizon]
-    price_sample = cross_sectional_ic(weights, price_fwd)[::horizon]
-    price_sample = price_sample[np.isfinite(price_sample)]
-    price_mean = float(price_sample.mean()) if price_sample.size >= 4 else None
-    sampled = cross_sectional_ic(weights, total_fwd)[::horizon]
+def _screen_ic(sampled: np.ndarray, thresholds: Thresholds, seed: int) -> ICReport:
     usable = sampled[np.isfinite(sampled)]
     windows = int(usable.size)
     if windows < 4:
-        return ICReport(windows, None, None, None, None, None, False, price_mean)
+        return ICReport(windows, None, None, None, None, None, False)
 
     mean = float(usable.mean())
     spread = float(usable.std(ddof=1))
@@ -833,7 +927,37 @@ def panel_ic(
         and t_stat is not None
         and t_stat > thresholds.ic_t_min
     )
-    return ICReport(windows, mean, spread, icir, haircut, t_stat, passes, price_mean)
+    return ICReport(windows, mean, spread, icir, haircut, t_stat, passes)
+
+
+def panel_ic(
+    *, features: Features, weights: np.ndarray, horizon: int, thresholds: Thresholds, seed: int = 42
+) -> ICReport:
+    """Measure both total-return ICs; price-only IC retains the historical rank definition."""
+    if not 1 <= horizon < features.close.shape[0]:
+        return ICReport(0, None, None, None, None, None, False)
+    price_fwd = forward_returns(features.close, horizon)
+    price_fwd[:-horizon] = np.where(
+        _continuous_forward(features, horizon)[:, None], price_fwd[:-horizon], np.nan
+    )
+    paid = np.cumsum(np.nan_to_num(features.funding, nan=0.0), axis=0)
+    price = price_fwd[::horizon]
+    total_fwd = price_fwd.copy()
+    total_fwd[:-horizon] -= paid[horizon:] - paid[:-horizon]
+    sample = weights[::horizon]
+    total = total_fwd[::horizon]
+    price_sample = cross_sectional_ic(sample, price)
+    price_sample = price_sample[np.isfinite(price_sample)]
+    rank = _screen_ic(cross_sectional_ic(sample, total), thresholds, seed)
+    linear = _screen_ic(cross_sectional_ic(sample, total, mode="linear_ic"), thresholds, seed)
+    return replace(
+        linear if thresholds.screen_mode == "linear_ic" else rank,
+        price_ic_mean=float(price_sample.mean()) if price_sample.size >= 4 else None,
+        linear_ic_mean=linear.ic_mean,
+        linear_ic_tstat=linear.t_block,
+        rank_ic_mean=rank.ic_mean,
+        rank_ic_tstat=rank.t_block,
+    )
 
 
 def _manifest_payload(
@@ -854,6 +978,7 @@ def _manifest_payload(
             "target_vol": spec.target_vol,
             "max_gross": spec.max_gross,
             "max_net": spec.max_net,
+            "no_trade_band": spec.no_trade_band,
             "cost_model_base": spec.cost_model_base.model_dump(),
             "cost_model_2x": spec.cost_model_2x.model_dump(),
             "variants": [dict(variant) for variant in spec.variants],
@@ -871,6 +996,45 @@ def _manifest_payload(
             "holdout_commitment_sha256": holdout,
             "economic_mechanism": spec.economic_mechanism,
             "survivorship_bias_status": "TOP_LIQUID_LISTING_AWARE_BASKET",
+        },
+    }
+    return json.dumps(document, sort_keys=True, indent=2).encode("utf-8")
+
+
+def _ensemble_manifest(
+    spec: EnsembleSpec,
+    *,
+    preregs: Mapping[str, str],
+    dataset: str,
+    holdout: str | None,
+    commit: str,
+) -> bytes:
+    document = {
+        "bl_id": "G5-CRYPTO",
+        "variant_name": spec.ensemble_id,
+        "code_commit": commit,
+        "parameters": {
+            "min_legs": spec.min_legs,
+            "weighting": spec.weighting,
+            "leg_preregs": dict(preregs),
+            "selection": "equal within each Stage 1 passing family",
+            "volatility_sizing": (
+                "30-day trailing base-net family volatility, lagged one bar within calendar year; "
+                "flat until every estimate is available"
+            ),
+        },
+        "sample_window": {
+            "qualification_start": "2022-01-01",
+            "qualification_end": "2025-06-30",
+            "holdout_start": "2025-07-01",
+        },
+        "pre_registered_thresholds": spec.thresholds.model_dump(),
+        "extra": {
+            "dataset_pin_sha256": dataset,
+            "test_kind": "alpha",
+            "holdout_sha256": None,
+            "holdout_commitment_sha256": holdout,
+            "economic_mechanism": _ENSEMBLE_MECHANISM,
         },
     }
     return json.dumps(document, sort_keys=True, indent=2).encode("utf-8")
@@ -896,7 +1060,8 @@ def _ensure_hypothesis(
 def _register_prereg(
     registry: ResearchArtifactRegistry,
     *,
-    spec: HypothesisSpec,
+    hypothesis_id: str,
+    mechanism: str,
     payload: bytes,
     path: Path,
     dataset: str,
@@ -908,24 +1073,20 @@ def _register_prereg(
 
     from analytics.research.factory.prereg import register_verified_prereg
 
-    _ensure_hypothesis(registry, spec.hypothesis_id, spec.economic_mechanism)
+    _ensure_hypothesis(registry, hypothesis_id, mechanism)
     digest = hashlib.sha256(payload).hexdigest()
     try:
         if verify_tree:
             return register_verified_prereg(
                 registry,
                 path,
-                hypothesis_id=spec.hypothesis_id,
+                hypothesis_id=hypothesis_id,
                 dataset_pin_sha256=dataset,
                 test_kind="alpha",
                 repo_root=repo_root,
             )
         return registry.register_prereg(
-            spec.hypothesis_id,
-            payload,
-            dataset_pin_sha256=dataset,
-            git_commit=commit,
-            test_kind="alpha",
+            hypothesis_id, payload, dataset_pin_sha256=dataset, git_commit=commit, test_kind="alpha"
         )
     except sqlite3.IntegrityError:
         return digest
@@ -942,10 +1103,194 @@ class VariantResult:
     reasons: tuple[str, ...]
     dsr: float | None
     pbo: float | None
+    taker_sharpe: float | None = None
 
     @property
     def rejected(self) -> bool:
         return self.verdict != C_CANDIDATE
+
+
+def _taker_diagnostic(spec: HypothesisSpec, base: Simulation | None) -> float | None:
+    taker = CostModel(fee_bps=4.5, slippage_bps=1.5)
+    if base is None or spec.cost_model_base.round_trip_bps >= taker.round_trip_bps:
+        return None
+    # Sizing doesn't depend on execution costs. Reprice the exact same trades.
+    return _sharpe(base.gross - base.turnover * taker.round_trip_bps / 1e4, base.periods_per_year)
+
+
+def _stage_pbo(staged: Sequence[VariantResult]) -> float | None:
+    bases = [item.base for item in staged if item.base is not None]
+    if len(bases) < 4 or any(not np.array_equal(base.ts, bases[0].ts) for base in bases):
+        return None
+    return candidate_pbo([base.net for base in bases])
+
+
+@dataclass(frozen=True, slots=True)
+class _Leg:
+    result: VariantResult
+    base: Simulation
+    stress: Simulation
+
+
+def _family_legs(variants: Sequence[VariantResult], *, passing_only: bool) -> dict[str, list[_Leg]]:
+    groups: dict[str, list[_Leg]] = {}
+    for item in variants:
+        if item.base is None or item.stress is None:
+            continue
+        if passing_only and (
+            item.ic is None or not item.ic.passes or item.verdict == "REJECTED_IC"
+        ):
+            continue
+        groups.setdefault(item.spec.family, []).append(_Leg(item, item.base, item.stress))
+    return groups
+
+
+def _family_nets(groups: Mapping[str, Sequence[_Leg]]) -> dict[str, np.ndarray]:
+    return {
+        family: np.mean([leg.base.net for leg in legs], axis=0) for family, legs in groups.items()
+    }
+
+
+def _correlation_matrix(nets: Mapping[str, np.ndarray]) -> dict[str, dict[str, float | None]]:
+    return {
+        key: {other: _paired_correlation(left, right) for other, right in nets.items()}
+        for key, left in nets.items()
+    }
+
+
+def _same_grid(books: Sequence[Simulation]) -> bool:
+    return all(
+        book.periods_per_year == books[0].periods_per_year and np.array_equal(book.ts, books[0].ts)
+        for book in books[1:]
+    )
+
+
+def _equal_vol_infold(nets: np.ndarray, ts: np.ndarray, periods_per_year: float) -> np.ndarray:
+    """Allocate within calendar-year folds, using only earlier returns in that fold."""
+    years = ts.astype("datetime64[Y]")
+    window = max(48, round(30 * periods_per_year / 365))
+    inverse = np.zeros_like(nets)
+    for year in np.unique(years):
+        fold = years == year
+        vol = pd.DataFrame(nets[fold]).rolling(window, min_periods=window // 3).std().shift(1)
+        sigma = vol.to_numpy()
+        inverse[fold] = np.divide(1.0, sigma, out=np.zeros_like(sigma), where=sigma > 1e-9)
+    valid = (inverse > 0).all(axis=1, keepdims=True)
+    allocation: np.ndarray = np.divide(
+        inverse, inverse.sum(axis=1, keepdims=True), out=np.zeros_like(nets), where=valid
+    )
+    return allocation
+
+
+def _combine_sleeves(
+    groups: Mapping[str, Sequence[_Leg]], allocation: np.ndarray, *, stress: bool
+) -> Simulation:
+    first = next(iter(groups.values()))[0].base
+    weights = np.zeros_like(first.weights)
+    gross, funding, turnover, costs = (np.zeros_like(first.net) for _ in range(4))
+    for col, legs in enumerate(groups.values()):
+        share = allocation[:, col] / len(legs)
+        for leg in legs:
+            sim = leg.stress if stress else leg.base
+            spec = leg.result.spec
+            rate = spec.cost_model_2x if stress else spec.cost_model_base
+            sleeve = share[:, None] * sim.weights
+            previous = np.vstack([np.zeros_like(sleeve[:1]), sleeve[:-1]])
+            traded = np.abs(sleeve - previous).sum(axis=1)
+            # Count each sleeve's trades, including allocation changes. No assumed
+            # internal crossing or free transfers between maker and taker books.
+            turnover += traded
+            costs += traded * rate.round_trip_bps / 1e4
+            weights += sleeve
+            gross += np.where(share > 0, share * sim.gross, 0.0)
+            funding += np.where(share > 0, share * sim.funding, 0.0)
+    return replace(
+        first,
+        net=gross - costs,
+        gross=gross,
+        funding=funding,
+        costs=costs,
+        weights=weights,
+        turnover=turnover,
+        unobserved_share=None,
+    )
+
+
+_ENSEMBLE_MECHANISM: Final[str] = (
+    "Independent sources of cross-sectional returns may diversify one another. Combine only "
+    "Stage 1 passing families, without choosing weights from full-sample performance."
+)
+
+
+def evaluate_orthogonal_ensemble(
+    *, spec: EnsembleSpec, variants: Sequence[VariantResult], book: TrialBook, trial_id: str
+) -> dict[str, object]:
+    """Count exactly one combination if enough independent family IDs clear Stage 1.
+
+    All passing variants within a family receive equal sleeve shares. DSR uses
+    the cumulative registry including this trial. CSCV uses only the standalone
+    Stage 2 variants; the derived combination is not another CSCV input.
+    """
+    groups = _family_legs(variants, passing_only=True)
+    if len(groups) < spec.min_legs:
+        return {
+            "ensemble_id": spec.ensemble_id,
+            "status": "SKIPPED_INSUFFICIENT_LEGS",
+            "eligible_families": list(groups),
+            "min_legs": spec.min_legs,
+        }
+    books = [sim for legs in groups.values() for leg in legs for sim in (leg.base, leg.stress)]
+    if not _same_grid(books) or any(sim.weights.shape != books[0].weights.shape for sim in books):
+        raise ResearchLoopError("ensemble legs must share one timestamp and symbol grid")
+    nets = _family_nets(groups)
+    allocation = _equal_vol_infold(
+        np.column_stack(list(nets.values())), books[0].ts, books[0].periods_per_year
+    )
+    base = _combine_sleeves(groups, allocation, stress=False)
+    stress = _combine_sleeves(groups, allocation, stress=True)
+    n_trials = book.recorded() + 1
+    pbo = _stage_pbo([leg.result for legs in groups.values() for leg in legs])
+    verdict = _judge_performance(
+        base=base, stress=stress, thresholds=spec.thresholds, n_trials=n_trials, pbo=pbo
+    )
+    metrics = {
+        **base.flat_metrics("base"),
+        **stress.flat_metrics("stress"),
+        "n_trials_used": n_trials,
+        "dsr": _number(verdict.dsr),
+        "pbo": _number(verdict.pbo),
+    }
+    trial = book.record(
+        trial_id=trial_id, verdict=verdict.name, measured=int(base.net.size), metrics=metrics
+    )
+    return {
+        "ensemble_id": spec.ensemble_id,
+        "status": "RAN",
+        "weighting": spec.weighting,
+        "min_legs": spec.min_legs,
+        "legs": {
+            family: [leg.result.spec.hypothesis_id for leg in legs]
+            for family, legs in groups.items()
+        },
+        "leg_correlations": _correlation_matrix(nets),
+        "row": {
+            "hypothesis_id": spec.ensemble_id,
+            "family": "orthogonal_ensemble",
+            "variant": {},
+            **_performance_row(base=base, stress=stress),
+            "n_trials_cumulative": trial.n_trials_cumulative,
+            "dsr_n_trials": n_trials if verdict.dsr is not None else None,
+            "screen_mode": None,
+            "ic_horizon_hours": None,
+            **_ic_row(None),
+            "net_sharpe_taker_diag": None,
+            "performance_diagnostic_only": False,
+            "verdict": verdict.name,
+            "reasons": list(verdict.reasons),
+            "dsr": _number(verdict.dsr),
+            "pbo": _number(verdict.pbo),
+        },
+    }
 
 
 def _features_for(panel: CryptoPanel, hours: int, cache: dict[int, Features]) -> Features:
@@ -995,6 +1340,8 @@ def run_sprint(
     ``families`` exists so a test can hand in a known-non-causal builder and watch
     the gate refuse it; production callers leave it at :data:`FAMILIES`.
     """
+    if bundle.ensemble is not None and ga is not None:
+        raise ResearchLoopError("ensemble sprints require --no-ga")
     if panel.discovery_digest != dataset_digest:
         raise ResearchLoopError("the panel digest does not match the pinned dataset digest")
     if (
@@ -1029,7 +1376,8 @@ def run_sprint(
         path.write_bytes(payload)
         preregs[spec.hypothesis_id] = _register_prereg(
             registry,
-            spec=spec,
+            hypothesis_id=spec.hypothesis_id,
+            mechanism=spec.economic_mechanism,
             payload=payload,
             path=path,
             dataset=dataset_digest,
@@ -1037,6 +1385,33 @@ def run_sprint(
             repo_root=repo_root,
             verify_tree=verify_tree,
         )
+
+    ensemble_book = None
+    ensemble_spec = bundle.ensemble
+    if ensemble_spec is not None:
+        ensemble_id = ensemble_spec.ensemble_id
+        payload = _ensemble_manifest(
+            ensemble_spec,
+            preregs=preregs,
+            dataset=dataset_digest,
+            holdout=holdout_digest,
+            commit=git_commit,
+        )
+        path = prereg_dir / f"{bundle.sprint_id}.{ensemble_id}.manifest.json"
+        path.write_bytes(payload)
+        digest = _register_prereg(
+            registry,
+            hypothesis_id=ensemble_id,
+            mechanism=_ENSEMBLE_MECHANISM,
+            payload=payload,
+            path=path,
+            dataset=dataset_digest,
+            commit=git_commit,
+            repo_root=repo_root,
+            verify_tree=verify_tree,
+        )
+        preregs[ensemble_id] = digest
+        ensemble_book = TrialBook(registry, digest, ensemble_id, dataset_digest, git_commit)
 
     cache: dict[int, Features] = {}
     results: list[VariantResult] = []
@@ -1080,19 +1455,35 @@ def run_sprint(
                     features=features, weights=signal, spec=spec, cost=spec.cost_model_2x
                 )
             screen_verdict = "STAGED" if ic.passes else "REJECTED_IC"
-            reasons = () if ic.passes else ("rank IC below threshold",)
+            reasons = () if ic.passes else (_ic_failure(spec.thresholds),)
             results.append(
-                VariantResult(spec, params, ic, base, stress, screen_verdict, reasons, None, None)
+                VariantResult(
+                    spec,
+                    params,
+                    ic,
+                    base,
+                    stress,
+                    screen_verdict,
+                    reasons,
+                    None,
+                    None,
+                    _taker_diagnostic(spec, base),
+                )
             )
 
     staged = [item for item in results if item.verdict == "STAGED"]
-    pbo = candidate_pbo([item.base.net for item in staged if item.base is not None])
+    pbo = _stage_pbo(staged)
     ga_spec = bundle.hypotheses[0] if bundle.hypotheses else None
     stress_values = [_number(item.stress.sharpe()) for item in staged if item.stress is not None]
     best_family_stress = max([value for value in stress_values if value is not None], default=None)
     planned = len(results)
     if ga is not None and staged and ga_spec is not None:
         planned += ga.evaluations + 1
+    if (
+        ensemble_spec is not None
+        and len(_family_legs(staged, passing_only=True)) >= ensemble_spec.min_legs
+    ):
+        planned += 1
     total = prior_trials + planned
 
     final: list[VariantResult] = []
@@ -1144,6 +1535,14 @@ def run_sprint(
             "price_ic_mean": None,
             "ic_tstat": None,
             "icir_haircut": None,
+            "rank_ic_mean": None,
+            "rank_ic_tstat": None,
+            "linear_ic_mean": None,
+            "linear_ic_tstat": None,
+            "base_corr_with_btc": None,
+            "base_mean_net_exposure": None,
+            "base_mean_gross_exposure": None,
+            "net_sharpe_taker_diag": _number(item.taker_sharpe),
             "dsr": None,
             "pbo": None,
         }
@@ -1165,13 +1564,29 @@ def run_sprint(
             measured=measured,
             metrics=metrics,
         )
-        rows.append(_row(item, trial.n_trials_cumulative))
+        rows.append(_row(item, trial.n_trials_cumulative, total=total))
+
+    ensemble_block = None
+    if ensemble_spec is not None and ensemble_book is not None:
+        ensemble_block = evaluate_orthogonal_ensemble(
+            spec=ensemble_spec,
+            variants=staged,
+            book=ensemble_book,
+            trial_id=f"{bundle.sprint_id}.{ensemble_spec.ensemble_id}",
+        )
+        ensemble_row = ensemble_block.pop("row", None)
+        if isinstance(ensemble_row, dict):
+            rows.append(ensemble_row)
+        if recorded_trials(registry) != total:
+            raise ResearchLoopError(
+                "actual cumulative alpha trials differ from the ensemble budget"
+            )
 
     ga_block: dict[str, object] | None = None
     if ga is not None and not staged:
         ga_block = {
             "status": "SKIPPED_NO_BASE_SIGNAL",
-            "reason": "no base variant cleared the Stage 1 rank-IC screen",
+            "reason": "no base variant cleared its pre-registered Stage 1 IC screen",
             "budget": {
                 "genes": ga.genes,
                 "population": ga.population,
@@ -1214,6 +1629,9 @@ def run_sprint(
         "metric_definitions": {
             "funding_pnl_share": "sum(funding PnL) / sum(abs(price PnL) + abs(funding PnL))",
             "fee_slippage_drag_bps": "annualized mean fee + slippage, in bps",
+            "net_sharpe_taker_diag": "same maker trades re-costed at 4.5 bps fee + 1.5 bps slip",
+            "corr_with_btc": "pairwise Pearson of net PnL and BTCUSDT close-to-close return",
+            "mean_exposure": "time mean of signed or gross portfolio notional on active bars",
         },
         "sprint_id": bundle.sprint_id,
         "generated_utc": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -1232,6 +1650,7 @@ def run_sprint(
             },
         },
         "prior_alpha_trials": prior_trials,
+        "ga_enabled": ga is not None,
         "n_trials_cumulative": recorded_trials(registry),
         "n_trials_used_for_dsr": total,
         "pbo": _number(pbo),
@@ -1241,29 +1660,25 @@ def run_sprint(
     }
     if ga_block is not None:
         report["bounded_ga"] = ga_block
+    if ensemble_block is not None:
+        report["ensemble"] = ensemble_block
+    simulated = _family_legs(results, passing_only=False)
+    if len(simulated) >= 2 and _same_grid(
+        [leg.base for legs in simulated.values() for leg in legs]
+    ):
+        report["diagnostic_family_correlations"] = _correlation_matrix(_family_nets(simulated))
     cleaned = _clean(report)
     if not isinstance(cleaned, dict):
         raise ResearchLoopError("the report is not a mapping")
     return {str(key): value for key, value in cleaned.items()}
 
 
-def _row(item: VariantResult, n_trials: int) -> dict[str, object]:
-    """One hypothesis as the report and the table both want to read it."""
-    base = item.base
-    stress = item.stress
-    ic = item.ic
+def _performance_row(*, base: Simulation | None, stress: Simulation | None) -> dict[str, object]:
     by_year: dict[str, float | None] = {}
     if base is not None:
         for year, value in base.sharpe_by_year().items():
             by_year[f"{year}-H1" if year == "2025" else year] = _number(value)
     return {
-        "hypothesis_id": item.spec.hypothesis_id,
-        "family": item.spec.family,
-        "variant": dict(item.params),
-        "ic_mean": _number(ic.ic_mean) if ic is not None else None,
-        "price_ic_mean": _number(ic.price_ic_mean) if ic is not None else None,
-        "ic_tstat": _number(ic.t_block) if ic is not None else None,
-        "icir_haircut": _number(ic.icir_haircut) if ic is not None else None,
         "gross_sharpe": _number(base.gross_sharpe()) if base is not None else None,
         "net_sharpe_base": _number(base.sharpe()) if base is not None else None,
         "net_sharpe_2x": _number(stress.sharpe()) if stress is not None else None,
@@ -1278,13 +1693,35 @@ def _row(item: VariantResult, n_trials: int) -> dict[str, object]:
         "annualized_price_pnl_bps": _number(base.annualized_bps(base.gross - base.funding))
         if base is not None
         else None,
-        "performance_diagnostic_only": item.verdict == "REJECTED_IC" and base is not None,
-        "n_trials_cumulative": n_trials,
         "net_total_return": _number(base.total()) if base is not None else None,
         "unobserved_share": _number(base.unobserved_share) if base is not None else None,
         "sharpe_by_year": by_year,
+        "corr_with_btc": base.corr_with_btc if base is not None else None,
+        "mean_net_exposure": base.mean_net_exposure if base is not None else None,
+        "mean_gross_exposure": base.mean_gross_exposure if base is not None else None,
+    }
+
+
+def _ic_row(ic: ICReport | None) -> dict[str, float | int | None]:
+    if ic is not None:
+        return ic.metrics()
+    return dict.fromkeys(ICReport(0, None, None, None, None, None, False).metrics())
+
+
+def _row(item: VariantResult, n_trials: int, *, total: int) -> dict[str, object]:
+    return {
+        "hypothesis_id": item.spec.hypothesis_id,
+        "family": item.spec.family,
+        "variant": dict(item.params),
+        "screen_mode": item.spec.thresholds.screen_mode,
+        "ic_horizon_hours": item.spec.ic_horizon_hours,
+        **_ic_row(item.ic),
+        **_performance_row(base=item.base, stress=item.stress),
+        "net_sharpe_taker_diag": _number(item.taker_sharpe),
+        "performance_diagnostic_only": item.verdict == "REJECTED_IC" and item.base is not None,
+        "n_trials_cumulative": n_trials,
         "dsr": _number(item.dsr),
-        "dsr_n_trials": n_trials,
+        "dsr_n_trials": total if item.dsr is not None else None,
         "pbo": _number(item.pbo),
         "verdict": item.verdict,
         "reasons": list(item.reasons),
@@ -1326,7 +1763,8 @@ def _run_ga(
     path.write_bytes(payload)
     digest = _register_prereg(
         registry,
-        spec=ga_spec,
+        hypothesis_id=ga_spec.hypothesis_id,
+        mechanism=ga_spec.economic_mechanism,
         payload=payload,
         path=path,
         dataset=dataset,
@@ -1433,8 +1871,20 @@ def _run_ga(
         ),
     )
     row = _row(
-        VariantResult(ga_spec, params, ic, base, stress, verdict, reasons, judged.dsr, judged.pbo),
+        VariantResult(
+            ga_spec,
+            params,
+            ic,
+            base,
+            stress,
+            verdict,
+            reasons,
+            judged.dsr,
+            judged.pbo,
+            _taker_diagnostic(ga_spec, base),
+        ),
         trial.n_trials_cumulative,
+        total=total,
     )
     return {
         "status": "RAN",
@@ -1500,9 +1950,8 @@ def render_markdown(report: Mapping[str, object]) -> str:
     """The human half of the pair; every number here is in the JSON beside it."""
     dataset = report.get("dataset")
     dataset = dataset if isinstance(dataset, Mapping) else {}
-    alignment = dataset.get("funding_alignment")
-    alignment = alignment.get("1h") if isinstance(alignment, Mapping) else None
-    alignment = alignment if isinstance(alignment, Mapping) else {}
+    alignments = dataset.get("funding_alignment")
+    alignments = alignments if isinstance(alignments, Mapping) else {}
     raw_symbols = dataset.get("symbols")
     symbol_count = len(raw_symbols) if isinstance(raw_symbols, list) else None
     lines = [
@@ -1522,9 +1971,13 @@ def render_markdown(report: Mapping[str, object]) -> str:
         f"| symbols | {_cell(symbol_count)} |",
         f"| bars | {_cell(dataset.get('bars'))} |",
         f"| settlements | {_cell(dataset.get('settlements'))} |",
-        f"| mapped settlements (1h) | {_cell(alignment.get('mapped_settlements'))} |",
-        f"| pre-bar settlements | {_cell(alignment.get('unmapped_pre_bar_settlements'))} |",
-        f"| absolute funding (1h) | {_cell(alignment.get('mapped_absolute_rate_sum'), digits=8)} |",
+        *(
+            f"| mapped settlements ({grid}) | {_cell(values.get('mapped_settlements'))} |"
+            f"\n| pre-bar settlements ({grid}) | "
+            f"{_cell(values.get('unmapped_pre_bar_settlements'))} |"
+            for grid, values in alignments.items()
+            if isinstance(values, Mapping)
+        ),
         f"| last discovery bar (UTC) | {_cell(dataset.get('max_bar_utc'))} |",
         f"| sealed rows seen by this run | {_cell(dataset.get('sealed_rows_seen'))} |",
         "",
@@ -1534,10 +1987,10 @@ def render_markdown(report: Mapping[str, object]) -> str:
         "Fee drag includes slippage and is annualized.",
         "Performance figures on a `REJECTED_IC` row are diagnostic only.",
         "",
-        "| hypothesis | variant | IC total | IC price | IC t | Net Sharpe 1x | Net Sharpe 2x |"
-        " MaxDD | 2022 | 2023 | 2024 | 2025-H1 | Funding share | Fee drag bps |"
-        " Turnover/day | DSR | PBO | verdict |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| hypothesis | variant | Net Sharpe 1x | Net Sharpe 2x | Taker diag |"
+        " MaxDD | 2022 | 2023 | 2024 | 2025-H1 | Corr BTC | Mean net exp | Mean gross exp |"
+        " Funding share | Fee drag bps | Turnover/day | DSR | DSR trials | PBO | verdict |",
+        "|" + "---|" * 20,
     ]
     hypotheses = report.get("hypotheses")
     for row in hypotheses if isinstance(hypotheses, list) else []:
@@ -1548,39 +2001,96 @@ def render_markdown(report: Mapping[str, object]) -> str:
         cells = [
             row.get("hypothesis_id"),
             row.get("variant"),
-            row.get("ic_mean"),
-            row.get("price_ic_mean"),
-            row.get("ic_tstat"),
             row.get("net_sharpe_base"),
             row.get("net_sharpe_2x"),
+            row.get("net_sharpe_taker_diag"),
             row.get("max_drawdown"),
             by_year.get("2022"),
             by_year.get("2023"),
             by_year.get("2024"),
             by_year.get("2025-H1"),
+            row.get("corr_with_btc"),
+            row.get("mean_net_exposure"),
+            row.get("mean_gross_exposure"),
             row.get("funding_pnl_share"),
             row.get("fee_slippage_drag_bps"),
             row.get("turnover_daily"),
             row.get("dsr"),
+            row.get("dsr_n_trials"),
             row.get("pbo"),
             row.get("verdict"),
         ]
         lines.append("| " + " | ".join(_cell(cell) for cell in cells) + " |")
+    lines.extend(
+        [
+            "",
+            "## Stage 1 IC",
+            "",
+            "| hypothesis | mode | horizon (h) | IC selected | IC t selected | ICIR haircut |"
+            " Linear IC | Linear IC t | Rank IC | Rank IC t | Price rank IC |",
+            "|" + "---|" * 11,
+        ]
+    )
+    for row in hypotheses if isinstance(hypotheses, list) else []:
+        if isinstance(row, Mapping):
+            fields = (
+                "hypothesis_id",
+                "screen_mode",
+                "ic_horizon_hours",
+                "ic_mean",
+                "ic_tstat",
+                "icir_haircut",
+                "linear_ic_mean",
+                "linear_ic_tstat",
+                "rank_ic_mean",
+                "rank_ic_tstat",
+                "price_ic_mean",
+            )
+            lines.append("| " + " | ".join(_cell(row.get(key)) for key in fields) + " |")
     ga = report.get("bounded_ga")
     if isinstance(ga, Mapping) and ga.get("status") == "SKIPPED_NO_BASE_SIGNAL":
-        lines.append("| H5 bounded_ga |" + " - |" * 16 + " SKIPPED_NO_BASE_SIGNAL |")
+        lines.extend(["", "Bounded GA: `SKIPPED_NO_BASE_SIGNAL`."])
+    ensemble = report.get("ensemble")
+    if isinstance(ensemble, Mapping):
+        lines.extend(["", f"Ensemble: `{_cell(ensemble.get('status'))}`."])
+        lines.extend(_correlation_lines("Eligible ensemble legs", ensemble.get("leg_correlations")))
+    lines.extend(
+        _correlation_lines(
+            "Diagnostic family correlations (equal variant average, including IC rejects)",
+            report.get("diagnostic_family_correlations"),
+        )
+    )
     lines.extend(_diagnosis_lines(report))
     return "\n".join(lines) + "\n"
 
 
+def _correlation_lines(title: str, matrix: object) -> list[str]:
+    if not isinstance(matrix, Mapping) or not matrix:
+        return []
+    names = list(matrix)
+    lines = [
+        "",
+        f"## {title}",
+        "",
+        "| family | " + " | ".join(names) + " |",
+        "|" + "---|" * (len(names) + 1),
+    ]
+    for name, values in matrix.items():
+        if isinstance(values, Mapping):
+            lines.append(
+                f"| {name} | " + " | ".join(_cell(values.get(key)) for key in names) + " |"
+            )
+    return lines
+
+
 _NEXT_STEPS: Final[dict[str, str]] = {
     "REJECTED_IC": (
-        "identify whether price or future funding drives the failed rank screen. "
+        "identify whether price or future funding drives the failed IC screen. "
         "Use diagnostic returns to prioritize new signal evidence or lower execution costs"
     ),
     "REJECTED_COST_STRESS": (
-        "carry survives the fee model but not the slippage model -- quote-maker fills and "
-        "smaller rebalance tickets are the two variables to try next"
+        "separate gross edge from fee and slippage drag; validate passive execution on "
+        "observed fills before relying on a maker cost assumption"
     ),
     "REJECTED_SHARPE": (
         "the direction was not the problem, the size was: add a volatility-conditioned "
@@ -1594,8 +2104,8 @@ _NEXT_STEPS: Final[dict[str, str]] = {
         "regime label instead of averaging it away"
     ),
     "REJECTED_DSR": (
-        "the search, not the signal, ate the edge: shrink the trial budget or lengthen the "
-        "sample before another variant"
+        "evidence is too weak for the cumulative search; broaden independent observations "
+        "before spending another trial, without resetting the registry"
     ),
     "REJECTED_PBO": (
         "the selection does not survive CSCV: prefer fewer, pre-committed variants over a "
@@ -1631,13 +2141,13 @@ def _diagnosis_lines(report: Mapping[str, object]) -> list[str]:
         f"- PBO dello sprint: {_cell(report.get('pbo'))}",
         f"- righe sigillate lette da questo run: {_cell(sealed_rows)}",
         "",
-        "## Piste correttive (Sprint 2)",
+        "## Piste per una preregistrazione successiva",
         "",
     ]
     for number, proposal in enumerate(proposals, start=1):
         lines.append(f"{number}. {proposal}")
     if not proposals:
-        lines.append("Nessuna: il verdetto e' gia' CANDIDATE_READY_FOR_HOLDOUT.")
+        lines.append("Consultare i motivi per variante; nessuna promozione implicita.")
     return lines
 
 
@@ -1762,6 +2272,8 @@ def handle_discovery_summary(args: argparse.Namespace) -> int:
 __all__ = [
     "CONTRACT",
     "CostModel",
+    "EnsembleSpec",
+    "FamilyName",
     "GaBudget",
     "HypothesisSpec",
     "ICReport",
@@ -1776,6 +2288,7 @@ __all__ = [
     "audit_expression",
     "candidate_pbo",
     "cross_sectional_ic",
+    "evaluate_orthogonal_ensemble",
     "genome_to_params",
     "head_commit",
     "judge",
