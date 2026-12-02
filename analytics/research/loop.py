@@ -146,6 +146,7 @@ class PITUniverse(BaseModel):
     min_history_bars: int = Field(default=180, ge=1)
     top_k: int = Field(default=32, ge=4)
     stale_bars: int = Field(default=2, ge=1)
+    zombie_halt_guard: bool = False
     liquidation_bps_per_side: float = Field(default=8.0, ge=0, le=100)
 
 
@@ -262,6 +263,8 @@ class SprintBundle(BaseModel):
     notes: str = ""
     holdout_commitment_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     expected_prior_alpha_trials: int | None = Field(default=None, ge=0)
+    dataset: Literal["crypto-perp-v1", "crypto-perp-v2"] | None = None
+    cscv_min_variants: Literal[4] = 4
     rejected_ic_diagnostics: bool = False
     ensemble: EnsembleSpec | None = None
 
@@ -539,6 +542,7 @@ class PITExecution:
     exited: np.ndarray
     price_observed: np.ndarray
     liquidation_bps: float
+    zombie: np.ndarray
 
 
 @dataclass(frozen=True, slots=True)
@@ -560,6 +564,8 @@ class Simulation:
     universe_exit_liquidations: int | None = None
     stale_liquidation_cost: float | None = None
     universe_exit_liquidation_cost: float | None = None
+    zombie_liquidations: int | None = None
+    zombie_liquidation_cost: float | None = None
     exposure_cap_breach_bars: int = 0
     pit_execution: PITExecution | None = None
 
@@ -662,6 +668,8 @@ class Simulation:
             f"{prefix}_mean_gross_exposure": self.mean_gross_exposure,
             f"{prefix}_mean_active_coins": self.mean_active_coins,
             f"{prefix}_stale_liquidations": self.stale_liquidations,
+            f"{prefix}_zombie_liquidations": self.zombie_liquidations,
+            f"{prefix}_zombie_liquidation_cost": self.zombie_liquidation_cost,
             f"{prefix}_universe_exit_liquidations": self.universe_exit_liquidations,
             f"{prefix}_stale_liquidation_cost": self.stale_liquidation_cost,
             f"{prefix}_universe_exit_liquidation_cost": self.universe_exit_liquidation_cost,
@@ -693,6 +701,25 @@ def _held_targets(target: np.ndarray, step: int, band: float) -> np.ndarray:
         previous = np.where(np.abs(target[row] - previous) >= band, target[row], previous)
         held[row : row + step] = previous
     return held
+
+
+def _guard_halted_bars(features: Features) -> tuple[Features, np.ndarray]:
+    """A closed decision bar provides execution evidence for the next bar only."""
+    if "BTCUSDT" not in features.symbols:
+        raise ResearchLoopError("zombie guard requires BTCUSDT as the market activity reference")
+    btc = features.symbols.index("BTCUSDT")
+    active_market = features.quote_volume[:, btc, None] > 0
+    zero_size = (features.quote_volume <= 0) | (features.volume <= 0)
+    halted = active_market & zero_size
+    funded = (features.quote_volume > 0) & (features.volume > 0) & np.isfinite(features.close)
+    return replace(
+        features,
+        close=np.where(halted, np.nan, features.close),
+        high=np.where(halted, np.nan, features.high),
+        low=np.where(halted, np.nan, features.low),
+        open=np.where(halted, np.nan, features.open),
+        funding=np.where(funded, features.funding, 0.0),
+    ), halted
 
 
 def _pit_masks(features: Features, spec: PITUniverse) -> tuple[np.ndarray, np.ndarray]:
@@ -815,6 +842,10 @@ def simulate_crypto(
     P&L is stamped with the held bar's open label and uses its close and funding.
     Volatility sizing uses only realised price returns through bar ``t``.
     """
+    pit = spec.pit_universe
+    zombie = np.zeros(features.close.shape, dtype=bool)
+    if pit is not None and pit.zombie_halt_guard:
+        features, zombie = _guard_halted_bars(features)
     horizon = features.bar_hours
     if horizon != spec.horizon_hours:
         raise ResearchLoopError("feature grid differs from the hypothesis bar timeframe")
@@ -825,7 +856,6 @@ def simulate_crypto(
     target = np.nan_to_num(np.asarray(weights, dtype=np.float64), nan=0.0)
 
     step = max(1, spec.rebalance_hours // horizon)
-    pit = spec.pit_universe
     observed_now = np.isfinite(features.close) & (features.close > 0)
     stale = exiting = np.zeros_like(observed_now)
     eligible = observed_now & features.listed
@@ -834,6 +864,7 @@ def simulate_crypto(
             raise ResearchLoopError("PIT execution requires a regular grid, including missing bars")
         eligible, stale = _pit_masks(features, pit)
         eligible &= features.listed
+        stale &= ~zombie
         exiting = observed_now & ~eligible
         forward = _last_mark_forward(features.close)
     is_carry = spec.family == "carry_trend_filtered_cs"
@@ -844,7 +875,7 @@ def simulate_crypto(
     )
     guarded = pit is not None or spec.relative_band or is_carry
     held = (
-        _signal_holdings(target, step, spec, eligible, stale | exiting, long_veto)
+        _signal_holdings(target, step, spec, eligible, stale | exiting | zombie, long_veto)
         if guarded
         else _held_targets(target, step, spec.no_trade_band)
     )
@@ -865,7 +896,9 @@ def simulate_crypto(
         leverage = leverage[np.arange(len(leverage)) // step * step]
     scaled = held * np.clip(leverage, 0.0, spec.max_gross)[:, None]
 
-    locked = (~observed_now & ~stale)[:-1] if pit is not None else np.zeros_like(eligible[:-1])
+    locked = (
+        (~observed_now & ~stale & ~zombie)[:-1] if pit is not None else np.zeros_like(eligible[:-1])
+    )
     if guarded:
         prior = np.zeros(scaled.shape[1])
         for row in range(max(0, scaled.shape[0] - 1)):
@@ -914,8 +947,10 @@ def simulate_crypto(
         liquidation_metrics["mean_active_coins"] = (
             float(eligible[:-1].sum(axis=1).mean()) if eligible.shape[0] > 1 else 0.0
         )
-        execution = PITExecution(locked, stale[:-1], exiting[:-1], observed, liquidation_rate * 1e4)
-        for reason, mask in (("stale", stale), ("universe_exit", exiting)):
+        execution = PITExecution(
+            locked, stale[:-1], exiting[:-1], observed, liquidation_rate * 1e4, zombie[:-1]
+        )
+        for reason, mask in (("stale", stale), ("universe_exit", exiting), ("zombie", zombie)):
             liquidated = np.where(mask[:-1], np.abs(previous), 0.0)
             liquidated_notional = liquidated.sum(axis=1)
             costs += liquidated_notional * (liquidation_rate - cost.round_trip_bps / 1e4)
@@ -954,6 +989,10 @@ def simulate_crypto(
             scaled, max_gross=spec.max_gross, max_net=spec.execution_net_cap
         ),
         pit_execution=execution,
+        zombie_liquidations=int(liquidation_metrics["zombie_liquidations"])
+        if execution is not None
+        else None,
+        zombie_liquidation_cost=liquidation_metrics.get("zombie_liquidation_cost"),
     )
 
 
@@ -974,9 +1013,9 @@ def candidate_pbo(
     """CSCV on all input variants, over their intersection of observed periods.
 
     A missing or degenerate input invalidates the matrix, not just its own row.
-    The legacy gate requires four configurations; v2 can measure a two-way search.
+    CSCV requires at least four standalone configurations.
     """
-    if len(series) < minimum_variants or len({item.size for item in series}) != 1:
+    if len(series) < max(4, minimum_variants) or len({item.size for item in series}) != 1:
         return None
     matrix = np.vstack(series)
     matrix = matrix[:, np.isfinite(matrix).all(axis=0)]
@@ -1421,7 +1460,7 @@ def _taker_diagnostic(spec: HypothesisSpec, base: Simulation | None) -> float | 
     costs = base.turnover * taker_bps / 1e4
     if (execution := base.pit_execution) is not None:
         forced = _forced_notional(
-            _previous_weights(base.weights), execution.stale | execution.exited
+            _previous_weights(base.weights), execution.stale | execution.exited | execution.zombie
         )
         costs += forced * (max(execution.liquidation_bps, taker_bps) - taker_bps) / 1e4
     return _sharpe(base.gross - costs, base.periods_per_year)
@@ -1537,8 +1576,8 @@ def _combine_sleeves(
     first = next(iter(groups.values()))[0].base
     weights = np.zeros_like(first.weights)
     gross, funding, turnover, costs = (np.zeros_like(first.net) for _ in range(4))
-    stale_count = exit_count = 0
-    stale_cost = exit_cost = exposure = observed_exposure = 0.0
+    stale_count = exit_count = zombie_count = 0
+    stale_cost = exit_cost = zombie_cost = exposure = observed_exposure = 0.0
     has_pit = False
     gross_cap = net_cap = 0.0
     for col, legs in enumerate(groups.values()):
@@ -1557,7 +1596,14 @@ def _combine_sleeves(
                 has_pit = True
                 stale = _forced_notional(previous, execution.stale)
                 exited = _forced_notional(previous, execution.exited)
-                costs += (stale + exited) * (execution.liquidation_bps - rate.round_trip_bps) / 1e4
+                zombie = _forced_notional(previous, execution.zombie)
+                zombie_count += int(np.count_nonzero(execution.zombie & (previous != 0)))
+                zombie_cost += float(zombie.sum() * execution.liquidation_bps / 1e4)
+                costs += (
+                    (stale + exited + zombie)
+                    * (execution.liquidation_bps - rate.round_trip_bps)
+                    / 1e4
+                )
                 stale_count += int(np.count_nonzero(execution.stale & (previous != 0)))
                 exit_count += int(np.count_nonzero(execution.exited & (previous != 0)))
                 stale_cost += float(stale.sum() * execution.liquidation_bps / 1e4)
@@ -1588,6 +1634,8 @@ def _combine_sleeves(
         if has_pit
         else 0,
         pit_execution=None,
+        zombie_liquidations=zombie_count if has_pit else None,
+        zombie_liquidation_cost=zombie_cost if has_pit else None,
     )
 
 
@@ -1689,6 +1737,8 @@ def _features_for(panel: CryptoPanel, spec: HypothesisSpec, cache: FeatureCache)
         )
     features = cache[key]
     if spec.pit_universe is not None:
+        if spec.pit_universe.zombie_halt_guard:
+            features, _ = _guard_halted_bars(features)
         eligible, _ = _pit_masks(features, spec.pit_universe)
         return replace(features, eligible=eligible & features.listed)
     return features
@@ -1733,11 +1783,16 @@ def run_sprint(
     ``families`` exists so a test can hand in a known-non-causal builder and watch
     the gate refuse it; production callers leave it at :data:`FAMILIES`.
     """
+    if bundle.dataset is not None and bundle.dataset != panel.dataset:
+        raise ResearchLoopError("the spec dataset differs from the loaded pin")
     is_v2 = panel.dataset == "crypto-perp-v2"
     if ga is not None and (bundle.ensemble is not None or is_v2):
         raise ResearchLoopError("ensemble and crypto-perp-v2 sprints require --no-ga")
-    if is_v2 and any(spec.pit_universe is None for spec in bundle.hypotheses):
-        raise ResearchLoopError("crypto-perp-v2 requires a frozen PIT universe per hypothesis")
+    if is_v2 and any(
+        spec.pit_universe is None or not spec.pit_universe.zombie_halt_guard
+        for spec in bundle.hypotheses
+    ):
+        raise ResearchLoopError("crypto-perp-v2 requires a frozen PIT universe and zombie guard")
     if panel.discovery_digest != dataset_digest:
         raise ResearchLoopError("the panel digest does not match the pinned dataset digest")
     if (
@@ -1877,7 +1932,7 @@ def run_sprint(
             )
 
     staged = [item for item in results if item.verdict == "STAGED"]
-    pbo = _stage_pbo(staged, minimum_variants=2 if is_v2 else 4)
+    pbo = _stage_pbo(staged, minimum_variants=bundle.cscv_min_variants)
     ga_spec = bundle.hypotheses[0] if bundle.hypotheses else None
     stress_values = [_number(item.stress.sharpe()) for item in staged if item.stress is not None]
     best_family_stress = max([value for value in stress_values if value is not None], default=None)
@@ -2062,6 +2117,8 @@ def run_sprint(
         "n_trials_cumulative": recorded_trials(registry),
         "n_trials_used_for_dsr": total,
         "pbo": _number(pbo),
+        "cscv_min_variants": bundle.cscv_min_variants,
+        "standalone_stage2_count": len(staged),
         "sprint_verdict": sprint_verdict,
         "prereg": dict(preregs),
         "hypotheses": rows,
@@ -2112,6 +2169,12 @@ def _performance_row(*, base: Simulation | None, stress: Simulation | None) -> d
         "mean_gross_exposure": base.mean_gross_exposure if base is not None else None,
         "mean_active_coins": base.mean_active_coins if base is not None else None,
         "stale_liquidations": base.stale_liquidations if base is not None else None,
+        "zombie_liquidations": base.zombie_liquidations if base is not None else None,
+        "zombie_liquidations_2x": stress.zombie_liquidations if stress is not None else None,
+        "zombie_liquidation_cost": base.zombie_liquidation_cost if base is not None else None,
+        "zombie_liquidation_cost_2x": stress.zombie_liquidation_cost
+        if stress is not None
+        else None,
         "universe_exit_liquidations": base.universe_exit_liquidations if base is not None else None,
         "stale_liquidation_cost": base.stale_liquidation_cost if base is not None else None,
         "universe_exit_liquidation_cost": base.universe_exit_liquidation_cost

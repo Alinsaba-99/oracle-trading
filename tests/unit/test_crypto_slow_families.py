@@ -365,11 +365,13 @@ def test_stage2_ensemble_filters_weak_variants_and_reuses_standalone_pbo() -> No
     assert {
         family: [item.result.spec.hypothesis_id for item in legs] for family, legs in groups.items()
     } == {"ts_mom_cs": ["test-a"], "vol_breakout_cs": ["test-c"]}
-    pbo = _stage_pbo(st, minimum_variants=2)
+    pbo = _stage_pbo(st, minimum_variants=4)
     assert pbo is not None and 0 <= pbo <= 1
-    assert _stage_pbo(st[:1], minimum_variants=2) is None
+    assert _stage_pbo(st[:3], minimum_variants=4) is None
     assert (
-        _stage_pbo([st[0], replace(st[1], base=_book(np.zeros_like(base.net)))], minimum_variants=2)
+        _stage_pbo(
+            [*st[:3], replace(st[3], base=_book(np.zeros_like(base.net)))], minimum_variants=4
+        )
         is None
     )
 

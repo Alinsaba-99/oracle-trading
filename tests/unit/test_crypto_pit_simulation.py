@@ -89,3 +89,35 @@ def test_liquidity_exit_bypasses_rebalance_and_band() -> None:
     assert result.costs[213] == pytest.approx(16 / 10_000)
     assert result.universe_exit_liquidations == 1
     assert result.stale_liquidations == 0
+
+
+@pytest.mark.parametrize("stress", [False, True])
+def test_zero_volume_halt_has_no_funding_or_zombie_price_fill(stress: bool) -> None:
+    features, spec, target = _fixture()
+    halt = 211
+    close = features.close.copy()
+    close[halt:, 1] = 999.0  # A synthetic stale print is never the exit mark.
+    volume = features.volume.copy()
+    volume[halt:, 1] = 0.0  # Quote size remains positive to test the base-size guard.
+    funding = features.funding.copy()
+    funding[halt:, 1] = 0.75
+    target[:, 0], target[:, 1] = 0.0, -1.0
+    assert spec.pit_universe is not None
+    spec = spec.model_copy(
+        update={"pit_universe": spec.pit_universe.model_copy(update={"zombie_halt_guard": True})}
+    )
+    result = simulate_crypto(
+        features=replace(features, close=close, volume=volume, funding=funding),
+        weights=target,
+        spec=spec,
+        cost=spec.cost_model_2x if stress else spec.cost_model_base,
+        stress=stress,
+    )
+    assert result.weights[halt - 1, 1] == -1.0
+    assert np.all(result.weights[halt:, 1] == 0.0)
+    assert np.all(result.funding == 0.0)
+    assert np.all(result.gross == 0.0)
+    assert result.zombie_liquidations == 1
+    expected_cost = (16 if stress else 8) / 10_000
+    assert result.zombie_liquidation_cost == pytest.approx(expected_cost)
+    assert result.costs[halt] == pytest.approx(expected_cost)
