@@ -45,12 +45,20 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from analytics.qualification.dsr import deflated_sharpe_ratio, probability_of_backtest_overfitting
 from analytics.research.crypto_dataset import (
     HOLDOUT_START,
+    SURVIVORSHIP_STATUS,
+    V2_SURVIVORSHIP_STATUS,
     CryptoPanel,
     HoldoutAccessError,
     load_discovery_panel,
     pit_eligibility,
 )
-from analytics.research.crypto_families import FAMILIES, Features, SignalBuilder, build_features
+from analytics.research.crypto_families import (
+    FAMILIES,
+    Features,
+    SignalBuilder,
+    build_features,
+    carry_crash_mask,
+)
 from analytics.research.factory.ic_screen import block_bootstrap_t
 from analytics.research.registry import ResearchArtifactRegistry, TestKind, Trial
 
@@ -120,7 +128,10 @@ FamilyName = Literal[
     "funding_filtered_momentum",
     "funding_filtered_momentum_neutral",
     "slow_funding_carry",
+    "ts_mom_cs",
     "vol_breakout_cs",
+    "idio_mom_btc_neutral_cs",
+    "carry_trend_filtered_cs",
     "shock_reversal",
     "regime_ensemble",
     "bounded_ga",
@@ -157,6 +168,9 @@ class HypothesisSpec(BaseModel):
     max_net: float = Field(default=1.0, gt=0.0, le=1.0)
     pit_universe: PITUniverse | None = None
     no_trade_band: float = Field(default=0.0, ge=0.0, le=0.5)
+    # In relative mode no_trade_band is the coefficient k, not a notional weight.
+    no_trade_band_mode: Literal["absolute", "relative_per_name"] = "absolute"
+    max_net_exposure: float = Field(default=0.05, ge=0.0, le=1.0)
     cost_model_base: CostModel = Field(default_factory=CostModel)
     cost_model_2x: CostModel = Field(
         default_factory=lambda: CostModel(fee_bps=9.0, slippage_bps=3.0)
@@ -207,6 +221,14 @@ class HypothesisSpec(BaseModel):
         return self
 
     @property
+    def relative_band(self) -> bool:
+        return self.no_trade_band_mode == "relative_per_name"
+
+    @property
+    def execution_net_cap(self) -> float:
+        return min(self.max_net, self.max_net_exposure) if self.relative_band else self.max_net
+
+    @property
     def horizon_hours(self) -> int:
         return cadence_hours(self.bar_timeframe)
 
@@ -224,6 +246,10 @@ class EnsembleSpec(BaseModel):
     min_legs: int = Field(default=2, ge=2)
     weighting: Literal["equal_vol_infold"] = "equal_vol_infold"
     thresholds: Thresholds = Field(default_factory=Thresholds)
+
+    @property
+    def requires_stage2(self) -> bool:
+        return self.ensemble_id == "S3-ENS"
 
 
 class SprintBundle(BaseModel):
@@ -246,6 +272,10 @@ class SprintBundle(BaseModel):
             seen.append(self.ensemble.ensemble_id)
             if len({item.bar_timeframe for item in self.hypotheses}) != 1:
                 raise ValueError("ensemble legs must share the same bar timeframe")
+            if self.ensemble.requires_stage2 and any(
+                item.pit_universe != self.hypotheses[0].pit_universe for item in self.hypotheses
+            ):
+                raise ValueError("S3-ENS legs must share the same PIT universe")
         if len(seen) != len(set(seen)):
             raise ValueError("hypothesis and ensemble IDs must be unique inside one sprint")
         return self
@@ -493,9 +523,22 @@ def _max_drawdown(series: np.ndarray) -> float | None:
     clean = series[np.isfinite(series)]
     if clean.size < 2:
         return None
+    if np.any(clean <= -1.0):
+        return -1.0
     equity = np.cumprod(1.0 + clean)
-    peak = np.maximum.accumulate(equity)
+    peak = np.maximum.accumulate(np.concatenate(([1.0], equity)))[1:]
     return float(np.min(equity / peak - 1.0))
+
+
+@dataclass(frozen=True, slots=True)
+class PITExecution:
+    """Decision and observation masks aligned to realised P&L rows."""
+
+    locked: np.ndarray
+    stale: np.ndarray
+    exited: np.ndarray
+    price_observed: np.ndarray
+    liquidation_bps: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -517,6 +560,8 @@ class Simulation:
     universe_exit_liquidations: int | None = None
     stale_liquidation_cost: float | None = None
     universe_exit_liquidation_cost: float | None = None
+    exposure_cap_breach_bars: int = 0
+    pit_execution: PITExecution | None = None
 
     @property
     def corr_with_btc(self) -> float | None:
@@ -530,6 +575,15 @@ class Simulation:
     def mean_net_exposure(self) -> float | None:
         active = np.any(self.weights != 0.0, axis=1)
         return float(self.weights[active].sum(axis=1).mean()) if active.any() else None
+
+    @property
+    def mean_abs_net_exposure(self) -> float | None:
+        active = np.any(self.weights != 0.0, axis=1)
+        return float(np.abs(self.weights[active].sum(axis=1)).mean()) if active.any() else None
+
+    @property
+    def max_abs_net_exposure(self) -> float | None:
+        return float(np.abs(self.weights.sum(axis=1)).max()) if self.weights.shape[0] else None
 
     @property
     def mean_gross_exposure(self) -> float | None:
@@ -602,6 +656,9 @@ class Simulation:
             f"{prefix}_unobserved_share": self.unobserved_share,
             f"{prefix}_corr_with_btc": self.corr_with_btc,
             f"{prefix}_mean_net_exposure": self.mean_net_exposure,
+            f"{prefix}_mean_abs_net_exposure": self.mean_abs_net_exposure,
+            f"{prefix}_max_abs_net_exposure": self.max_abs_net_exposure,
+            f"{prefix}_exposure_cap_breach_bars": self.exposure_cap_breach_bars,
             f"{prefix}_mean_gross_exposure": self.mean_gross_exposure,
             f"{prefix}_mean_active_coins": self.mean_active_coins,
             f"{prefix}_stale_liquidations": self.stale_liquidations,
@@ -649,19 +706,92 @@ def _pit_masks(features: Features, spec: PITUniverse) -> tuple[np.ndarray, np.nd
     )
 
 
-def _pit_holdings(
-    target: np.ndarray, step: int, band: float, eligible: np.ndarray, forced: np.ndarray
+def _signal_holdings(
+    target: np.ndarray,
+    step: int,
+    spec: HypothesisSpec,
+    eligible: np.ndarray,
+    forced: np.ndarray,
+    long_veto: np.ndarray,
 ) -> np.ndarray:
     held = np.zeros_like(target)
     previous = np.zeros(target.shape[1])
     for row in range(target.shape[0]):
-        previous = np.where(forced[row], 0.0, previous)
+        # Risk exits bypass both the scheduled rebalance and the no-trade band.
+        veto = eligible[row] & long_veto[row]
+        previous = np.where(forced[row] | (veto & (previous > 0)), 0.0, previous)
         if row % step == 0:
-            desired = target[row]
+            desired = np.where(veto & (target[row] > 0), 0.0, target[row])
+            band = spec.no_trade_band
+            if spec.relative_band:
+                active = (
+                    eligible[row]
+                    if spec.pit_universe is not None
+                    else eligible[row] & (desired != 0)
+                )
+                band /= max(1, int(active.sum()))
+                if not np.any(desired[eligible[row]]):
+                    band = 0.0  # A completely flat signal may always exit.
             update = eligible[row] & (np.abs(desired - previous) >= band)
             previous = np.where(update, desired, previous)
         held[row] = previous
     return held
+
+
+_EXPOSURE_TOL: Final[float] = 1e-12
+
+
+def _cap_quoted_book(
+    desired: np.ndarray,
+    previous: np.ndarray,
+    *,
+    locked: np.ndarray,
+    eligible: np.ndarray,
+    long_veto: np.ndarray,
+    max_gross: float,
+    max_net: float,
+) -> np.ndarray:
+    """Preserve stale lots; trim only the excess net on tradable, dominant names.
+
+    If a fixed lot alone would breach the net cap, restore eligible hedges up
+    to their intended or previously held size before reporting an infeasible row.
+    """
+    frozen = np.where(locked, previous, 0.0)
+    remaining_gross = max(0.0, max_gross - float(np.abs(frozen).sum()))
+    allowed = eligible & ~locked
+    intended = np.where(allowed & ~(long_veto & (desired > 0)), desired, 0.0)
+    book = intended.copy()
+    gross = float(np.abs(book).sum())
+    if gross > remaining_gross:
+        book *= remaining_gross / gross
+    net = float(frozen.sum() + book.sum())
+    excess = abs(net) - max_net
+    if excess > _EXPOSURE_TOL:
+        side = math.copysign(1.0, net)
+        overweight = side * book > 0
+        mass = float(np.abs(book[overweight]).sum())
+        if mass > 0:
+            book[overweight] *= 1.0 - min(1.0, excess / mass)
+        if excess > mass:
+            hedge = np.where(
+                allowed & ~((side < 0) & long_veto),
+                np.maximum(np.maximum(-side * previous, -side * intended), 0),
+                0,
+            )
+            spare = np.maximum(hedge - np.maximum(-side * book, 0), 0)
+            room = min(float(spare.sum()), max(0.0, remaining_gross - float(np.abs(book).sum())))
+            if room > 0:
+                book -= side * spare * (min(room, excess - mass) / float(spare.sum()))
+    return np.asarray(frozen + book)
+
+
+def _cap_breach_count(weights: np.ndarray, *, max_gross: float, max_net: float) -> int:
+    return int(
+        np.count_nonzero(
+            (np.abs(weights.sum(axis=1)) > max_net + _EXPOSURE_TOL)
+            | (np.abs(weights).sum(axis=1) > max_gross + _EXPOSURE_TOL)
+        )
+    )
 
 
 def _last_mark_forward(close: np.ndarray) -> np.ndarray:
@@ -673,7 +803,12 @@ def _last_mark_forward(close: np.ndarray) -> np.ndarray:
 
 
 def simulate_crypto(
-    *, features: Features, weights: np.ndarray, spec: HypothesisSpec, cost: CostModel
+    *,
+    features: Features,
+    weights: np.ndarray,
+    spec: HypothesisSpec,
+    cost: CostModel,
+    stress: bool | None = None,
 ) -> Simulation:
     """Hold the close-of-``t`` decision through bar ``t + 1``.
 
@@ -691,15 +826,28 @@ def simulate_crypto(
 
     step = max(1, spec.rebalance_hours // horizon)
     pit = spec.pit_universe
-    eligible = stale = exiting = None
-    if pit is None:
-        held = _held_targets(target, step, spec.no_trade_band)
-    else:
-        observed_now = np.isfinite(features.close)
+    observed_now = np.isfinite(features.close) & (features.close > 0)
+    stale = exiting = np.zeros_like(observed_now)
+    eligible = observed_now & features.listed
+    if pit is not None:
+        if not continuous.all():
+            raise ResearchLoopError("PIT execution requires a regular grid, including missing bars")
         eligible, stale = _pit_masks(features, pit)
+        eligible &= features.listed
         exiting = observed_now & ~eligible
-        held = _pit_holdings(target, step, spec.no_trade_band, eligible, stale | exiting)
         forward = _last_mark_forward(features.close)
+    is_carry = spec.family == "carry_trend_filtered_cs"
+    long_veto = (
+        carry_crash_mask(replace(features, eligible=eligible))
+        if is_carry
+        else np.zeros_like(eligible)
+    )
+    guarded = pit is not None or spec.relative_band or is_carry
+    held = (
+        _signal_holdings(target, step, spec, eligible, stale | exiting, long_veto)
+        if guarded
+        else _held_targets(target, step, spec.no_trade_band)
+    )
 
     unit = np.nansum(held * forward, axis=1)
     unit[~np.isfinite(forward).any(axis=1)] = np.nan
@@ -711,47 +859,62 @@ def simulate_crypto(
         spec.target_vol, annual, out=np.full_like(annual, spec.max_gross), where=annual > 1e-9
     )
     leverage = np.where(np.isfinite(annual), leverage, 0.0)
+    if spec.relative_band:
+        # Sizing happens on the same schedule as the signal, not as an
+        # unbanded resizing trade on every hourly print.
+        leverage = leverage[np.arange(len(leverage)) // step * step]
     scaled = held * np.clip(leverage, 0.0, spec.max_gross)[:, None]
 
-    magnitude = np.abs(scaled).sum(axis=1, keepdims=True)
-    scaled = np.where(
-        magnitude > spec.max_gross,
-        scaled / np.where(magnitude > 0.0, magnitude, 1.0) * spec.max_gross,
-        scaled,
-    )
-    net_now = scaled.sum(axis=1, keepdims=True)
-    heavy = np.abs(net_now) > spec.max_net
-    with np.errstate(invalid="ignore", divide="ignore"):
-        shrink = np.where(heavy, spec.max_net / np.abs(net_now), 1.0)
-    scaled = scaled * np.nan_to_num(shrink, nan=1.0)
+    locked = (~observed_now & ~stale)[:-1] if pit is not None else np.zeros_like(eligible[:-1])
+    if guarded:
+        prior = np.zeros(scaled.shape[1])
+        for row in range(max(0, scaled.shape[0] - 1)):
+            wish = prior if spec.relative_band and row % step else scaled[row]
+            scaled[row] = _cap_quoted_book(
+                wish,
+                prior,
+                locked=locked[row],
+                eligible=eligible[row],
+                long_veto=long_veto[row],
+                max_gross=spec.max_gross,
+                max_net=spec.execution_net_cap,
+            )
+            prior = scaled[row]
+    else:
+        magnitude = np.abs(scaled).sum(axis=1, keepdims=True)
+        scaled = np.where(
+            magnitude > spec.max_gross,
+            scaled / np.where(magnitude > 0.0, magnitude, 1.0) * spec.max_gross,
+            scaled,
+        )
+        net_now = scaled.sum(axis=1, keepdims=True)
+        heavy = np.abs(net_now) > spec.max_net
+        with np.errstate(invalid="ignore", divide="ignore"):
+            shrink = np.where(heavy, spec.max_net / np.abs(net_now), 1.0)
+        scaled = scaled * np.nan_to_num(shrink, nan=1.0)
 
     scaled = scaled[:-1]
-    if stale is not None:
-        # No resize can execute during the grace period on a missing print.
-        missing = ~np.isfinite(features.close[:-1]) & ~stale[:-1]
-        for row in range(1, scaled.shape[0]):
-            scaled[row] = np.where(missing[row], scaled[row - 1], scaled[row])
-    previous = np.vstack([np.zeros((1, scaled.shape[1])), scaled[:-1]]) if scaled.size else scaled
+    previous = _previous_weights(scaled)
     turnover = np.abs(scaled - previous).sum(axis=1)
     observed = np.isfinite(forward[:-1])
     price_pnl = np.nansum(scaled * forward[:-1], axis=1)
-    funding_pnl = -np.nansum(scaled * np.nan_to_num(features.funding[1:], nan=0.0), axis=1)
-    funding_pnl *= cost.funding_scale
+    funding_rates = np.nan_to_num(features.funding[1:], nan=0.0)
+    funding_pnl = -np.nansum(scaled * funding_rates, axis=1) * cost.funding_scale
     funding_pnl[~continuous] = np.nan
     gross = price_pnl + funding_pnl
     costs = turnover * cost.round_trip_bps / 1e4
     liquidation_metrics: dict[str, float | int] = {}
-    if pit is not None and eligible is not None and stale is not None and exiting is not None:
+    execution = None
+    if pit is not None:
+        if stress is None:
+            stress = cost == spec.cost_model_2x and cost != spec.cost_model_base
         liquidation_rate = (
-            max(
-                cost.round_trip_bps,
-                pit.liquidation_bps_per_side * (2.0 if cost == spec.cost_model_2x else 1.0),
-            )
-            / 1e4
+            max(cost.round_trip_bps, pit.liquidation_bps_per_side * (2.0 if stress else 1.0)) / 1e4
         )
         liquidation_metrics["mean_active_coins"] = (
             float(eligible[:-1].sum(axis=1).mean()) if eligible.shape[0] > 1 else 0.0
         )
+        execution = PITExecution(locked, stale[:-1], exiting[:-1], observed, liquidation_rate * 1e4)
         for reason, mask in (("stale", stale), ("universe_exit", exiting)):
             liquidated = np.where(mask[:-1], np.abs(previous), 0.0)
             liquidated_notional = liquidated.sum(axis=1)
@@ -787,6 +950,10 @@ def simulate_crypto(
         else None,
         stale_liquidation_cost=liquidation_metrics.get("stale_liquidation_cost"),
         universe_exit_liquidation_cost=liquidation_metrics.get("universe_exit_liquidation_cost"),
+        exposure_cap_breach_bars=_cap_breach_count(
+            scaled, max_gross=spec.max_gross, max_net=spec.execution_net_cap
+        ),
+        pit_execution=execution,
     )
 
 
@@ -801,29 +968,24 @@ class Verdict:
     reasons: tuple[str, ...]
 
 
-def candidate_pbo(series: Sequence[np.ndarray], *, n_splits: int = 8) -> float | None:
-    """PBO of the sprint's own search, via CSCV on the aligned trial matrix.
+def candidate_pbo(
+    series: Sequence[np.ndarray], *, n_splits: int = 8, minimum_variants: int = 4
+) -> float | None:
+    """CSCV on all input variants, over their intersection of observed periods.
 
-    Fewer than four distinct variants cannot say anything about selection
-    overfitting, and this function returns ``None`` (unmeasured) rather than a
-    reassuring zero.
+    A missing or degenerate input invalidates the matrix, not just its own row.
+    The legacy gate requires four configurations; v2 can measure a two-way search.
     """
-    usable = []
-    for item in series:
-        clean = item[np.isfinite(item)]
-        if clean.size >= 64 and np.ptp(clean) > 0.0:
-            usable.append(item)
-    if len(usable) < 4 or len({item.size for item in usable}) != 1:
+    if len(series) < minimum_variants or len({item.size for item in series}) != 1:
         return None
-    matrix = np.vstack(usable)
+    matrix = np.vstack(series)
     matrix = matrix[:, np.isfinite(matrix).all(axis=0)]
     length = matrix.shape[1]
     trimmed = length - length % n_splits
     if trimmed < 64:
         return None
     matrix = matrix[:, -trimmed:]
-    matrix = matrix[np.ptp(matrix, axis=1) > 0.0]
-    if matrix.shape[0] < 4:
+    if np.any(np.ptp(matrix, axis=1) == 0.0):
         return None
     try:
         result = probability_of_backtest_overfitting(matrix, n_splits=n_splits)
@@ -873,6 +1035,10 @@ def _judge_performance(
     drawdown = base.max_drawdown()
     years = base.positive_years()
 
+    if base.exposure_cap_breach_bars or stress.exposure_cap_breach_bars:
+        return Verdict(
+            "REJECTED_EXPOSURE_CAP", dsr, pbo, years, ("a frozen position breached a risk cap",)
+        )
     if stress_sharpe is None or stress_sharpe <= 0.0:
         return Verdict("REJECTED_COST_STRESS", dsr, pbo, years, ("2x costs erase the net return",))
     if stress_sharpe < thresholds.sharpe_2x_min:
@@ -1071,7 +1237,12 @@ def panel_ic(
 
 
 def _manifest_payload(
-    spec: HypothesisSpec, *, dataset: str, holdout: str | None, commit: str
+    spec: HypothesisSpec,
+    *,
+    dataset: str,
+    holdout: str | None,
+    commit: str,
+    survivorship_status: str = SURVIVORSHIP_STATUS,
 ) -> bytes:
     """The frozen bytes a trial is bound to; registered before the first evaluation."""
     document = {
@@ -1089,6 +1260,14 @@ def _manifest_payload(
             "max_gross": spec.max_gross,
             "max_net": spec.max_net,
             "no_trade_band": spec.no_trade_band,
+            **(
+                {
+                    "no_trade_band_mode": spec.no_trade_band_mode,
+                    "max_net_exposure": spec.max_net_exposure,
+                }
+                if spec.relative_band
+                else {}
+            ),
             **({"pit_universe": spec.pit_universe.model_dump()} if spec.pit_universe else {}),
             "cost_model_base": spec.cost_model_base.model_dump(),
             "cost_model_2x": spec.cost_model_2x.model_dump(),
@@ -1106,7 +1285,7 @@ def _manifest_payload(
             "holdout_sha256": None,
             "holdout_commitment_sha256": holdout,
             "economic_mechanism": spec.economic_mechanism,
-            "survivorship_bias_status": "TOP_LIQUID_LISTING_AWARE_BASKET",
+            "survivorship_bias_status": survivorship_status,
         },
     }
     return json.dumps(document, sort_keys=True, indent=2).encode("utf-8")
@@ -1128,7 +1307,12 @@ def _ensemble_manifest(
             "min_legs": spec.min_legs,
             "weighting": spec.weighting,
             "leg_preregs": dict(preregs),
-            "selection": "equal within each Stage 1 passing family",
+            "selection": (
+                "equal within family, only Stage 1 + Stage 2 survivors; "
+                "2x Sharpe >= 0.25, positive 2x total return and base MaxDD <= 15%"
+                if spec.requires_stage2
+                else "equal within each Stage 1 passing family"
+            ),
             "volatility_sizing": (
                 "30-day trailing base-net family volatility, lagged one bar within calendar year; "
                 "flat until every estimate is available"
@@ -1221,19 +1405,33 @@ class VariantResult:
         return self.verdict != C_CANDIDATE
 
 
+def _previous_weights(weights: np.ndarray) -> np.ndarray:
+    return np.vstack([np.zeros_like(weights[:1]), weights[:-1]])
+
+
+def _forced_notional(previous: np.ndarray, forced: np.ndarray) -> np.ndarray:
+    return np.asarray(np.where(forced, np.abs(previous), 0.0).sum(axis=1))
+
+
 def _taker_diagnostic(spec: HypothesisSpec, base: Simulation | None) -> float | None:
-    taker = CostModel(fee_bps=4.5, slippage_bps=1.5)
-    if base is None or spec.cost_model_base.round_trip_bps >= taker.round_trip_bps:
+    taker_bps = 8.0 if spec.family == "carry_trend_filtered_cs" else 6.0
+    if base is None or spec.cost_model_base.round_trip_bps >= taker_bps:
         return None
     # Sizing doesn't depend on execution costs. Reprice the exact same trades.
-    return _sharpe(base.gross - base.turnover * taker.round_trip_bps / 1e4, base.periods_per_year)
+    costs = base.turnover * taker_bps / 1e4
+    if (execution := base.pit_execution) is not None:
+        forced = _forced_notional(
+            _previous_weights(base.weights), execution.stale | execution.exited
+        )
+        costs += forced * (max(execution.liquidation_bps, taker_bps) - taker_bps) / 1e4
+    return _sharpe(base.gross - costs, base.periods_per_year)
 
 
-def _stage_pbo(staged: Sequence[VariantResult]) -> float | None:
+def _stage_pbo(staged: Sequence[VariantResult], *, minimum_variants: int = 4) -> float | None:
     bases = [item.base for item in staged if item.base is not None]
-    if len(bases) < 4 or any(not np.array_equal(base.ts, bases[0].ts) for base in bases):
+    if len(bases) != len(staged) or len(bases) < minimum_variants or not _same_grid(bases):
         return None
-    return candidate_pbo([base.net for base in bases])
+    return candidate_pbo([base.net for base in bases], minimum_variants=minimum_variants)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1254,6 +1452,33 @@ def _family_legs(variants: Sequence[VariantResult], *, passing_only: bool) -> di
             continue
         groups.setdefault(item.spec.family, []).append(_Leg(item, item.base, item.stress))
     return groups
+
+
+def _ensemble_legs(spec: EnsembleSpec, variants: Sequence[VariantResult]) -> dict[str, list[_Leg]]:
+    groups = _family_legs(variants, passing_only=True)
+    if not spec.requires_stage2:
+        return groups
+
+    def passes(leg: _Leg) -> bool:
+        limits = leg.result.spec.thresholds
+        sharpe = leg.stress.sharpe()
+        total = leg.stress.total()
+        drawdown = leg.base.max_drawdown()
+        return (
+            not (leg.base.exposure_cap_breach_bars or leg.stress.exposure_cap_breach_bars)
+            and sharpe is not None
+            and sharpe >= max(0.25, limits.sharpe_2x_min, spec.thresholds.sharpe_2x_min)
+            and total is not None
+            and total > 0.0
+            and drawdown is not None
+            and drawdown >= -min(0.15, limits.max_drawdown, spec.thresholds.max_drawdown)
+        )
+
+    return {
+        family: survivors
+        for family, legs in groups.items()
+        if (survivors := [leg for leg in legs if passes(leg)])
+    }
 
 
 def _family_nets(groups: Mapping[str, Sequence[_Leg]]) -> dict[str, np.ndarray]:
@@ -1293,12 +1518,29 @@ def _equal_vol_infold(nets: np.ndarray, ts: np.ndarray, periods_per_year: float)
     return allocation
 
 
+def _respect_locked_sleeves(allocation: np.ndarray, books: Sequence[Simulation]) -> np.ndarray:
+    """Hold family allocations constant if any held lot cannot be resized."""
+    frozen = np.zeros(allocation.shape[0], dtype=bool)
+    for sim in books:
+        if (execution := sim.pit_execution) is not None:
+            frozen |= np.any(execution.locked & (_previous_weights(sim.weights) != 0.0), axis=1)
+    result = allocation.copy()
+    for row in np.flatnonzero(frozen):
+        if row > 0:
+            result[row] = result[row - 1]
+    return result
+
+
 def _combine_sleeves(
     groups: Mapping[str, Sequence[_Leg]], allocation: np.ndarray, *, stress: bool
 ) -> Simulation:
     first = next(iter(groups.values()))[0].base
     weights = np.zeros_like(first.weights)
     gross, funding, turnover, costs = (np.zeros_like(first.net) for _ in range(4))
+    stale_count = exit_count = 0
+    stale_cost = exit_cost = exposure = observed_exposure = 0.0
+    has_pit = False
+    gross_cap = net_cap = 0.0
     for col, legs in enumerate(groups.values()):
         share = allocation[:, col] / len(legs)
         for leg in legs:
@@ -1306,12 +1548,26 @@ def _combine_sleeves(
             spec = leg.result.spec
             rate = spec.cost_model_2x if stress else spec.cost_model_base
             sleeve = share[:, None] * sim.weights
-            previous = np.vstack([np.zeros_like(sleeve[:1]), sleeve[:-1]])
+            previous = _previous_weights(sleeve)
             traded = np.abs(sleeve - previous).sum(axis=1)
-            # Count each sleeve's trades, including allocation changes. No assumed
-            # internal crossing or free transfers between maker and taker books.
+            # Charge allocation changes and forced venue exits; no internal crossing.
             turnover += traded
             costs += traded * rate.round_trip_bps / 1e4
+            if (execution := sim.pit_execution) is not None:
+                has_pit = True
+                stale = _forced_notional(previous, execution.stale)
+                exited = _forced_notional(previous, execution.exited)
+                costs += (stale + exited) * (execution.liquidation_bps - rate.round_trip_bps) / 1e4
+                stale_count += int(np.count_nonzero(execution.stale & (previous != 0)))
+                exit_count += int(np.count_nonzero(execution.exited & (previous != 0)))
+                stale_cost += float(stale.sum() * execution.liquidation_bps / 1e4)
+                exit_cost += float(exited.sum() * execution.liquidation_bps / 1e4)
+                exposure += float(np.abs(sleeve).sum())
+                observed_exposure += float(
+                    np.where(execution.price_observed, np.abs(sleeve), 0).sum()
+                )
+            gross_cap = max(gross_cap, spec.max_gross)
+            net_cap = max(net_cap, spec.execution_net_cap)
             weights += sleeve
             gross += np.where(share > 0, share * sim.gross, 0.0)
             funding += np.where(share > 0, share * sim.funding, 0.0)
@@ -1323,26 +1579,34 @@ def _combine_sleeves(
         costs=costs,
         weights=weights,
         turnover=turnover,
-        unobserved_share=None,
+        unobserved_share=1.0 - observed_exposure / exposure if has_pit and exposure else None,
+        stale_liquidations=stale_count if has_pit else None,
+        universe_exit_liquidations=exit_count if has_pit else None,
+        stale_liquidation_cost=stale_cost if has_pit else None,
+        universe_exit_liquidation_cost=exit_cost if has_pit else None,
+        exposure_cap_breach_bars=_cap_breach_count(weights, max_gross=gross_cap, max_net=net_cap)
+        if has_pit
+        else 0,
+        pit_execution=None,
     )
 
 
 _ENSEMBLE_MECHANISM: Final[str] = (
-    "Independent sources of cross-sectional returns may diversify one another. Combine only "
-    "Stage 1 passing families, without choosing weights from full-sample performance."
+    "Different cross-sectional signals may diversify one another. Apply the fixed eligibility "
+    "rule to discovery legs and size them only on lagged trailing volatility."
 )
 
 
 def evaluate_orthogonal_ensemble(
-    *, spec: EnsembleSpec, variants: Sequence[VariantResult], book: TrialBook, trial_id: str
+    *,
+    spec: EnsembleSpec,
+    variants: Sequence[VariantResult],
+    book: TrialBook,
+    trial_id: str,
+    standalone_pbo: float | None = None,
 ) -> dict[str, object]:
-    """Count exactly one combination if enough independent family IDs clear Stage 1.
-
-    All passing variants within a family receive equal sleeve shares. DSR uses
-    the cumulative registry including this trial. CSCV uses only the standalone
-    Stage 2 variants; the derived combination is not another CSCV input.
-    """
-    groups = _family_legs(variants, passing_only=True)
+    """One trial if enough distinct families pass; no CSCV over the selected legs."""
+    groups = _ensemble_legs(spec, variants)
     if len(groups) < spec.min_legs:
         return {
             "ensemble_id": spec.ensemble_id,
@@ -1357,10 +1621,15 @@ def evaluate_orthogonal_ensemble(
     allocation = _equal_vol_infold(
         np.column_stack(list(nets.values())), books[0].ts, books[0].periods_per_year
     )
+    allocation = _respect_locked_sleeves(allocation, books)
     base = _combine_sleeves(groups, allocation, stress=False)
     stress = _combine_sleeves(groups, allocation, stress=True)
     n_trials = book.recorded() + 1
-    pbo = _stage_pbo([leg.result for legs in groups.values() for leg in legs])
+    pbo = (
+        standalone_pbo
+        if spec.requires_stage2
+        else _stage_pbo([leg.result for legs in groups.values() for leg in legs])
+    )
     verdict = _judge_performance(
         base=base, stress=stress, thresholds=spec.thresholds, n_trials=n_trials, pbo=pbo
     )
@@ -1404,20 +1673,24 @@ def evaluate_orthogonal_ensemble(
     }
 
 
-def _features_for(panel: CryptoPanel, spec: HypothesisSpec, cache: dict[int, Features]) -> Features:
-    hours = spec.horizon_hours
-    if hours not in cache:
-        cache[hours] = build_features(
+type FeatureCache = dict[tuple[int, bool], Features]
+
+
+def _features_for(panel: CryptoPanel, spec: HypothesisSpec, cache: FeatureCache) -> Features:
+    hours, regular = spec.horizon_hours, spec.pit_universe is not None
+    key = (hours, regular)
+    if key not in cache:
+        cache[key] = build_features(
             bars=panel.bars,
             funding=panel.funding,
             listings=panel.listings,
             hours=hours,
-            regular_grid=spec.pit_universe is not None,
+            regular_grid=regular,
         )
-    features = cache[hours]
+    features = cache[key]
     if spec.pit_universe is not None:
         eligible, _ = _pit_masks(features, spec.pit_universe)
-        return replace(features, eligible=eligible)
+        return replace(features, eligible=eligible & features.listed)
     return features
 
 
@@ -1460,11 +1733,10 @@ def run_sprint(
     ``families`` exists so a test can hand in a known-non-causal builder and watch
     the gate refuse it; production callers leave it at :data:`FAMILIES`.
     """
-    if bundle.ensemble is not None and ga is not None:
-        raise ResearchLoopError("ensemble sprints require --no-ga")
-    if panel.dataset == "crypto-perp-v2" and any(
-        spec.pit_universe is None for spec in bundle.hypotheses
-    ):
+    is_v2 = panel.dataset == "crypto-perp-v2"
+    if ga is not None and (bundle.ensemble is not None or is_v2):
+        raise ResearchLoopError("ensemble and crypto-perp-v2 sprints require --no-ga")
+    if is_v2 and any(spec.pit_universe is None for spec in bundle.hypotheses):
         raise ResearchLoopError("crypto-perp-v2 requires a frozen PIT universe per hypothesis")
     if panel.discovery_digest != dataset_digest:
         raise ResearchLoopError("the panel digest does not match the pinned dataset digest")
@@ -1486,6 +1758,7 @@ def run_sprint(
     if sealed_rows or sealed_events:
         raise HoldoutAccessError("the panel handed to the sprint carries sealed rows")
 
+    survivorship_status = V2_SURVIVORSHIP_STATUS if is_v2 else SURVIVORSHIP_STATUS
     preregs: dict[str, str] = {}
     for spec in bundle.hypotheses:
         if spec.universe_pin_sha256 != dataset_digest:
@@ -1493,7 +1766,11 @@ def run_sprint(
                 f"{spec.hypothesis_id}: spec pin is not the dataset digest it is run on"
             )
         payload = _manifest_payload(
-            spec, dataset=dataset_digest, holdout=holdout_digest, commit=git_commit
+            spec,
+            dataset=dataset_digest,
+            holdout=holdout_digest,
+            commit=git_commit,
+            survivorship_status=survivorship_status,
         )
         path = prereg_dir / f"{bundle.sprint_id}.{spec.hypothesis_id}.manifest.json"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1537,7 +1814,7 @@ def run_sprint(
         preregs[ensemble_id] = digest
         ensemble_book = TrialBook(registry, digest, ensemble_id, dataset_digest, git_commit)
 
-    cache: dict[int, Features] = {}
+    cache: FeatureCache = {}
     results: list[VariantResult] = []
     for spec in bundle.hypotheses:
         features = _features_for(panel, spec, cache)
@@ -1576,7 +1853,11 @@ def run_sprint(
                     features=features, weights=signal, spec=spec, cost=spec.cost_model_base
                 )
                 stress = simulate_crypto(
-                    features=features, weights=signal, spec=spec, cost=spec.cost_model_2x
+                    features=features,
+                    weights=signal,
+                    spec=spec,
+                    cost=spec.cost_model_2x,
+                    stress=True,
                 )
             screen_verdict = "STAGED" if ic.passes else "REJECTED_IC"
             reasons = () if ic.passes else (_ic_failure(spec.thresholds),)
@@ -1596,7 +1877,7 @@ def run_sprint(
             )
 
     staged = [item for item in results if item.verdict == "STAGED"]
-    pbo = _stage_pbo(staged)
+    pbo = _stage_pbo(staged, minimum_variants=2 if is_v2 else 4)
     ga_spec = bundle.hypotheses[0] if bundle.hypotheses else None
     stress_values = [_number(item.stress.sharpe()) for item in staged if item.stress is not None]
     best_family_stress = max([value for value in stress_values if value is not None], default=None)
@@ -1605,7 +1886,7 @@ def run_sprint(
         planned += ga.evaluations + 1
     if (
         ensemble_spec is not None
-        and len(_family_legs(staged, passing_only=True)) >= ensemble_spec.min_legs
+        and len(_ensemble_legs(ensemble_spec, staged)) >= ensemble_spec.min_legs
     ):
         planned += 1
     total = prior_trials + planned
@@ -1697,6 +1978,7 @@ def run_sprint(
             variants=staged,
             book=ensemble_book,
             trial_id=f"{bundle.sprint_id}.{ensemble_spec.ensemble_id}",
+            standalone_pbo=pbo,
         )
         ensemble_row = ensemble_block.pop("row", None)
         if isinstance(ensemble_row, dict):
@@ -1753,7 +2035,7 @@ def run_sprint(
         "metric_definitions": {
             "funding_pnl_share": "sum(funding PnL) / sum(abs(price PnL) + abs(funding PnL))",
             "fee_slippage_drag_bps": "annualized mean fee + slippage, in bps",
-            "net_sharpe_taker_diag": "same maker trades re-costed at 4.5 bps fee + 1.5 bps slip",
+            "net_sharpe_taker_diag": "same maker trades at 8 bps/side for S3 carry (legacy: 6)",
             "corr_with_btc": "pairwise Pearson of net PnL and BTCUSDT close-to-close return",
             "mean_exposure": "time mean of signed or gross portfolio notional on active bars",
         },
@@ -1761,16 +2043,18 @@ def run_sprint(
         "generated_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": git_commit,
         "dataset": {
+            "name": panel.dataset,
             "digest": dataset_digest,
             "holdout_commitment": holdout_digest,
-            "survivorship_bias_status": "TOP_LIQUID_LISTING_AWARE_BASKET",
+            "survivorship_bias_status": survivorship_status,
             "symbols": list(panel.listings),
             "bars": int(panel.bars.height),
             "settlements": int(panel.funding.height),
             "max_bar_utc": _latest_bar(panel),
             "sealed_rows_seen": sealed_rows + sealed_events,
             "funding_alignment": {
-                f"{hours}h": asdict(f.funding_alignment) for hours, f in cache.items()
+                (f"{hours}h-pit" if regular else f"{hours}h"): asdict(f.funding_alignment)
+                for (hours, regular), f in cache.items()
             },
         },
         "prior_alpha_trials": prior_trials,
@@ -1822,6 +2106,9 @@ def _performance_row(*, base: Simulation | None, stress: Simulation | None) -> d
         "sharpe_by_year": by_year,
         "corr_with_btc": base.corr_with_btc if base is not None else None,
         "mean_net_exposure": base.mean_net_exposure if base is not None else None,
+        "mean_abs_net_exposure": base.mean_abs_net_exposure if base is not None else None,
+        "max_abs_net_exposure": base.max_abs_net_exposure if base is not None else None,
+        "exposure_cap_breach_bars": base.exposure_cap_breach_bars if base is not None else None,
         "mean_gross_exposure": base.mean_gross_exposure if base is not None else None,
         "mean_active_coins": base.mean_active_coins if base is not None else None,
         "stale_liquidations": base.stale_liquidations if base is not None else None,
@@ -1866,7 +2153,7 @@ def _run_ga(
     panel: CryptoPanel,
     registry: ResearchArtifactRegistry,
     preregs: dict[str, str],
-    cache: dict[int, Features],
+    cache: FeatureCache,
     dataset: str,
     holdout: str | None,
     commit: str,
@@ -2119,9 +2406,10 @@ def render_markdown(report: Mapping[str, object]) -> str:
         "Performance figures on a `REJECTED_IC` row are diagnostic only.",
         "",
         "| hypothesis | variant | Net Sharpe 1x | Net Sharpe 2x | Taker diag |"
-        " MaxDD | 2022 | 2023 | 2024 | 2025-H1 | Corr BTC | Mean net exp | Mean gross exp |"
-        " Funding share | Fee drag bps | Turnover/day | DSR | DSR trials | PBO | verdict |",
-        "|" + "---|" * 20,
+        " MaxDD | 2022 | 2023 | 2024 | 2025-H1 | Corr BTC | Mean net exp | Mean abs net |"
+        " Max abs net | Mean gross exp | Funding share | Fee drag bps | Turnover/day |"
+        " DSR | DSR trials | PBO | verdict |",
+        "|" + "---|" * 22,
     ]
     hypotheses = report.get("hypotheses")
     for row in hypotheses if isinstance(hypotheses, list) else []:
@@ -2142,6 +2430,8 @@ def render_markdown(report: Mapping[str, object]) -> str:
             by_year.get("2025-H1"),
             row.get("corr_with_btc"),
             row.get("mean_net_exposure"),
+            row.get("mean_abs_net_exposure"),
+            row.get("max_abs_net_exposure"),
             row.get("mean_gross_exposure"),
             row.get("funding_pnl_share"),
             row.get("fee_slippage_drag_bps"),

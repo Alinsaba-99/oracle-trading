@@ -322,7 +322,7 @@ def _veto_and_neutralize(features: Features, raw: Matrix, params: Mapping[str, f
     low = params.get("funding_lo", 0.1)
     if not 0.0 <= low < high <= 1.0:
         raise ValueError("funding veto requires 0 <= funding_lo < funding_hi <= 1")
-    observed = features.listed & np.isfinite(features.close)
+    observed = _observed_universe(features)
     valid = observed & np.isfinite(raw)
     score = _cross_section_zscore(np.where(valid, raw, np.nan))
     trailing = _rolling_sum(features.funding, _bars(24, features.bar_hours))
@@ -365,6 +365,78 @@ def vol_breakout_cs(features: Features, params: Mapping[str, float]) -> Matrix:
     vol = _rolling_std(features.returns, vol_window) * math.sqrt(8760.0 / features.bar_hours)
     score = np.divide(position, vol, out=np.full_like(position, np.nan), where=vol > 1e-9)
     return _veto_and_neutralize(features, score, params)
+
+
+def _observed_universe(features: Features) -> Matrix:
+    observed = features.listed & np.isfinite(features.close)
+    return np.asarray(observed if features.eligible is None else observed & features.eligible)
+
+
+def ts_mom_cs(features: Features, params: Mapping[str, float]) -> Matrix:
+    """Cross-sectional volatility-scaled 30/45-day momentum."""
+    lookback = _bars(params.get("lookback_hours", 720.0), features.bar_hours)
+    vol_window = _bars(params.get("vol_hours", 720.0), features.bar_hours)
+    raw = _risk_adjusted_momentum(features, lookback=lookback, vol_window=vol_window)
+    valid = _observed_universe(features) & np.isfinite(raw)
+    return _unit_gross(_cross_section_zscore(np.where(valid, raw, np.nan)))
+
+
+def _btc_residuals(returns: Matrix, btc_column: int, window: int) -> Matrix:
+    """Residual ending at t using beta fitted only on closed returns through t-1."""
+    btc = returns[:, btc_column]
+    market = pd.Series(btc)
+    market_var = market.rolling(window).var(ddof=0).shift(1).to_numpy()[:, None]
+    covariance = pd.DataFrame(returns).rolling(window).cov(market, ddof=0).shift(1).to_numpy()
+    beta = np.divide(
+        covariance, market_var, out=np.full_like(covariance, np.nan), where=market_var > 1e-12
+    )
+    return np.asarray(returns - beta * btc[:, None])
+
+
+def idio_mom_btc_neutral_cs(features: Features, params: Mapping[str, float]) -> Matrix:
+    """Rank vol-scaled idiosyncratic returns, without a BTC leg in the target."""
+    if "BTCUSDT" not in features.symbols:
+        return np.zeros_like(features.close)
+    btc_column = features.symbols.index("BTCUSDT")
+    window = _bars(params.get("beta_hours", 720.0), features.bar_hours)
+    residual = _btc_residuals(features.returns, btc_column, window)
+    lookback = _bars(params.get("lookback_hours", 720.0), features.bar_hours)
+    residual_move = pd.DataFrame(residual).rolling(lookback, min_periods=lookback).sum().to_numpy()
+    scale = _rolling_std(residual, lookback)
+    score = np.divide(
+        residual_move, scale, out=np.full_like(residual_move, np.nan), where=scale > 1e-12
+    )
+    score[:, btc_column] = np.nan
+    active = _observed_universe(features) & np.isfinite(score)
+    ranks = _row_percentile(np.where(active, score, np.nan))
+    return _unit_gross(_cross_section_zscore(ranks))
+
+
+def carry_crash_mask(features: Features) -> Matrix:
+    """No longs in the worst 720h momentum quartile or without an observed trend."""
+    trend = features.close / _lag(features.close, _bars(720.0, features.bar_hours)) - 1.0
+    ranks = _row_percentile(np.where(_observed_universe(features), trend, np.nan))
+    return np.asarray(~np.isfinite(ranks) | (ranks <= 0.25))
+
+
+def carry_trend_filtered_cs(features: Features, params: Mapping[str, float]) -> Matrix:
+    """Slow funding carry; balance the surviving long and short books separately."""
+    carry_window = _bars(params.get("carry_hours", 336.0), features.bar_hours)
+    vol_window = _bars(params.get("vol_hours", 720.0), features.bar_hours)
+    paid = _rolling_sum(features.funding, carry_window)
+    volatility = _rolling_std(features.returns, vol_window)
+    score = np.divide(-paid, volatility, out=np.full_like(paid, np.nan), where=volatility > 1e-12)
+    centered = _cross_section_zscore(np.where(_observed_universe(features), score, np.nan))
+    long = np.where(carry_crash_mask(features), 0.0, np.maximum(centered, 0.0))
+    short = np.minimum(centered, 0.0)
+    long_sum = long.sum(axis=1, keepdims=True)
+    short_sum = -short.sum(axis=1, keepdims=True)
+    both = (long_sum > 0.0) & (short_sum > 0.0)
+    # Scale the sides separately: recentering could resurrect a vetoed long.
+    return np.asarray(
+        np.divide(long, 2 * long_sum, out=np.zeros_like(long), where=both)
+        + np.divide(short, 2 * short_sum, out=np.zeros_like(short), where=both)
+    )
 
 
 def shock_reversal(features: Features, params: Mapping[str, float]) -> Matrix:
@@ -435,6 +507,9 @@ def composite(features: Features, params: Mapping[str, float]) -> Matrix:
 
 
 FAMILIES: Final[dict[str, SignalBuilder]] = {
+    "ts_mom_cs": ts_mom_cs,
+    "idio_mom_btc_neutral_cs": idio_mom_btc_neutral_cs,
+    "carry_trend_filtered_cs": carry_trend_filtered_cs,
     "funding_carry": funding_carry,
     "funding_filtered_momentum": cross_sectional_momentum,
     "funding_filtered_momentum_neutral": funding_filtered_momentum_neutral,
@@ -450,12 +525,16 @@ __all__ = [
     "Features",
     "SignalBuilder",
     "build_features",
+    "carry_crash_mask",
+    "carry_trend_filtered_cs",
     "composite",
     "cross_sectional_momentum",
     "funding_carry",
     "funding_filtered_momentum_neutral",
+    "idio_mom_btc_neutral_cs",
     "regime_ensemble",
     "shock_reversal",
     "slow_funding_carry",
+    "ts_mom_cs",
     "vol_breakout_cs",
 ]
