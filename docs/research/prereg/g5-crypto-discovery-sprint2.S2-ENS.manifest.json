@@ -1,0 +1,45 @@
+{
+  "bl_id": "G5-CRYPTO",
+  "code_commit": "0a2ed0f42c3d8e65960aa94e76db46e2e978573c",
+  "extra": {
+    "dataset_pin_sha256": "c5e77e8f1cd53489da4bae4cdcbe60d8ccaea8becbc28cc2b54ceefa195a2058",
+    "economic_mechanism": "Independent sources of cross-sectional returns may diversify one another. Combine only Stage 1 passing families, without choosing weights from full-sample performance.",
+    "holdout_commitment_sha256": "84347dbdbd4262cbd9671b01fb1ece616da12704fe3dc8e41626a98f0e352e21",
+    "holdout_sha256": null,
+    "test_kind": "alpha"
+  },
+  "parameters": {
+    "leg_preregs": {
+      "S2-B1": "7c270d807b9b88dfed93fc29a0a6851abcd91c5ca959e588e1d064aede219536",
+      "S2-B2": "19f94b19abc4825d6176681aba0ce8be2004171c81e3bb37bfa7db5caf38ed7b",
+      "S2-C1": "034885960092a1ff4ab74a331c5fac5abe5abc28f6a79975624aacbc3fe522fc",
+      "S2-C2": "670b73572a10bc7677fb60598e084badaf1534d0e94f2b752a64401204876a44",
+      "S2-M1": "0176b96d7123c9b311940d596c097db37673dc52f789845817e5787f3aafe8b0",
+      "S2-M2": "7f03bdf635019b2481165a94474f49a87cec08ac559e39eab5d663e383098d5c"
+    },
+    "min_legs": 2,
+    "selection": "equal within each Stage 1 passing family",
+    "volatility_sizing": "30-day trailing base-net family volatility, lagged one bar within calendar year; flat until every estimate is available",
+    "weighting": "equal_vol_infold"
+  },
+  "pre_registered_thresholds": {
+    "dsr_min": 0.95,
+    "ic_block_len": 8,
+    "ic_boot": 1000,
+    "ic_haircut_pct": 30.0,
+    "ic_t_min": 2.5,
+    "icir_haircut_min": 0.05,
+    "max_drawdown": 0.15,
+    "pbo_max": 0.5,
+    "positive_years_min": 3,
+    "screen_mode": "linear_ic",
+    "sharpe_2x_min": 0.25,
+    "sharpe_min": 0.5
+  },
+  "sample_window": {
+    "holdout_start": "2025-07-01",
+    "qualification_end": "2025-06-30",
+    "qualification_start": "2022-01-01"
+  },
+  "variant_name": "S2-ENS"
+}
