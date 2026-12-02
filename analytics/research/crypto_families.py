@@ -60,6 +60,7 @@ class Features:
     bar_hours: int
     funding_alignment: FundingAlignment
     eligible: Matrix | None = None
+    funding_known: Matrix | None = None
 
     @property
     def returns(self) -> Matrix:
@@ -160,6 +161,19 @@ def _unit_gross(weights: Matrix, *, gross: float = 1.0) -> Matrix:
     return _as_matrix(scaled * gross)
 
 
+def funding_observed(
+    *, stamps: np.ndarray, settlement_hours: np.ndarray, intervals: np.ndarray, bar_hours: int
+) -> np.ndarray:
+    """All hours in a bucket must be covered by the last observed funding cadence."""
+    hours = stamps.astype("datetime64[h]").astype(np.int64)[:, None] + np.arange(bar_hours)
+    if not settlement_hours.size:
+        return np.zeros(stamps.size, dtype=bool)
+    last = np.searchsorted(settlement_hours, hours, side="right") - 1
+    index = np.maximum(last, 0)
+    covered = (last >= 0) & (hours < settlement_hours[index] + intervals[index])
+    return np.asarray(covered.all(axis=1))
+
+
 def build_features(
     *,
     bars: pl.DataFrame,
@@ -167,6 +181,7 @@ def build_features(
     listings: Mapping[str, datetime],
     hours: int,
     regular_grid: bool = False,
+    track_funding_coverage: bool = False,
 ) -> Features:
     """Resample to the decision grid and align everything row by row."""
     grid = resample_klines(bars, hours=hours)
@@ -238,6 +253,21 @@ def build_features(
             settled[row, column] += rate
             mapped += 1
 
+    known = np.zeros(dimensions, dtype=bool) if track_funding_coverage else None
+    if known is not None:
+        for (symbol,), payments in funding.group_by("symbol"):
+            if symbol in column_of:
+                payments = payments.sort("ts")
+                known[:, column_of[symbol]] = funding_observed(
+                    stamps=stamps,
+                    settlement_hours=payments["ts"]
+                    .to_numpy()
+                    .astype("datetime64[h]")
+                    .astype(np.int64),
+                    intervals=payments["interval_hours"].to_numpy(),
+                    bar_hours=hours,
+                )
+
     return Features(
         ts=stamps,
         symbols=symbols,
@@ -257,6 +287,7 @@ def build_features(
             unmapped_other_settlements=funding.height - mapped - pre_bar,
             mapped_absolute_rate_sum=float(np.abs(settled).sum()),
         ),
+        funding_known=known,
     )
 
 
@@ -325,7 +356,13 @@ def _veto_and_neutralize(features: Features, raw: Matrix, params: Mapping[str, f
     observed = _observed_universe(features)
     valid = observed & np.isfinite(raw)
     score = _cross_section_zscore(np.where(valid, raw, np.nan))
-    trailing = _rolling_sum(features.funding, _bars(24, features.bar_hours))
+    window = _bars(24, features.bar_hours)
+    trailing = _rolling_sum(features.funding, window)
+    if features.funding_known is not None:
+        complete = _rolling_sum(features.funding_known.astype(float), window) == window
+        observed &= complete
+        valid &= complete
+        score = _cross_section_zscore(np.where(valid, raw, np.nan))
     rank = _row_percentile(np.where(observed, trailing, np.nan))
     veto = ((score > 0.0) & (rank > high)) | ((score < 0.0) & (rank < low))
     return _neutralize_active(score, valid & ~veto)

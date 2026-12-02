@@ -1051,6 +1051,7 @@ def pit_eligibility(
     min_history_bars: int,
     top_k: int,
     stale_bars: int,
+    tradable: npt.NDArray[np.bool_] | None = None,
 ) -> tuple[npt.NDArray[np.bool_], npt.NDArray[np.bool_]]:
     """Rank eligible contracts at the close of row t for the position at t+1.
 
@@ -1088,6 +1089,8 @@ def pit_eligibility(
             & (close_streak[window - 1 : -1] >= min_history_bars)
             & valid_close[window:]
         )
+        if tradable is not None:
+            ready &= tradable[window:]
         cumulative = np.vstack(
             (np.zeros((1, columns)), np.cumsum(np.where(valid, volumes, 0), axis=0))
         )

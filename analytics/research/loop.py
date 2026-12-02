@@ -28,6 +28,7 @@ import hashlib
 import json
 import math
 import re
+import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
@@ -52,6 +53,7 @@ from analytics.research.crypto_dataset import (
     load_discovery_panel,
     pit_eligibility,
 )
+from analytics.research.crypto_dataset_v3 import V3_NAME, V3_START, V3_SURVIVORSHIP_STATUS
 from analytics.research.crypto_families import (
     FAMILIES,
     Features,
@@ -247,6 +249,7 @@ class EnsembleSpec(BaseModel):
     min_legs: int = Field(default=2, ge=2)
     weighting: Literal["equal_vol_infold"] = "equal_vol_infold"
     thresholds: Thresholds = Field(default_factory=Thresholds)
+    selection: Literal["best_2x_sharpe_per_stage1_family"] | None = None
 
     @property
     def requires_stage2(self) -> bool:
@@ -263,7 +266,7 @@ class SprintBundle(BaseModel):
     notes: str = ""
     holdout_commitment_sha256: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     expected_prior_alpha_trials: int | None = Field(default=None, ge=0)
-    dataset: Literal["crypto-perp-v1", "crypto-perp-v2"] | None = None
+    dataset: Literal["crypto-perp-v1", "crypto-perp-v2", "crypto-perp-v3"] | None = None
     cscv_min_variants: Literal[4] = 4
     rejected_ic_diagnostics: bool = False
     ensemble: EnsembleSpec | None = None
@@ -379,6 +382,7 @@ def perturb_after(features: Features, cut: int, *, seed: int = 7) -> Features:
         bar_hours=features.bar_hours,
         funding_alignment=features.funding_alignment,
         eligible=features.eligible,
+        funding_known=features.funding_known,
     )
 
 
@@ -568,6 +572,10 @@ class Simulation:
     zombie_liquidation_cost: float | None = None
     exposure_cap_breach_bars: int = 0
     pit_execution: PITExecution | None = None
+    zombie_audit: Mapping[str, object] | None = None
+    funding_unobserved_held_bars: int | None = None
+    symbols: tuple[str, ...] = ()
+    positive_year_floor: str = ""
 
     @property
     def corr_with_btc(self) -> float | None:
@@ -645,7 +653,9 @@ class Simulation:
 
     def positive_years(self) -> int:
         return sum(
-            1 for value in self.sharpe_by_year().values() if value is not None and value > 0.0
+            1
+            for year, value in self.sharpe_by_year().items()
+            if year >= self.positive_year_floor and value is not None and value > 0.0
         )
 
     def flat_metrics(self, prefix: str) -> dict[str, float | int | None]:
@@ -670,6 +680,11 @@ class Simulation:
             f"{prefix}_stale_liquidations": self.stale_liquidations,
             f"{prefix}_zombie_liquidations": self.zombie_liquidations,
             f"{prefix}_zombie_liquidation_cost": self.zombie_liquidation_cost,
+            **(
+                {f"{prefix}_funding_unobserved_held_bars": self.funding_unobserved_held_bars}
+                if self.funding_unobserved_held_bars is not None
+                else {}
+            ),
             f"{prefix}_universe_exit_liquidations": self.universe_exit_liquidations,
             f"{prefix}_stale_liquidation_cost": self.stale_liquidation_cost,
             f"{prefix}_universe_exit_liquidation_cost": self.universe_exit_liquidation_cost,
@@ -730,6 +745,7 @@ def _pit_masks(features: Features, spec: PITUniverse) -> tuple[np.ndarray, np.nd
         min_history_bars=spec.min_history_bars,
         top_k=spec.top_k,
         stale_bars=spec.stale_bars,
+        tradable=features.funding_known,
     )
 
 
@@ -827,6 +843,40 @@ def _last_mark_forward(close: np.ndarray) -> np.ndarray:
     forward = forward_returns(mark, 1)
     forward[:-1] = np.where(np.isfinite(close[1:]), forward[:-1], np.nan)
     return forward
+
+
+_COLLAPSES: Final = {"LUNAUSDT": "2022-05", "SRMUSDT": "2022-11"}
+
+
+def _zombie_audit(
+    *,
+    symbols: tuple[str, ...],
+    decisions: np.ndarray,
+    zombie: np.ndarray,
+    liquidated: np.ndarray,
+    liquidation_bps: float,
+) -> dict[str, object]:
+    audit: dict[str, object] = {}
+    months = decisions.astype("datetime64[M]")
+    for symbol, month in _COLLAPSES.items():
+        if symbol not in symbols:
+            continue
+        col = symbols.index(symbol)
+        window = months == np.datetime64(month, "M")
+        ledger = liquidated[:, col]
+        traded = ledger[window]
+        marks = np.flatnonzero(zombie[:, col] & window)
+        audit[symbol] = {
+            "month_utc": month,
+            "guarded_bars": int(marks.size),
+            "first_guarded_bar_open_utc": str(decisions[marks[0]]) + "Z" if marks.size else None,
+            "liquidations_full_discovery": int(np.count_nonzero(ledger)),
+            "liquidations": int(np.count_nonzero(traded)),
+            "liquidated_notional": float(traded.sum()),
+            "cost_bps_per_side": liquidation_bps,
+            "cost_nav_fraction": float(traded.sum() * liquidation_bps / 1e4),
+        }
+    return audit
 
 
 def simulate_crypto(
@@ -934,10 +984,16 @@ def simulate_crypto(
     funding_rates = np.nan_to_num(features.funding[1:], nan=0.0)
     funding_pnl = -np.nansum(scaled * funding_rates, axis=1) * cost.funding_scale
     funding_pnl[~continuous] = np.nan
+    unknown_bars = None
+    if features.funding_known is not None:
+        missing = ~(features.funding_known[1:] | zombie[1:])
+        unobserved = np.any((scaled != 0.0) & missing, axis=1)
+        funding_pnl[unobserved] = np.nan
+        unknown_bars = int(unobserved.sum())
     gross = price_pnl + funding_pnl
     costs = turnover * cost.round_trip_bps / 1e4
     liquidation_metrics: dict[str, float | int] = {}
-    execution = None
+    execution = audit = None
     if pit is not None:
         if stress is None:
             stress = cost == spec.cost_model_2x and cost != spec.cost_model_base
@@ -958,6 +1014,14 @@ def simulate_crypto(
             liquidation_metrics[f"{reason}_liquidation_cost"] = float(
                 liquidated_notional.sum() * liquidation_rate
             )
+            if reason == "zombie" and features.funding_known is not None:
+                audit = _zombie_audit(
+                    symbols=features.symbols,
+                    decisions=features.ts[:-1],
+                    zombie=zombie[:-1],
+                    liquidated=liquidated,
+                    liquidation_bps=liquidation_rate * 1e4,
+                )
     net = gross - costs
     exposure = np.abs(scaled).sum()
     seen = np.where(observed, np.abs(scaled), 0.0).sum()
@@ -993,6 +1057,10 @@ def simulate_crypto(
         if execution is not None
         else None,
         zombie_liquidation_cost=liquidation_metrics.get("zombie_liquidation_cost"),
+        zombie_audit=audit,
+        funding_unobserved_held_bars=unknown_bars,
+        symbols=features.symbols,
+        positive_year_floor="2021" if features.funding_known is not None else "",
     )
 
 
@@ -1257,6 +1325,11 @@ def panel_ic(
     price = price_fwd[::horizon]
     total_fwd = price_fwd.copy()
     total_fwd[:-horizon] -= paid[horizon:] - paid[:-horizon]
+    if features.funding_known is not None:
+        missed = np.cumsum(~features.funding_known, axis=0)
+        total_fwd[:-horizon] = np.where(
+            missed[horizon:] == missed[:-horizon], total_fwd[:-horizon], np.nan
+        )
     sample = weights[::horizon]
     if features.eligible is not None:
         sample = np.where(features.eligible[::horizon], sample, np.nan)
@@ -1282,6 +1355,7 @@ def _manifest_payload(
     holdout: str | None,
     commit: str,
     survivorship_status: str = SURVIVORSHIP_STATUS,
+    discovery_start: str = "2022-01-01",
 ) -> bytes:
     """The frozen bytes a trial is bound to; registered before the first evaluation."""
     document = {
@@ -1313,7 +1387,7 @@ def _manifest_payload(
             "variants": [dict(variant) for variant in spec.variants],
         },
         "sample_window": {
-            "qualification_start": "2022-01-01",
+            "qualification_start": discovery_start,
             "qualification_end": "2025-06-30",
             "holdout_start": "2025-07-01",
         },
@@ -1337,6 +1411,7 @@ def _ensemble_manifest(
     dataset: str,
     holdout: str | None,
     commit: str,
+    discovery_start: str = "2022-01-01",
 ) -> bytes:
     document = {
         "bl_id": "G5-CRYPTO",
@@ -1350,6 +1425,8 @@ def _ensemble_manifest(
                 "equal within family, only Stage 1 + Stage 2 survivors; "
                 "2x Sharpe >= 0.25, positive 2x total return and base MaxDD <= 15%"
                 if spec.requires_stage2
+                else "highest net Sharpe at 2x costs per Stage 1 passing family, tie by ID"
+                if spec.selection is not None
                 else "equal within each Stage 1 passing family"
             ),
             "volatility_sizing": (
@@ -1358,7 +1435,7 @@ def _ensemble_manifest(
             ),
         },
         "sample_window": {
-            "qualification_start": "2022-01-01",
+            "qualification_start": discovery_start,
             "qualification_end": "2025-06-30",
             "holdout_start": "2025-07-01",
         },
@@ -1495,6 +1572,13 @@ def _family_legs(variants: Sequence[VariantResult], *, passing_only: bool) -> di
 
 def _ensemble_legs(spec: EnsembleSpec, variants: Sequence[VariantResult]) -> dict[str, list[_Leg]]:
     groups = _family_legs(variants, passing_only=True)
+    if spec.selection is not None:
+
+        def rank(leg: _Leg) -> tuple[float, str]:
+            sharpe = leg.stress.sharpe()
+            return (-sharpe if sharpe is not None else math.inf, leg.result.spec.hypothesis_id)
+
+        return {family: [min(legs, key=rank)] for family, legs in groups.items()}
     if not spec.requires_stage2:
         return groups
 
@@ -1580,6 +1664,7 @@ def _combine_sleeves(
     stale_cost = exit_cost = zombie_cost = exposure = observed_exposure = 0.0
     has_pit = False
     gross_cap = net_cap = 0.0
+    zombie_audit: dict[str, object] = {}
     for col, legs in enumerate(groups.values()):
         share = allocation[:, col] / len(legs)
         for leg in legs:
@@ -1599,6 +1684,17 @@ def _combine_sleeves(
                 zombie = _forced_notional(previous, execution.zombie)
                 zombie_count += int(np.count_nonzero(execution.zombie & (previous != 0)))
                 zombie_cost += float(zombie.sum() * execution.liquidation_bps / 1e4)
+                if sim.zombie_audit is not None:
+                    decisions = sim.ts - np.timedelta64(
+                        round(HOURS_PER_YEAR / sim.periods_per_year), "h"
+                    )
+                    zombie_audit[spec.hypothesis_id] = _zombie_audit(
+                        symbols=sim.symbols,
+                        decisions=decisions,
+                        zombie=execution.zombie,
+                        liquidated=np.where(execution.zombie, np.abs(previous), 0.0),
+                        liquidation_bps=execution.liquidation_bps,
+                    )
                 costs += (
                     (stale + exited + zombie)
                     * (execution.liquidation_bps - rate.round_trip_bps)
@@ -1636,6 +1732,10 @@ def _combine_sleeves(
         pit_execution=None,
         zombie_liquidations=zombie_count if has_pit else None,
         zombie_liquidation_cost=zombie_cost if has_pit else None,
+        zombie_audit={"sleeves": zombie_audit} if zombie_audit else None,
+        funding_unobserved_held_bars=int((~np.isfinite(funding)).sum())
+        if first.funding_unobserved_held_bars is not None
+        else None,
     )
 
 
@@ -1675,7 +1775,7 @@ def evaluate_orthogonal_ensemble(
     n_trials = book.recorded() + 1
     pbo = (
         standalone_pbo
-        if spec.requires_stage2
+        if spec.requires_stage2 or spec.selection is not None
         else _stage_pbo([leg.result for legs in groups.values() for leg in legs])
     )
     verdict = _judge_performance(
@@ -1734,6 +1834,7 @@ def _features_for(panel: CryptoPanel, spec: HypothesisSpec, cache: FeatureCache)
             listings=panel.listings,
             hours=hours,
             regular_grid=regular,
+            track_funding_coverage=panel.dataset == V3_NAME,
         )
     features = cache[key]
     if spec.pit_universe is not None:
@@ -1786,13 +1887,16 @@ def run_sprint(
     if bundle.dataset is not None and bundle.dataset != panel.dataset:
         raise ResearchLoopError("the spec dataset differs from the loaded pin")
     is_v2 = panel.dataset == "crypto-perp-v2"
-    if ga is not None and (bundle.ensemble is not None or is_v2):
-        raise ResearchLoopError("ensemble and crypto-perp-v2 sprints require --no-ga")
-    if is_v2 and any(
+    is_v3 = panel.dataset == V3_NAME
+    if is_v3 and (holdout_digest is not None or bundle.holdout_commitment_sha256 is not None):
+        raise HoldoutAccessError("v3 does not have a holdout partition or seal")
+    if ga is not None and (bundle.ensemble is not None or is_v2 or is_v3):
+        raise ResearchLoopError("ensemble and v2/v3 sprints require --no-ga")
+    if (is_v2 or is_v3) and any(
         spec.pit_universe is None or not spec.pit_universe.zombie_halt_guard
         for spec in bundle.hypotheses
     ):
-        raise ResearchLoopError("crypto-perp-v2 requires a frozen PIT universe and zombie guard")
+        raise ResearchLoopError("v2/v3 requires a frozen PIT universe and zombie guard")
     if panel.discovery_digest != dataset_digest:
         raise ResearchLoopError("the panel digest does not match the pinned dataset digest")
     if (
@@ -1813,7 +1917,18 @@ def run_sprint(
     if sealed_rows or sealed_events:
         raise HoldoutAccessError("the panel handed to the sprint carries sealed rows")
 
-    survivorship_status = V2_SURVIVORSHIP_STATUS if is_v2 else SURVIVORSHIP_STATUS
+    survivorship_status = (
+        V3_SURVIVORSHIP_STATUS
+        if is_v3
+        else V2_SURVIVORSHIP_STATUS
+        if is_v2
+        else SURVIVORSHIP_STATUS
+    )
+    discovery_start = V3_START.isoformat() if is_v3 else "2022-01-01"
+    if is_v3 and verify_tree:
+        from analytics.research.factory.prereg import verify_clean_tree
+
+        verify_clean_tree(git_commit, repo_root)
     preregs: dict[str, str] = {}
     for spec in bundle.hypotheses:
         if spec.universe_pin_sha256 != dataset_digest:
@@ -1826,6 +1941,7 @@ def run_sprint(
             holdout=holdout_digest,
             commit=git_commit,
             survivorship_status=survivorship_status,
+            discovery_start=discovery_start,
         )
         path = prereg_dir / f"{bundle.sprint_id}.{spec.hypothesis_id}.manifest.json"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1852,6 +1968,7 @@ def run_sprint(
             dataset=dataset_digest,
             holdout=holdout_digest,
             commit=git_commit,
+            discovery_start=discovery_start,
         )
         path = prereg_dir / f"{bundle.sprint_id}.{ensemble_id}.manifest.json"
         path.write_bytes(payload)
@@ -2123,6 +2240,14 @@ def run_sprint(
         "prereg": dict(preregs),
         "hypotheses": rows,
     }
+    if is_v3:
+        report["zombie_guard_collapse_audit"] = {
+            str(row["hypothesis_id"]): {
+                "base": row.pop("zombie_audit_base", None),
+                "stress": row.pop("zombie_audit_2x", None),
+            }
+            for row in rows
+        }
     if ga_block is not None:
         report["bounded_ga"] = ga_block
     if ensemble_block is not None:
@@ -2172,6 +2297,15 @@ def _performance_row(*, base: Simulation | None, stress: Simulation | None) -> d
         "zombie_liquidations": base.zombie_liquidations if base is not None else None,
         "zombie_liquidations_2x": stress.zombie_liquidations if stress is not None else None,
         "zombie_liquidation_cost": base.zombie_liquidation_cost if base is not None else None,
+        **(
+            {
+                "zombie_audit_base": base.zombie_audit,
+                "zombie_audit_2x": stress.zombie_audit if stress is not None else None,
+                "funding_unobserved_held_bars": base.funding_unobserved_held_bars,
+            }
+            if base is not None and base.funding_unobserved_held_bars is not None
+            else {}
+        ),
         "zombie_liquidation_cost_2x": stress.zombie_liquidation_cost
         if stress is not None
         else None,
@@ -2675,6 +2809,24 @@ def handle_discovery_run(args: argparse.Namespace) -> int:
         str(args.stem) if args.stem else f"sprint1-discovery-{datetime.now(UTC).date().isoformat()}"
     )
     try:
+        if bundle.dataset == V3_NAME:
+            from analytics.research.factory.prereg import verify_clean_tree
+
+            if args.no_tree_verify:
+                raise DatasetError("v3 requires tree verification")
+            verify_clean_tree(head_commit(repo_root), repo_root)
+            for path in (spec_path, pin_path):
+                relative = path.resolve().relative_to(repo_root.resolve()).as_posix()
+                commit_bytes = subprocess.run(
+                    ["git", "show", f"HEAD:{relative}"],
+                    cwd=repo_root,
+                    capture_output=True,
+                    check=False,
+                )
+                if commit_bytes.returncode or commit_bytes.stdout != path.read_bytes():
+                    raise DatasetError(f"v3 requires committed input bytes: {relative}")
+            if any((report_dir / f"{stem}.{suffix}").exists() for suffix in ("json", "md")):
+                raise DatasetError("v3 refuses to replace an existing report")
         pin = load_pin(pin_path=pin_path)
         discovery = pin.get("discovery")
         holdout = pin.get("holdout")
@@ -2683,7 +2835,7 @@ def handle_discovery_run(args: argparse.Namespace) -> int:
         dataset_digest = str(discovery.get("digest"))
         holdout_digest = str(holdout.get("digest")) if isinstance(holdout, dict) else None
         panel = load_discovery_panel(root=data_root, pin_path=pin_path)
-    except DatasetError as err:
+    except (DatasetError, ValueError, OSError) as err:
         print(f"crypto dataset unavailable: {err}", file=sys.stderr)
         return 1
 
