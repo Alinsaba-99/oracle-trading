@@ -1,4 +1,9 @@
 {
+  "analytics/research/lane_b_audit.py": {
+    "kind": "cli",
+    "reference": "docs/reports/lane-b-composite/2026-12-02-lane-b-disinfected-audit.md",
+    "target": "analytics.research.lane_b_audit"
+  },
   "apps/api/main.py": {
     "kind": "asgi",
     "reference": "infra/docker/Dockerfile",
