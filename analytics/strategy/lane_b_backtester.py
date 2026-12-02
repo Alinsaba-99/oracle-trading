@@ -27,7 +27,9 @@ point-in-time marker and ignore restatements.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
+from math import isfinite, sqrt
+from warnings import warn
 
 import numpy as np
 import polars as pl
@@ -69,7 +71,17 @@ class LaneBBacktestConfig:
         Empty by default — set per backtest period.
     per_idea_stop_loss_pct : float | None
         Stop-loss per idea as fraction. If a holding drops -X% from entry,
-        exit. Default None (no stop). BL-505d: 0.20 = exit at -20% drawdown.
+        exit at the breach close. Default 0.20. Set None to disable.
+    cost_bps_per_side : float
+        Cost on each side of rebalance turnover and stop exits. Default 0.
+    min_price : float | None
+        Minimum unadjusted close before the entry session. Default None.
+    min_avg_dollar_volume_20d : float | None
+        Minimum average dollar volume across the 20 closes before entry.
+        Default None.
+    delisting_penalty_return : float
+        Return imposed at a stale exit after consecutive missing sessions.
+        This is a proxy, not a verified delisting event. Default 0.
     """
 
     initial_capital: float = 100_000.0
@@ -87,6 +99,21 @@ class LaneBBacktestConfig:
     composite_weights: tuple[float, float, float] = (0.40, 0.40, 0.20)
     composite_threshold: float = 0.65
     composite_return_band: tuple[float, float] = (-0.20, 0.50)
+    cost_bps_per_side: float = 0.0
+    min_price: float | None = None
+    min_avg_dollar_volume_20d: float | None = None
+    delisting_penalty_return: float = 0.0
+    delisting_missing_sessions: int = 5
+
+    def __post_init__(self) -> None:
+        if self.rebalance_months < 1:
+            raise ValueError("rebalance_months must be positive")
+        if not 0.0 <= self.cost_bps_per_side <= 10_000.0:
+            raise ValueError("cost_bps_per_side must be in [0, 10000]")
+        if not -1.0 <= self.delisting_penalty_return <= 0.0:
+            raise ValueError("delisting_penalty_return must be in [-1, 0]")
+        if self.delisting_missing_sessions < 1:
+            raise ValueError("delisting_missing_sessions must be positive")
 
 
 @dataclass
@@ -125,10 +152,19 @@ class LaneBBacktestResult:
         rebalance non ha selezionato nulla — non zero, che sarebbe
         un'affermazione falsa sul fattore.
 
-        E' la serie che l'IC screen deve ricevere come *fattore*.  La v1
-        del gate riceveva i rendimenti giornalieri del portafoglio come
-        proxy: misurava l'autocorrelazione di una equity curve e la
-        chiamava Information Coefficient, che non e' un test del fattore.
+        This describes selected holdings. Cross-sectional factor IC is
+        reported separately in ``ic_series``.
+    daily_dates, daily_returns, benchmark_daily_returns, daily_costs
+        Aligned by session, including cash days. Missing benchmark returns
+        are None. Costs are the fraction of NAV deducted on each session.
+    delisted_holdings_count : int
+        Number of held positions reaching an inferred delisting while active.
+    ic_series : list[float | None]
+        Cross-sectional Spearman score versus gross forward returns, aligned
+        with rebalance_dates. None marks an incomplete horizon or undefined IC.
+    cross_sectional_ic_mean, cross_sectional_ic_t, cross_sectional_ic_n
+        Mean, one-sample t statistic and count of observed ICs. The t statistic
+        requires at least two observations and nonzero sample variance.
     """
 
     n_rebalances: int
@@ -144,6 +180,23 @@ class LaneBBacktestResult:
     alpha_vs_benchmark: float | None
     rebalance_dates: list[datetime] = field(default_factory=list)
     rebalance_composite_scores: list[float] = field(default_factory=list)
+    daily_dates: list[datetime] = field(default_factory=list)
+    daily_returns: list[float] = field(default_factory=list)
+    benchmark_daily_returns: list[float | None] = field(default_factory=list)
+    daily_costs: list[float] = field(default_factory=list)
+    delisted_holdings_count: int = 0
+    ic_series: list[float | None] = field(default_factory=list)
+    cross_sectional_ic_mean: float | None = None
+    cross_sectional_ic_t: float | None = None
+    cross_sectional_ic_n: int = 0
+
+
+@dataclass
+class _HoldingPeriod:
+    returns: dict[datetime, float] = field(default_factory=dict)
+    stop_turnover: dict[datetime, float] = field(default_factory=dict)
+    remaining_weights: dict[int, float] = field(default_factory=dict)
+    delisted_count: int = 0
 
 
 class LaneBBacktester:
@@ -332,68 +385,109 @@ class LaneBBacktester:
         )
         return df
 
+    @staticmethod
+    def _normalize_prices(prices: pl.DataFrame) -> pl.DataFrame:
+        """Use adjusted close when provided, without per-row raw-close fallback."""
+        pr = prices if "date" in prices.columns else prices.rename({"Date": "date"})
+        close_col = "Adj. Close" if "Adj. Close" in pr.columns else "Close"
+        if close_col == "Close":
+            warn("Lane B: Adj. Close is absent; using raw Close", RuntimeWarning, stacklevel=2)
+        return pr.with_columns(
+            pl.col("date").cast(pl.Datetime("us")), pl.col(close_col).alias("_close")
+        ).sort(["SimFinId", "date"])
+
     def _compute_past_returns(
         self, prices: pl.DataFrame, *, lookback_days: int = 252
     ) -> pl.DataFrame:
-        """Compute per-(SimFinId, date) past 12-month return.
+        """Compute adjusted trailing returns by security using session observations."""
+        pr = self._normalize_prices(prices)
+        close = pl.when(pl.col("_close").is_finite() & (pl.col("_close") > 0)).then(
+            pl.col("_close")
+        )
+        return pr.with_columns(
+            (close / close.shift(lookback_days).over("SimFinId") - 1.0).alias("return_12m")
+        )
 
-        Expected input columns: SimFinId, Open, High, Low, Close, Adj. Close,
-        Volume, Dividend, Shares Outstanding, date (already renamed from Date
-        by SimFinLoader.daily_prices).
-        """
-        pr = prices if "date" in prices.columns else prices.rename({"Date": "date"})
-        pr = pr.sort(["SimFinId", "date"])
-        # Past return: Close today / Close 252 days ago - 1
-        pr = pr.with_columns(
-            (pl.col("Close") / pl.col("Close").shift(lookback_days).over("SimFinId") - 1.0).alias(
-                "return_12m"
+    def _attach_past_returns(self, merged: pl.DataFrame, pr: pl.DataFrame) -> pl.DataFrame:
+        return (
+            merged.with_columns(pl.col("publish_date").cast(pl.Datetime("us")))
+            .sort("publish_date")
+            .join_asof(
+                pr.select("SimFinId", "date", "return_12m").sort("date"),
+                left_on="publish_date",
+                right_on="date",
+                by="SimFinId",
+                strategy="backward",
+                check_sortedness=False,
             )
         )
-        return pr
+
+    def _eligible_at_date(self, merged: pl.DataFrame, as_of_date: datetime) -> pl.DataFrame:
+        return (
+            merged.filter(pl.col("publish_date") <= as_of_date)
+            .sort("publish_date", descending=True)
+            .unique("SimFinId", keep="first")
+            .sort("SimFinId")
+        )
+
+    def _filter_liquidity(self, recent: pl.DataFrame, liquidity: pl.DataFrame) -> pl.DataFrame:
+        if self.config.min_price is None and self.config.min_avg_dollar_volume_20d is None:
+            return recent
+        eligible = recent.join(liquidity, on="SimFinId", how="inner")
+        if self.config.min_price is not None:
+            eligible = eligible.filter(
+                pl.col("Close").is_finite() & (pl.col("Close") >= self.config.min_price)
+            )
+        if self.config.min_avg_dollar_volume_20d is not None:
+            eligible = eligible.filter(
+                pl.col("_adv20").is_finite()
+                & (pl.col("_adv20") >= self.config.min_avg_dollar_volume_20d)
+            )
+        return eligible
+
+    def _composite_scorer(self) -> CompositeLaneBScore:
+        w_f, w_m, w_r = self.config.composite_weights
+        r_min, r_max = self.config.composite_return_band
+        return CompositeLaneBScore(
+            w_f_score=w_f,
+            w_magic_rank=w_m,
+            w_return_12m=w_r,
+            return_band_min=r_min,
+            return_band_max=r_max,
+            min_composite_threshold=self.config.composite_threshold,
+        )
 
     def _screen_at_date(self, merged: pl.DataFrame, as_of_date: datetime) -> pl.DataFrame:
-        """Screen the universe at a specific date.
+        """Apply the configured strategy screen to the latest statements."""
+        return self._screen(self._eligible_at_date(merged, as_of_date))
 
-        When ``config.use_composite`` is True, use ``CompositeLaneBScore``
-        (weighted blend normalised to [0,1]) and filter by composite
-        threshold, then sort by ``composite_rank`` (lower = better).
-        Otherwise use the legacy ``TurnaroundScreen`` (AND of hard
-        thresholds on the three signals).
-        """
-        # Filter to most recent per SimFinId before as_of_date
-        recent = merged.filter(pl.col("publish_date") <= as_of_date)
-        if recent.height == 0:
-            return pl.DataFrame()
-        # Most recent per SimFinId
-        recent = recent.sort("publish_date", descending=True).group_by("SimFinId").first()
-        if recent.height == 0:
-            return pl.DataFrame()
-
+    def _screen(self, recent: pl.DataFrame) -> pl.DataFrame:
         if self.config.use_composite:
-            w_f, w_m, w_r = self.config.composite_weights
-            r_min, r_max = self.config.composite_return_band
-            scorer = CompositeLaneBScore(
-                w_f_score=w_f,
-                w_magic_rank=w_m,
-                w_return_12m=w_r,
-                return_band_min=r_min,
-                return_band_max=r_max,
-                min_composite_threshold=self.config.composite_threshold,
-            )
-            scored = scorer.score(recent)
-            return scorer.screen(scored)
-
-        # Legacy AND-screen path
-        screen = TurnaroundScreen(
+            return self._composite_scorer().screen(recent)
+        return TurnaroundScreen(
             min_f_score=self.config.min_f_score,
             max_magic_formula_rank=self.config.magic_rank_max,
             min_past_return_12m=self.config.return_12m_min,
             max_past_return_12m=self.config.return_12m_max,
-        )
-        return screen.screen(recent)
+        ).screen(recent)
+
+    def _exclude_sectors(self, merged: pl.DataFrame) -> pl.DataFrame:
+        if not self.config.sector_blacklist or self._companies is None:
+            return merged
+        # Preserve the company-name heuristic for SimFin data without sector labels.
+        blacklist = [name.upper() for name in self.config.sector_blacklist]
+        excluded_ids = self._companies.filter(
+            pl.col("Company Name").str.to_uppercase().str.contains_any(blacklist)
+        )["SimFinId"].to_list()
+        return merged.filter(~pl.col("SimFinId").is_in(excluded_ids))
 
     def run(self, *, start_date: datetime, end_date: datetime) -> LaneBBacktestResult:
-        """Run the Lane B backtest from start_date to end_date."""
+        """Run on [start_date, end_date) using the union of observed market sessions.
+
+        Select using information dated strictly before the entry close, which is
+        the last market close before the first in-window return. A filing dated on
+        the entry session has no trusted time of day and is excluded from that entry.
+        """
         self._load_all()
         if (
             self._income is None
@@ -403,205 +497,228 @@ class LaneBBacktester:
         ):
             raise RuntimeError("failed to load SimFin bulk data")
 
-        # Build merged fundamental signals
         merged = self._compute_piotroski_signals(self._income, self._balance, self._cashflow)
-        merged = self._compute_greenblatt_signals(merged)
+        merged = self._exclude_sectors(self._compute_greenblatt_signals(merged))
+        pr = self._compute_past_returns(self._prices).filter(pl.col("date") < end_date)
+        merged = self._attach_past_returns(merged, pr)
+        if self.config.min_avg_dollar_volume_20d is not None:
+            dollar_volume = pl.when(
+                pl.col("Close").is_finite()
+                & (pl.col("Close") > 0)
+                & pl.col("Volume").is_finite()
+                & (pl.col("Volume") >= 0)
+            ).then(pl.col("Close") * pl.col("Volume").cast(pl.Float64))
+            pr = pr.with_columns(dollar_volume.rolling_mean(20).over("SimFinId").alias("_adv20"))
 
-        # Add past returns from shareprices (join on SimFinId + publish_date)
-        pr_with_returns = self._compute_past_returns(self._prices)
-        # For each row in merged, attach the return_12m as of publish_date
-        merged = merged.join(
-            pr_with_returns.select(["SimFinId", "date", "return_12m"]),
-            left_on=["SimFinId", "publish_date"],
-            right_on=["SimFinId", "date"],
-            how="left",
-        )
-
-        # Generate rebalance dates
+        sessions = pr["date"].unique().sort().to_list()
+        quotes = self._valid_quotes(pr)
         rebalances = self._generate_rebalance_dates(start_date, end_date)
-
-        # At each rebalance, screen → equal-weight holdings → track returns to next rebalance
+        daily_dates = [day for day in sessions if day >= start_date]
+        daily_returns = dict.fromkeys(daily_dates, 0.0)
+        daily_costs = dict.fromkeys(daily_dates, 0.0)
         holdings_per_rebalance: list[set[int]] = []
-        # Per-day return series (aggregated across holdings)
-        daily_returns: dict[datetime, float] = {}
-        benchmark_daily_returns: dict[datetime, float] = {}
+        rebalance_scores: list[float] = []
+        ic_series: list[float | None] = []
+        period_returns: list[float] = []
+        prior_weights: dict[int, float] = {}
+        delisted_count = 0
+        cost_per_side = self.config.cost_bps_per_side / 10_000.0
 
-        # Apply sector blacklist (if configured) — SimFin bulk uses IndustryId
-        # rather than Sector; we exclude industries matching blacklist keywords.
-        # This is a v1 heuristic; full sector mapping would use SimFin's
-        # IndustryId → Sector lookup table (not available in bulk data).
-        if self.config.sector_blacklist and self._companies is not None:
-            # Filter companies by IndustryId substring matching blacklist
-            # (e.g., "Financials" matches any industry id containing "FINANC")
-            blacklist_upper = [s.upper() for s in self.config.sector_blacklist]
-            # SimFin IndustryId is numeric; we filter on company name instead
-            # (a company like "JPMORGAN CHASE" has "BANK" / "FINANC" in name)
-            # This is imprecise but works for stress periods.
-            comp_subset = self._companies.with_columns(
-                pl.col("Company Name").str.to_uppercase().alias("_name_upper")
-            )
-            excluded_ids = comp_subset.filter(
-                pl.col("_name_upper").str.contains_any(blacklist_upper)
-            )["SimFinId"].to_list()
-            if excluded_ids:
-                merged = merged.filter(~pl.col("SimFinId").is_in(excluded_ids))
-
-        # Apply per-idea stop loss: track entry price per holding and exit
-        # if drawdown from entry exceeds the threshold.
-        # The equal-weight returns function already handles entry/exit implicitly
-        # by computing returns only when the holding is in the portfolio.
-        # For BL-505d: we add a stop-loss by trimming the holding period if
-        # the per-idea cumulative return drops below -stop_loss_pct.
-        # For now, the equal_weight_returns function returns the blended returns;
-        # stop-loss integration would require per-SimFinId tracking.
-        # TODO BL-505e: implement per-idea stop loss within equal_weight_returns
-
-        rebalance_dates_out: list[datetime] = []
-        rebalance_scores_out: list[float] = []
-
-        for i, rebal_date in enumerate(rebalances):
-            rebalance_dates_out.append(rebal_date)
-            screened = self._screen_at_date(merged, rebal_date)
-            if screened.height == 0:
-                holdings_per_rebalance.append(set())
-                rebalance_scores_out.append(float("nan"))
+        for start in rebalances:
+            next_rebalance = self._next_rebalance_date(start)
+            end = min(next_rebalance, end_date)
+            period = [day for day in daily_dates if start <= day < end]
+            holdings_per_rebalance.append(set())
+            rebalance_scores.append(float("nan"))
+            ic_series.append(None)
+            period_returns.append(0.0)
+            if not period:
                 continue
 
-            # Top-N by composite_rank or magic_formula_rank (lowest = best)
-            top_n = min(self.config.top_n_holdings, screened.height)
-            sort_col = (
-                "composite_rank"
-                if self.config.use_composite and "composite_rank" in screened.columns
-                else "magic_formula_rank"
-            )
-            top_holdings = screened.sort(sort_col).head(top_n)
-            holdings_per_rebalance.append(set(top_holdings["SimFinId"].to_list()))
-
-            # Il fattore dell'IC screen e' il composite score dei titoli
-            # selezionati, non il rendimento che producono. Il percorso
-            # legacy (use_composite=False) non produce composite_score:
-            # NaN, cioe' "nessuna misura", non uno zero inventato.
-            if "composite_score" in top_holdings.columns:
-                # select().mean() produce un frame 1x1: .item() ne estrae il
-                # valore con un tipo stretto. Series.mean() invece e' tipato da
-                # polars come un'unione larga (int | float | Decimal | date |
-                # ... | ndarray | list) che mypy --strict rifiuta su float().
-                mean_value = top_holdings.select(pl.col("composite_score").mean()).item()
-                rebalance_scores_out.append(
-                    float("nan") if mean_value is None else float(mean_value)
+            session_index = sessions.index(period[0])
+            if session_index == 0:
+                continue
+            entry = sessions[session_index - 1]
+            # Calendar-date precision only: use documents strictly before entry.
+            eligible = self._eligible_at_date(merged, entry - timedelta(microseconds=1))
+            if (
+                self.config.min_price is not None
+                or self.config.min_avg_dollar_volume_20d is not None
+            ):
+                # The snapshot comes from the previous market session, and its ADV
+                # window ends there. Missing quotes are ineligible when filters apply.
+                liquidity = (
+                    pr.filter(pl.col("date") == sessions[session_index - 2])
+                    if (session_index >= 2)
+                    else pr.head(0)
                 )
-            else:
-                rebalance_scores_out.append(float("nan"))
-
-            # Compute daily returns of equal-weight portfolio over the holding period
-            next_rebal = rebalances[i + 1] if i + 1 < len(rebalances) else end_date
-            returns_for_period = self._compute_equal_weight_returns(
-                top_holdings["SimFinId"].to_list(),
-                start=rebal_date,
-                end=next_rebal,
-                stop_loss_pct=self.config.per_idea_stop_loss_pct,
+                eligible = self._filter_liquidity(eligible, liquidity)
+            scored = (
+                self._composite_scorer().score(eligible) if self.config.use_composite else eligible
             )
-            for date, ret in returns_for_period.items():
-                daily_returns[date] = daily_returns.get(date, 0.0) + ret
-
-            # Benchmark returns over same period
-            if self.config.benchmark_simfin_id is not None:
-                bench_returns = self._compute_equal_weight_returns(
-                    [self.config.benchmark_simfin_id], start=rebal_date, end=next_rebal
-                )
-                for date, ret in bench_returns.items():
-                    benchmark_daily_returns[date] = ret
-
-        # Build equity curve
-        if not daily_returns:
-            return LaneBBacktestResult(
-                n_rebalances=len(rebalances),
-                n_holdings_per_rebalance=[len(h) for h in holdings_per_rebalance],
-                equity_curve=np.array([self.config.initial_capital]),
-                total_return=0.0,
-                annual_return=0.0,
-                sharpe=None,
-                max_drawdown=0.0,
-                n_unique_tickers=0,
-                hit_rate=0.0,
-                benchmark_return=None,
-                alpha_vs_benchmark=None,
-                rebalance_dates=rebalance_dates_out,
-                rebalance_composite_scores=rebalance_scores_out,
+            rank_col = "composite_rank" if self.config.use_composite else "magic_formula_rank"
+            selected = (
+                self._screen(scored).sort([rank_col, "SimFinId"]).head(self.config.top_n_holdings)
             )
+            # Only execute names with a valid entry close. An unfilled slot stays
+            # in cash, and never changes the selected order or the other weights.
+            entry_quotes = quotes.filter(pl.col("date") == entry)
+            filled = selected.join(entry_quotes.select("SimFinId"), on="SimFinId", how="semi")
+            weights = dict.fromkeys(filled["SimFinId"].to_list(), 1.0 / max(selected.height, 1))
+            holdings_per_rebalance[-1] = set(weights)
+            if self.config.use_composite and filled.height:
+                rebalance_scores[-1] = float(filled.select(pl.col("composite_score").mean()).item())
 
-        sorted_dates = sorted(daily_returns.keys())
-        rets_arr = np.array([daily_returns[d] for d in sorted_dates])
-        equity = self.config.initial_capital * np.cumprod(1.0 + rets_arr)
-        total_return = float(equity[-1] / self.config.initial_capital - 1.0)
+            turnover = sum(
+                abs(weights.get(sid, 0.0) - prior_weights.get(sid, 0.0))
+                for sid in weights.keys() | prior_weights.keys()
+            )
+            daily_costs[period[0]] = cost_per_side * turnover
+            holding_period = self._holding_period(
+                quotes, weights, period, entry, self.config.per_idea_stop_loss_pct
+            )
+            prior_weights = holding_period.remaining_weights
+            delisted_count += holding_period.delisted_count
+            for day in period:
+                stop_cost = cost_per_side * holding_period.stop_turnover.get(day, 0.0)
+                retained = (1.0 - daily_costs[day]) * (1.0 - stop_cost)
+                daily_costs[day] = 1.0 - retained
+                daily_returns[day] = (1.0 + holding_period.returns.get(day, 0.0)) * retained - 1.0
+            period_returns[-1] = float(np.prod([1.0 + daily_returns[day] for day in period]) - 1.0)
 
-        # Annualised return + Sharpe
-        n_days = len(sorted_dates)
-        if n_days >= 30:
-            years = n_days / 252.0
-            annual_return = float((1.0 + total_return) ** (1.0 / years) - 1.0) if years > 0 else 0.0
-            std = float(np.std(rets_arr, ddof=1)) if rets_arr.size > 1 else 0.0
-            sharpe = float(np.mean(rets_arr) / std * (252**0.5)) if std > 0 else None
-        else:
-            annual_return = 0.0
-            sharpe = None
+            if next_rebalance <= end_date:
+                if not self.config.use_composite:
+                    scored = self._composite_scorer().score(eligible)
+                ic_series[-1] = self._compute_ic(scored, quotes, entry_quotes, period[-1])
 
-        # Max drawdown
-        peak = np.maximum.accumulate(equity)
-        dd = (equity - peak) / (peak + 1e-12)
-        max_dd = float(-np.min(dd)) if dd.size > 0 else 0.0
-
-        # Hit rate (fraction of rebalances with positive return)
-        per_rebalance_returns: list[float] = []
-        for i, rebal_date in enumerate(rebalances):
-            next_rebal = rebalances[i + 1] if i + 1 < len(rebalances) else end_date
-            period_returns = [r for d, r in daily_returns.items() if rebal_date <= d < next_rebal]
-            per_rebalance_returns.append(float(np.sum(period_returns)))
-        hit_rate = float(np.mean([1.0 if r > 0 else 0.0 for r in per_rebalance_returns]))
-
-        # Unique tickers
-        all_holdings: set[int] = set()
-        for h in holdings_per_rebalance:
-            all_holdings.update(h)
-
-        # Benchmark
-        benchmark_total_return = None
-        alpha = None
-        if benchmark_daily_returns:
-            bench_arr = np.array([benchmark_daily_returns.get(d, 0.0) for d in sorted_dates])
-            bench_equity = self.config.initial_capital * np.cumprod(1.0 + bench_arr)
-            benchmark_total_return = float(bench_equity[-1] / self.config.initial_capital - 1.0)
-            alpha = total_return - benchmark_total_return
-
+        benchmark = self._compute_benchmark_returns(quotes, daily_dates)
+        benchmark_series = [benchmark.get(day) for day in daily_dates]
+        benchmark_return = (
+            float(np.prod([1.0 + r for r in benchmark.values()]) - 1.0) if (benchmark) else None
+        )
+        rets = np.array(list(daily_returns.values()))
+        equity = self.config.initial_capital * np.cumprod(1.0 + rets)
+        total_return = float(np.prod(1.0 + rets) - 1.0)
+        n_days = len(daily_dates)
+        annual_return = (1.0 + total_return) ** (252.0 / n_days) - 1.0 if n_days >= 30 else 0.0
+        std = float(np.std(rets, ddof=1)) if n_days >= 30 else 0.0
+        sharpe = float(np.mean(rets) / std * sqrt(252.0)) if std > 0 else None
+        # Include initial NAV in the high-water mark, including at the first loss.
+        nav = np.concatenate(([self.config.initial_capital], equity))
+        peak = np.maximum.accumulate(nav)
+        max_drawdown = float(np.max((peak - nav) / peak))
+        ic_values = [ic for ic in ic_series if ic is not None]
+        ic_n = len(ic_values)
+        ic_mean = float(np.mean(ic_values)) if ic_values else None
+        ic_std = float(np.std(ic_values, ddof=1)) if ic_n > 1 else 0.0
         return LaneBBacktestResult(
             n_rebalances=len(rebalances),
             n_holdings_per_rebalance=[len(h) for h in holdings_per_rebalance],
-            equity_curve=equity,
+            equity_curve=equity if n_days else nav,
             total_return=total_return,
             annual_return=annual_return,
             sharpe=sharpe,
-            max_drawdown=max_dd,
-            n_unique_tickers=len(all_holdings),
-            hit_rate=hit_rate,
-            benchmark_return=benchmark_total_return,
-            alpha_vs_benchmark=alpha,
-            rebalance_dates=rebalance_dates_out,
-            rebalance_composite_scores=rebalance_scores_out,
+            max_drawdown=max_drawdown,
+            n_unique_tickers=len(set().union(*holdings_per_rebalance)),
+            hit_rate=sum(r > 0 for r in period_returns) / max(len(rebalances), 1),
+            benchmark_return=benchmark_return,
+            alpha_vs_benchmark=None
+            if benchmark_return is None
+            else total_return - benchmark_return,
+            rebalance_dates=rebalances,
+            rebalance_composite_scores=rebalance_scores,
+            daily_dates=daily_dates,
+            daily_returns=list(daily_returns.values()),
+            benchmark_daily_returns=benchmark_series,
+            daily_costs=list(daily_costs.values()),
+            delisted_holdings_count=delisted_count,
+            ic_series=ic_series,
+            cross_sectional_ic_mean=ic_mean,
+            cross_sectional_ic_t=ic_mean * sqrt(ic_n) / ic_std
+            if ic_mean is not None and ic_std > 0
+            else None,
+            cross_sectional_ic_n=ic_n,
         )
 
+    def _next_rebalance_date(self, current: datetime) -> datetime:
+        month = current.month - 1 + self.config.rebalance_months
+        return datetime(current.year + month // 12, month % 12 + 1, 1)
+
     def _generate_rebalance_dates(self, start: datetime, end: datetime) -> list[datetime]:
-        """Generate quarterly rebalance dates from start to end."""
         dates: list[datetime] = []
-        cur = start
-        while cur < end:
-            dates.append(cur)
-            # Approximate month addition
-            cur = datetime(
-                cur.year + (cur.month + self.config.rebalance_months - 1) // 12,
-                (cur.month + self.config.rebalance_months - 1) % 12 + 1,
-                1,
-            )
+        while start < end:
+            dates.append(start)
+            start = self._next_rebalance_date(start)
         return dates
+
+    @staticmethod
+    def _valid_quotes(pr: pl.DataFrame) -> pl.DataFrame:
+        return pr.filter(pl.col("_close").is_finite() & (pl.col("_close") > 0)).select(
+            "SimFinId", "date", "_close"
+        )
+
+    def _holding_period(
+        self,
+        quotes: pl.DataFrame,
+        weights: dict[int, float],
+        sessions: list[datetime],
+        entry: datetime | None,
+        stop_loss_pct: float | None,
+    ) -> _HoldingPeriod:
+        result = _HoldingPeriod(remaining_weights=weights.copy())
+        if not weights or not sessions:
+            return result
+        start, end = sessions[0], sessions[-1]
+        relevant = quotes.filter(pl.col("SimFinId").is_in(list(weights)))
+        if entry is not None:
+            relevant = relevant.filter(pl.col("date") >= entry)
+        baseline = relevant.filter(pl.col("date") < start).group_by("SimFinId").last()
+        entry_prices: dict[int, float] = dict(baseline.select("SimFinId", "_close").iter_rows())
+        prices_by_day: dict[tuple[int, datetime], float] = {
+            (sid, date): close
+            for sid, date, close in relevant.filter(
+                pl.col("date").is_between(start, end)
+            ).iter_rows()
+        }
+        previous = entry_prices.copy()
+        missing = dict.fromkeys(entry_prices, 0)
+        # A stop observed at close t only changes the weight for t+1 (a
+        # one-session shift). Each closed slot then earns the cash return of zero.
+        for day in sessions:
+            gross = stop_turnover = 0.0
+            closing: dict[int, float] = {}
+            for sid, weight in list(result.remaining_weights.items()):
+                if sid not in entry_prices:
+                    continue
+                close = prices_by_day.get((sid, day))
+                if close is None:
+                    missing[sid] += 1
+                    if missing[sid] >= self.config.delisting_missing_sessions:
+                        gross += weight * self.config.delisting_penalty_return
+                        result.delisted_count += 1
+                    else:
+                        closing[sid] = weight
+                    continue
+                missing[sid] = 0
+                marked = weight * close / previous[sid]
+                gross += marked - weight
+                previous[sid] = close
+                if (
+                    stop_loss_pct is not None
+                    and stop_loss_pct > 0
+                    and close / entry_prices[sid] <= 1.0 - stop_loss_pct
+                ):
+                    stop_turnover += marked
+                else:
+                    closing[sid] = marked
+            nav = 1.0 + gross
+            result.returns[day] = gross
+            result.stop_turnover[day] = stop_turnover / nav if nav > 0 else 0.0
+            nav -= stop_turnover * self.config.cost_bps_per_side / 10_000.0
+            result.remaining_weights = (
+                {sid: value / nav for sid, value in closing.items()} if nav > 0 else {}
+            )
+        return result
 
     def _compute_equal_weight_returns(
         self,
@@ -611,71 +728,58 @@ class LaneBBacktester:
         end: datetime,
         stop_loss_pct: float | None = None,
     ) -> dict[datetime, float]:
-        """Compute daily equal-weight returns for the given holdings.
-
-        For each day in [start, end), the return is the average of
-        (1/N) * sum(close[t]/close[t-1] - 1) across holdings with valid data.
-
-        If ``stop_loss_pct`` is set (BL-505d), an individual holding is exited
-        (forced to 0 return) once its cumulative return from entry drops
-        below -stop_loss_pct.
-        """
+        """Gross returns in [start, end) using each holding's last pre-start close."""
         if self._prices is None or not simfin_ids:
             return {}
-        pr = (
-            self._prices
-            if "date" in self._prices.columns
-            else self._prices.rename({"Date": "date"})
-        )
-        pr = pr.filter(
-            pl.col("SimFinId").is_in(simfin_ids)
-            & (pl.col("date") >= start)
-            & (pl.col("date") < end)
-        )
-        if pr.height == 0:
-            return {}
-        # Per (date), average return across holdings with valid shift
-        pr = pr.sort(["SimFinId", "date"])
-        pr = pr.with_columns(
-            (pl.col("Close") / pl.col("Close").shift(1).over("SimFinId") - 1.0).alias(
-                "daily_return"
-            )
-        )
-        # Drop rows with NaN daily_return (first bar per SimFinId)
-        pr = pr.filter(pl.col("daily_return").is_not_null() & pl.col("daily_return").is_not_nan())
-        if pr.height == 0:
-            return {}
+        pr = self._normalize_prices(self._prices).filter(pl.col("date") < end)
+        quotes = self._valid_quotes(pr)
+        sessions = pr.filter(pl.col("date") >= start)["date"].unique().sort().to_list()
+        weights = dict.fromkeys(simfin_ids, 1.0 / len(set(simfin_ids)))
+        return self._holding_period(quotes, weights, sessions, None, stop_loss_pct).returns
 
-        # If stop_loss is configured, exit holdings that breach the threshold.
-        # Track per-SimFinId cumulative return from entry (first day in window).
-        if stop_loss_pct is not None and stop_loss_pct > 0:
-            # Compute cumulative return per SimFinId from first day in window
-            # If cumulative <= -stop_loss, set daily_return to 0 for subsequent days
-            pr = pr.with_columns(
-                (pl.col("Close") / pl.col("Close").first().over("SimFinId") - 1.0).alias(
-                    "cum_return"
-                )
-            )
-            # Mark days where cumulative return breaches stop loss
-            pr = pr.with_columns((pl.col("cum_return") <= -stop_loss_pct).alias("stop_breached"))
-            # Per SimFinId, propagate stop_breached forward (once breached, stays out)
-            pr = pr.with_columns(
-                pl.col("stop_breached").cum_max().over("SimFinId").alias("stop_active")
-            )
-            # Where stop_active is True, daily_return = 0 (position is flat)
-            pr = pr.with_columns(
-                pl.when(pl.col("stop_active"))
-                .then(0.0)
-                .otherwise(pl.col("daily_return"))
-                .alias("daily_return")
-            )
+    def _compute_benchmark_returns(
+        self, quotes: pl.DataFrame, sessions: list[datetime]
+    ) -> dict[datetime, float]:
+        if self.config.benchmark_simfin_id is None or not sessions:
+            return {}
+        benchmark = quotes.filter(pl.col("SimFinId") == self.config.benchmark_simfin_id)
+        # No stops, costs or synthetic delisting adjustment for a benchmark.
+        returns = benchmark.with_columns(
+            (pl.col("_close") / pl.col("_close").shift(1) - 1.0).alias("return")
+        ).filter((pl.col("date") >= sessions[0]) & pl.col("return").is_not_null())
+        return dict(returns.select("date", "return").iter_rows())
 
-        # Average daily return across holdings per date
-        avg = pr.group_by("date").agg(pl.col("daily_return").mean().alias("portfolio_return"))
-        result: dict[datetime, float] = {}
-        for row in avg.to_dicts():
-            result[row["date"]] = float(row["portfolio_return"])
-        return result
+    def _compute_ic(
+        self,
+        scored: pl.DataFrame,
+        quotes: pl.DataFrame,
+        entry_quotes: pl.DataFrame,
+        end_session: datetime,
+    ) -> float | None:
+        # Use executable, eligible names before the strategy threshold and top-N.
+        # Use observed endpoint returns; missing quotes are unobserved labels.
+        eligible = (
+            scored.select("SimFinId", "composite_score")
+            .join(
+                entry_quotes.select("SimFinId", pl.col("_close").alias("entry_close")),
+                on="SimFinId",
+            )
+            .filter(pl.col("composite_score").is_finite())
+        )
+        if eligible.height < 2:
+            return None
+        closes = quotes.filter(pl.col("date") == end_session).select("SimFinId", "_close")
+        pairs = (
+            eligible.join(closes, on="SimFinId")
+            .with_columns((pl.col("_close") / pl.col("entry_close") - 1.0).alias("forward_return"))
+            .filter(pl.col("forward_return").is_finite())
+        )
+        ic: float | None = pairs.select(
+            pl.corr(
+                pl.col("composite_score").rank("average"), pl.col("forward_return").rank("average")
+            )
+        ).item()
+        return ic if ic is not None and isfinite(ic) else None
 
 
 __all__: list[str] = ["LaneBBacktestConfig", "LaneBBacktestResult", "LaneBBacktester"]
