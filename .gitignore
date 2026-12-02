@@ -128,6 +128,7 @@ data/simfin/
 data/lane-b/
 # G5 crypto perpetual fuel (Binance Vision): downloaded, never committed.
 data/crypto_perp_v1/
+data/crypto_perp_v2/
 
 # Pinned datasets (track for reproducibility — see data/pinned/*provenance.json)
 !data/pinned/

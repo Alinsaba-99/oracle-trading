@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import zipfile
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
@@ -31,9 +32,11 @@ from analytics.research.crypto_dataset import (
     FUNDING_SCHEMA,
     HOLDOUT_START,
     KLINE_SCHEMA,
+    DatasetError,
     DatasetIntegrityError,
     HoldoutAccessError,
     build_pin,
+    build_v2_dataset,
     funding_asof,
     funding_charged,
     funding_url,
@@ -133,23 +136,47 @@ def test_sealed_partition_exists_but_the_loader_never_opens_it(
     synced: tuple[Path, Path, dict[str, object]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, pin_path, pin = synced
-    assert pin["holdout"]["files"], "with no sealed bytes the guard would prove nothing"
+    holdout = pin["holdout"]
+    assert isinstance(holdout, dict) and holdout["files"]
     opened: list[str] = []
-    original = Path.read_bytes
+    original = os.open
 
-    def record(self: Path) -> bytes:
-        opened.append(self.as_posix())
-        return original(self)
+    def record(path: str, *args: int, dir_fd: int | None = None) -> int:
+        opened.append(str(path))
+        return original(path, *args, dir_fd=dir_fd)
 
-    monkeypatch.setattr(Path, "read_bytes", record)
+    monkeypatch.setattr(os, "open", record)
     panel = load_discovery_panel(root=root, pin_path=pin_path)
 
     assert opened, "the loader must have opened something"
     assert [path for path in opened if "holdout" in path] == []
     assert panel.bars.height
-    assert panel.bars["ts"].max() < HOLDOUT_START
-    assert panel.funding["ts"].max() < HOLDOUT_START
-    assert panel.discovery_digest == pin["discovery"]["digest"]
+    for frame in (panel.bars, panel.funding):
+        last = frame["ts"].max()
+        assert isinstance(last, datetime) and last < HOLDOUT_START
+    discovery = pin["discovery"]
+    assert isinstance(discovery, dict) and panel.discovery_digest == discovery["digest"]
+
+
+def test_v2_build_pins_missing_months_and_refuses_rebuild(tmp_path: Path) -> None:
+    root = tmp_path / "v2"
+    pin_path = tmp_path / "v2.pin.json"
+    pin = build_v2_dataset(
+        root=root,
+        pin_path=pin_path,
+        symbols=(BAR, "GONEUSDT"),
+        start=JUNE,
+        now=datetime(2025, 9, 1, tzinfo=UTC),
+        fetch=_fetch_for({BAR: (JUNE, JULY)}),
+        workers=2,
+    )
+    assert pin["missing_symbols"] == ["GONEUSDT"]
+    gaps = pin["gaps"]
+    assert isinstance(gaps, list) and "GONEUSDT:klines:1h:2025-08" in gaps
+    panel = load_discovery_panel(root=root, pin_path=pin_path)
+    assert panel.dataset == "crypto-perp-v2" and panel.symbols() == (BAR,)
+    with pytest.raises(DatasetError, match="requires fresh"):
+        build_v2_dataset(root=root, pin_path=pin_path)
 
 
 def test_discovery_block_of_the_pin_names_no_sealed_file(
@@ -175,6 +202,23 @@ def test_pin_naming_a_sealed_file_is_refused_before_any_read(
 
     with pytest.raises(HoldoutAccessError, match="sealed"):
         load_discovery_panel(root=root, pin_path=forged)
+
+
+@pytest.mark.parametrize("hardlink", [False, True])
+def test_discovery_alias_to_seal_is_refused(
+    synced: tuple[Path, Path, dict[str, object]], hardlink: bool
+) -> None:
+    root, pin_path, _ = synced
+    discovery = root / "klines_1h/BTCUSDT.discovery.parquet"
+    sealed = root / "klines_1h/BTCUSDT.holdout.parquet"
+    assert sealed.exists()
+    discovery.unlink()
+    if hardlink:
+        discovery.hardlink_to(sealed)
+    else:
+        discovery.symlink_to(sealed)
+    with pytest.raises(DatasetIntegrityError):
+        load_discovery_panel(root=root, pin_path=pin_path)
 
 
 def test_pin_with_a_moved_boundary_is_refused(
@@ -251,7 +295,8 @@ def test_partition_splits_exactly_on_the_sealed_boundary() -> None:
 
     assert visible.height == 1
     assert sealed.height == 2
-    assert visible["ts"].max() < HOLDOUT_START
+    last = visible["ts"].max()
+    assert isinstance(last, datetime) and last < HOLDOUT_START
     assert sealed["ts"].min() == HOLDOUT_START
 
 
@@ -320,7 +365,8 @@ def test_resample_drops_the_partial_bucket() -> None:
 
     assert four.height == 2
     assert four["ts"].to_list() == [bars["ts"][0], bars["ts"][4]]
-    assert four["ts"].max() < bars["ts"].max()
+    last, source_last = four["ts"].max(), bars["ts"].max()
+    assert isinstance(last, datetime) and isinstance(source_last, datetime) and last < source_last
 
 
 def test_resample_cannot_see_the_future_of_its_own_bucket() -> None:

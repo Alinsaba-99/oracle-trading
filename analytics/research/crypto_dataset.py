@@ -8,12 +8,11 @@ files:
 * ``SEALED_HOLDOUT`` -- ``[2025-07-01T00:00:00Z, last complete month)``: written
   once, hashed once, and never read here.
 
-The boundary is enforced three times, because one guard is a hope:
-:func:`sync_dataset` partitions each series into a ``*.discovery.parquet`` and a
-``*.holdout.parquet`` file; :func:`load_discovery_panel` opens only the discovery
-paths named by the pin and refuses any path that mentions ``holdout``; and the
-frame it returns is hard-truncated at the boundary, raising instead of quietly
-dropping a row that crossed it.
+The builder partitions each series into a ``*.discovery.parquet`` and a
+``*.holdout.parquet`` file. :func:`load_discovery_panel` accepts only canonical
+paths for discovery series, opens them without following links, and rejects any
+row at or beyond the boundary. :func:`build_v2_dataset` records metadata while
+writing the partitions without reopening either partition.
 
 Causality of the funding leg is equally explicit.  A settlement is a *payment*
 at a known instant, so :func:`funding_asof` returns the settlements with
@@ -22,11 +21,10 @@ to the position that was held when it landed.  No forward-filled funding series
 exists in this module: hourly funding z-scores computed from a filled grid are
 the lookahead artefact this file exists to make impossible.
 
-Survivorship bias is not removable here -- the universe was chosen in 2026 from
-assets that are liquid in 2026.  It is therefore *declared*, in the pin, as
-``TOP_LIQUID_LISTING_AWARE_BASKET``: every symbol enters only at its observed
-first bar station and leaves only when its own data ends, and no bar is ever
-forward-filled across a listing boundary.
+Both requested universes are curated. V2 includes historical delisted and
+migrated candidates and records archive gaps. Coverage and observed listing
+bounds depend on the archive. The v2 basket still has selection and
+survivorship bias and does not represent the complete historical exchange.
 """
 
 from __future__ import annotations
@@ -34,6 +32,10 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
+import re
+import stat
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -45,10 +47,14 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Final, cast
 
+import numpy as np
+import numpy.typing as npt
 import polars as pl
 
 DATA_ROOT: Final[Path] = Path("data/crypto_perp_v1")
 PIN_PATH: Final[Path] = Path("docs/research/pins/crypto-perp-v1.pin.json")
+V2_DATA_ROOT: Final[Path] = Path("data/crypto_perp_v2")
+V2_PIN_PATH: Final[Path] = Path("docs/research/pins/crypto-perp-v2.pin.json")
 BASE_URL: Final[str] = "https://data.binance.vision/data/futures/um/monthly"
 
 #: First synced bar (inclusive) and the sealed boundary (exclusive).
@@ -76,7 +82,50 @@ SYMBOLS: Final[tuple[str, ...]] = (
     "SUIUSDT",
 )
 
+V2_ADDITIONAL_LIQUID: Final[tuple[str, ...]] = (
+    "BCHUSDT",
+    "ETCUSDT",
+    "FILUSDT",
+    "AAVEUSDT",
+    "UNIUSDT",
+    "INJUSDT",
+    "APTUSDT",
+    "TIAUSDT",
+    "SEIUSDT",
+    "TRXUSDT",
+    "XLMUSDT",
+    "HBARUSDT",
+    "VETUSDT",
+    "ALGOUSDT",
+    "SANDUSDT",
+    "MANAUSDT",
+    "AXSUSDT",
+    "CRVUSDT",
+    "LDOUSDT",
+    "RUNEUSDT",
+    "SNXUSDT",
+    "DYDXUSDT",
+    "GRTUSDT",
+    "ICPUSDT",
+)
+V2_HISTORICAL: Final[tuple[str, ...]] = (
+    "FTMUSDT",
+    "MATICUSDT",
+    "WAVESUSDT",
+    "EOSUSDT",
+    "OMGUSDT",
+    "RNDRUSDT",
+    "OCEANUSDT",
+    "AGIXUSDT",
+    "KLAYUSDT",
+    "LUNA2USDT",
+)
+V2_SYMBOLS: Final[tuple[str, ...]] = SYMBOLS + V2_ADDITIONAL_LIQUID + V2_HISTORICAL
+V2_START: Final[date] = date(2022, 1, 1)
 SURVIVORSHIP_STATUS: Final[str] = "TOP_LIQUID_LISTING_AWARE_BASKET"
+V2_SURVIVORSHIP_STATUS: Final[str] = "CURATED_LISTING_AWARE_BASKET_WITH_HISTORICAL_CANDIDATES"
+_SYMBOL_RE: Final = re.compile(r"[A-Z0-9]+USDT")
+_DISCOVERY_PATH_RE: Final = re.compile(r"(klines_1h|funding)/([A-Z0-9]+USDT)\.discovery\.parquet")
 
 KLINE_COLUMNS: Final[tuple[str, ...]] = (
     "ts",
@@ -138,6 +187,7 @@ class CryptoPanel:
     listings: Mapping[str, datetime]
     discovery_digest: str
     pin_path: Path
+    dataset: str = "crypto-perp-v1"
 
     def symbols(self) -> tuple[str, ...]:
         return tuple(sorted(self.listings))
@@ -164,7 +214,9 @@ def month_range(start: date, end: date) -> list[date]:
 
 def last_complete_month(now: datetime) -> date:
     """First day of the last month that is closed in UTC at ``now``."""
-    first_of_this_month = now.date().replace(day=1)
+    if now.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    first_of_this_month = now.astimezone(UTC).date().replace(day=1)
     return _month(first_of_this_month - timedelta(days=1))
 
 
@@ -411,6 +463,10 @@ def sync_dataset(
     Nothing here interprets the holdout frame: it is written straight from the
     downloaded month slices, and only :func:`build_pin` ever hashes those bytes.
     """
+    if root.resolve().is_relative_to(V2_DATA_ROOT.resolve()) or any(
+        root.glob("*/*.holdout.parquet")
+    ):
+        raise HoldoutAccessError("legacy sync cannot overwrite sealed partitions")
     end = last_complete_month(now or datetime.now(UTC))
     months = month_range(start, end)
     wanted = list(symbols)
@@ -484,9 +540,14 @@ def _iso(value: object) -> str | None:
 
 def _file_entry(path: Path, *, root: Path) -> dict[str, object]:
     payload = path.read_bytes()
-    frame = pl.read_parquet(io.BytesIO(payload))
+    return _series_entry(
+        path.relative_to(root).as_posix(), pl.read_parquet(io.BytesIO(payload)), payload
+    )
+
+
+def _series_entry(relative: str, frame: pl.DataFrame, payload: bytes) -> dict[str, object]:
     return {
-        "path": path.relative_to(root).as_posix(),
+        "path": relative,
         "rows": frame.height,
         "sha256": hashlib.sha256(payload).hexdigest(),
         "start_utc": _iso(frame["ts"].min()),
@@ -510,6 +571,8 @@ def build_pin(
     opaque blob: the row count and range below are metadata copied for the audit
     trail, never a research statistic.
     """
+    if root.resolve().is_relative_to(V2_DATA_ROOT.resolve()) or pin_path.exists():
+        raise HoldoutAccessError("legacy pinning cannot open an already committed partition")
     manifest_file = root / "manifest.json"
     if not manifest_file.is_file():
         raise DatasetIntegrityError(f"missing manifest: run sync_dataset first ({manifest_file})")
@@ -598,6 +661,209 @@ def build_pin(
     return pin
 
 
+def _delisting_evidence(
+    bars: pl.DataFrame,
+    funding: pl.DataFrame,
+    *,
+    months: Sequence[date],
+    gaps: set[str],
+    symbol: str,
+) -> dict[str, object]:
+    bar_value: object = bars["ts"].max()
+    funding_value: object = funding["ts"].max()
+    last_bar = bar_value if isinstance(bar_value, datetime) else None
+    last_funding = funding_value if isinstance(funding_value, datetime) else None
+    stamps = [stamp for stamp in (last_bar, last_funding) if stamp is not None]
+    latest: datetime | None = max(stamps) if stamps else None
+    tail = [month for month in months if latest is not None and month > _month(latest.date())]
+    absent = [_stamp(month) for month in tail if f"{symbol}:klines:1h:{_stamp(month)}" in gaps]
+    flag: bool | None = None
+    if latest is not None and latest >= HOLDOUT_START:
+        flag, reason, uncertainty = False, "activity_at_or_after_boundary", "observed_activity"
+    elif last_bar is not None and len(tail) >= 2 and len(absent) == len(tail):
+        flag, reason, uncertainty = True, "observed_end_with_trailing_kline_404s", "provisional"
+    else:
+        reason, uncertainty = "insufficient_archive_evidence", "unresolved"
+    return {
+        "delisted_before_holdout": flag,
+        "delisting_evidence": {
+            "reason": reason,
+            "uncertainty": uncertainty,
+            "last_kline_utc": _iso(last_bar),
+            "last_funding_utc": _iso(last_funding),
+            "later_complete_months_requested": len(tail),
+            "later_kline_404_months": absent,
+        },
+    }
+
+
+def _v2_series(
+    items: Sequence[MonthFetch], *, symbol: str, start: date, stop: date
+) -> dict[str, pl.DataFrame]:
+    series = {
+        "klines_1h": _concat(
+            [item.bars for item in items if item.bars is not None],
+            schema=KLINE_SCHEMA,
+            label=f"{symbol}:klines",
+        ),
+        "funding": _concat(
+            [item.settlements for item in items if item.settlements is not None],
+            schema=FUNDING_SCHEMA,
+            label=f"{symbol}:funding",
+        ),
+    }
+    low = datetime.combine(start, datetime.min.time(), tzinfo=UTC)
+    high = datetime.combine(stop, datetime.min.time(), tzinfo=UTC)
+    for name, frame in series.items():
+        outside = frame.filter(
+            pl.col("ts").is_null() | (pl.col("ts") < low) | (pl.col("ts") >= high)
+        ).height
+        if outside:
+            raise DatasetIntegrityError(f"{symbol}:{name}: timestamp outside requested UTC months")
+    return series
+
+
+def _write_v2_partition(frame: pl.DataFrame, *, root: Path, relative: str) -> dict[str, object]:
+    if not frame.height:
+        return {"path": None, "rows": 0, "sha256": None, "start_utc": None, "end_utc": None}
+    buffer = io.BytesIO()
+    frame.write_parquet(buffer, compression="zstd", statistics=True)
+    payload = buffer.getvalue()
+    with (root / relative).open("xb") as handle:
+        handle.write(payload)
+    return _series_entry(relative, frame, payload)
+
+
+def _publish_new_pin(pin_path: Path, pin: Mapping[str, object]) -> None:
+    pin_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=pin_path.parent, encoding="utf-8") as handle:
+        handle.write(json.dumps(pin, indent=2, sort_keys=True) + "\n")
+        handle.flush()
+        os.link(handle.name, pin_path)
+
+
+def build_v2_dataset(
+    *,
+    root: Path = V2_DATA_ROOT,
+    pin_path: Path = V2_PIN_PATH,
+    symbols: Sequence[str] = V2_SYMBOLS,
+    start: date = V2_START,
+    now: datetime | None = None,
+    fetch: FetchFn = http_fetch,
+    workers: int = 6,
+) -> dict[str, object]:
+    """Build v2 monthly Vision partitions and pin; failed runs leave no pin."""
+    root, pin_path = root.resolve(), pin_path.resolve()
+    if root.is_relative_to(DATA_ROOT.resolve()) or pin_path.is_relative_to(DATA_ROOT.resolve()):
+        raise DatasetError("v2 output paths cannot target the v1 dataset")
+    if root.exists() or pin_path.exists():
+        raise DatasetError("v2 requires fresh dataset and pin paths")
+    wanted = tuple(symbols)
+    if (
+        not wanted
+        or len(set(wanted)) != len(wanted)
+        or any(not _SYMBOL_RE.fullmatch(s) for s in wanted)
+    ):
+        raise ValueError("expected unique USDT-M contract symbols")
+    if workers < 1:
+        raise ValueError("workers must be positive")
+    as_of = now or datetime.now(UTC)
+    if as_of.utcoffset() is None:
+        raise ValueError("now must be timezone-aware")
+    as_of = as_of.astimezone(UTC)
+    end = last_complete_month(as_of)
+    if start.day != 1 or start < DISCOVERY_START.date() or start > end:
+        raise ValueError("start must be a complete month from January 2022 onward")
+    months = month_range(start, end)
+    stop = (end.replace(day=28) + timedelta(days=4)).replace(day=1)
+    by_symbol: dict[str, list[MonthFetch]] = {symbol: [] for symbol in wanted}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [
+            pool.submit(_download_month, symbol, month, fetch=fetch)
+            for symbol in wanted
+            for month in months
+        ]
+        for future in as_completed(futures):
+            item = future.result()
+            by_symbol[item.symbol].append(item)
+    for items in by_symbol.values():
+        items.sort(key=lambda item: item.month)
+
+    gaps = {gap for items in by_symbol.values() for item in items for gap in item.gaps}
+    files: dict[str, list[dict[str, object]]] = {"discovery": [], "holdout": []}
+    coverage: list[dict[str, object]] = []
+    missing: list[str] = []
+    root.parent.mkdir(parents=True, exist_ok=True)
+    root.mkdir()
+    for directory in ("klines_1h", "funding"):
+        (root / directory).mkdir()
+    for symbol, items in by_symbol.items():
+        series = _v2_series(items, symbol=symbol, start=start, stop=stop)
+        if not series["klines_1h"].height:
+            missing.append(symbol)
+        metadata: dict[str, dict[str, dict[str, object]]] = {}
+        for name, frame in series.items():
+            metadata[name] = {}
+            visible, sealed = partition_frame(frame, label=f"{symbol}:{name}")
+            for partition, subset in (("discovery", visible), ("holdout", sealed)):
+                relative = f"{name}/{symbol}.{partition}.parquet"
+                entry = _write_v2_partition(subset, root=root, relative=relative)
+                metadata[name][partition] = entry
+                if subset.height:
+                    files[partition].append(entry)
+        first_bar = metadata["klines_1h"]["discovery"]["start_utc"]
+        coverage.append(
+            {
+                "symbol": symbol,
+                "listing_utc": first_bar,
+                "first_bar_utc": first_bar,
+                "first_funding_utc": (metadata["funding"]["discovery"]["start_utc"] or first_bar),
+                "series": metadata,
+                **_delisting_evidence(
+                    series["klines_1h"], series["funding"], months=months, gaps=gaps, symbol=symbol
+                ),
+            }
+        )
+    if not any(record["first_bar_utc"] is not None for record in coverage):
+        raise DatasetIntegrityError("no discovery klines to pin")
+    for entries in files.values():
+        entries.sort(key=lambda entry: str(entry["path"]))
+    pin: dict[str, object] = {
+        "dataset": "crypto-perp-v2",
+        "source": BASE_URL,
+        "created_utc": as_of.astimezone(UTC).isoformat(timespec="seconds"),
+        "partition": {
+            "discovery_start": DISCOVERY_START.isoformat(),
+            "holdout_start": HOLDOUT_START.isoformat(),
+        },
+        "survivorship_bias_status": V2_SURVIVORSHIP_STATUS,
+        "scope": {
+            "interval": "1h",
+            "archives": ["klines", "fundingRate"],
+            "first_month": _stamp(start),
+            "last_month": _stamp(end),
+            "requested_symbols": list(wanted),
+            "v1_symbols": [s for s in wanted if s in SYMBOLS],
+            "additional_liquid_candidates": [s for s in wanted if s in V2_ADDITIONAL_LIQUID],
+            "historical_delisted_or_migrated_candidates": [s for s in wanted if s in V2_HISTORICAL],
+            "limitations": (
+                "Curated selection with residual survivorship bias. Tickers are not joined across "
+                "migrations. Provisional delisting requires at least two later closed months of "
+                "kline 404s. Archive gaps can mimic delisting; unresolved means evidence "
+                "is insufficient."
+            ),
+        },
+        "gaps": sorted(gaps),
+        "missing_symbols": missing,
+        "coverage": coverage,
+        "symbols": [record for record in coverage if record["first_bar_utc"] is not None],
+        "disclosure": "Holdout files are excluded from the discovery loader.",
+        **{name: {"files": entries, "digest": _digest(entries)} for name, entries in files.items()},
+    }
+    _publish_new_pin(pin_path, pin)
+    return pin
+
+
 def _mapping(value: object, *, where: str) -> Mapping[str, object]:
     if not isinstance(value, dict):
         raise DatasetIntegrityError(f"{where}: expected a JSON object, got {type(value).__name__}")
@@ -644,6 +910,51 @@ def _listing_floors(
     return listings, bars, funding
 
 
+def _open_discovery_relative(root: Path, relative: str) -> bytes:
+    """Open one canonical discovery path without following a symlink component."""
+    if "\\\\" in relative:
+        raise DatasetIntegrityError(f"non-canonical discovery path: {relative!r}")
+    parts = relative.split("/")
+    if not _DISCOVERY_PATH_RE.fullmatch(relative) or any(part in ("", ".", "..") for part in parts):
+        raise DatasetIntegrityError(f"non-canonical discovery path: {relative!r}")
+    directory_fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for component in (*Path(root).absolute().parts[1:], parts[0]):
+            next_fd = os.open(
+                component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory_fd
+            )
+            os.close(directory_fd)
+            directory_fd = next_fd
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        metadata = os.stat(parts[1], dir_fd=directory_fd, follow_symlinks=False)
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            raise DatasetIntegrityError(
+                f"discovery path must be a regular, unlinked file: {relative}"
+            )
+        file_fd = os.open(parts[1], flags, dir_fd=directory_fd)
+        try:
+            opened = os.fstat(file_fd)
+            if (opened.st_dev, opened.st_ino, opened.st_nlink) != (
+                metadata.st_dev,
+                metadata.st_ino,
+                1,
+            ):
+                raise DatasetIntegrityError(f"discovery path changed while opening: {relative}")
+            payload = Path(f"/proc/self/fd/{file_fd}").read_bytes()
+            os.close(file_fd)
+            file_fd = -1
+            return payload
+        finally:
+            if file_fd >= 0:
+                os.close(file_fd)
+    except OSError as exc:
+        raise DatasetIntegrityError(
+            f"cannot safely open discovery file {relative!r}: {exc}"
+        ) from exc
+    finally:
+        os.close(directory_fd)
+
+
 def load_discovery_panel(
     *,
     root: Path = DATA_ROOT,
@@ -684,10 +995,12 @@ def load_discovery_panel(
             raise HoldoutAccessError(
                 f"pin names a sealed file in the discovery partition: {relative}"
             )
+        if not _DISCOVERY_PATH_RE.fullmatch(relative) or "\\\\" in relative:
+            raise DatasetIntegrityError(f"non-canonical discovery path: {relative!r}")
         symbol = Path(relative).name.split(".")[0]
         if wanted is not None and symbol not in wanted:
             continue
-        payload = (root / relative).read_bytes()
+        payload = _open_discovery_relative(root, relative)
         digest = _text(record.get("sha256"), where="files[].sha256")
         if verify_hash and hashlib.sha256(payload).hexdigest() != digest:
             raise DatasetIntegrityError(f"{relative}: bytes do not match the pinned digest")
@@ -726,7 +1039,63 @@ def load_discovery_panel(
             _mapping(pin.get("discovery"), where="pin.discovery").get("digest"), where="digest"
         ),
         pin_path=pin_path,
+        dataset=_text(pin.get("dataset"), where="pin.dataset"),
     )
+
+
+def pit_eligibility(
+    close: npt.ArrayLike,
+    quote_volume: npt.ArrayLike,
+    *,
+    bar_hours: int,
+    min_history_bars: int,
+    top_k: int,
+    stale_bars: int,
+) -> tuple[npt.NDArray[np.bool_], npt.NDArray[np.bool_]]:
+    """Rank eligible contracts at the close of row t for the position at t+1.
+
+    Inputs share a regular bar grid and a fixed symbol-column order. The trailing
+    720h window ends at t-1 and requires every close and quote volume. History
+    also ends at t-1; a current quote is required to trade. Ties favor earlier columns.
+    Staleness starts at stale_bars elapsed grid rows after the last valid close.
+    A symbol with no observed close yet is ineligible and has no stale price.
+    """
+    if bar_hours <= 0 or 720 % bar_hours or min(min_history_bars, top_k, stale_bars) < 1:
+        raise ValueError("bar_hours must divide 720 and all thresholds must be positive")
+    prices = np.asarray(close, dtype=np.float64)
+    volumes = np.asarray(quote_volume, dtype=np.float64)
+    if prices.ndim != 2 or prices.shape != volumes.shape:
+        raise ValueError("close and quote_volume must have the same (bars, symbols) shape")
+
+    eligible = np.zeros(prices.shape, dtype=np.bool_)
+    stale = np.zeros_like(eligible)
+    rows, columns = prices.shape
+    if not rows or not columns:
+        return eligible, stale
+
+    row = np.arange(rows)[:, None]
+    valid_close = np.isfinite(prices) & (prices > 0)
+    last_close = np.maximum.accumulate(np.where(valid_close, row, -1), axis=0)
+    stale = (last_close >= 0) & (row - last_close >= stale_bars)
+
+    window = 720 // bar_hours
+    if rows > window:
+        valid = valid_close & np.isfinite(volumes) & (volumes >= 0)
+        volume_streak = row - np.maximum.accumulate(np.where(valid, -1, row), axis=0)
+        close_streak = row - np.maximum.accumulate(np.where(valid_close, -1, row), axis=0)
+        ready = (
+            (volume_streak[window - 1 : -1] >= window)
+            & (close_streak[window - 1 : -1] >= min_history_bars)
+            & valid_close[window:]
+        )
+        cumulative = np.vstack(
+            (np.zeros((1, columns)), np.cumsum(np.where(valid, volumes, 0), axis=0))
+        )
+        trailing_volume = cumulative[window:rows] - cumulative[: rows - window]
+        rank = np.argsort(np.where(ready, -trailing_volume, np.inf), axis=1, kind="stable")
+        top = rank[:, :top_k]
+        np.put_along_axis(eligible[window:], top, np.take_along_axis(ready, top, axis=1), axis=1)
+    return eligible, stale
 
 
 def resample_klines(bars: pl.DataFrame, *, hours: int) -> pl.DataFrame:
@@ -792,15 +1161,24 @@ __all__ = [
     "KLINE_SCHEMA",
     "PIN_PATH",
     "SYMBOLS",
+    "V2_ADDITIONAL_LIQUID",
+    "V2_DATA_ROOT",
+    "V2_HISTORICAL",
+    "V2_PIN_PATH",
+    "V2_START",
+    "V2_SURVIVORSHIP_STATUS",
+    "V2_SYMBOLS",
     "CryptoPanel",
     "DatasetError",
     "DatasetIntegrityError",
     "HoldoutAccessError",
     "build_pin",
+    "build_v2_dataset",
     "funding_asof",
     "funding_charged",
     "load_discovery_panel",
     "load_pin",
+    "pit_eligibility",
     "resample_klines",
     "sync_dataset",
 ]

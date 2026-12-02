@@ -59,6 +59,7 @@ class Features:
     listed: Matrix
     bar_hours: int
     funding_alignment: FundingAlignment
+    eligible: Matrix | None = None
 
     @property
     def returns(self) -> Matrix:
@@ -160,12 +161,26 @@ def _unit_gross(weights: Matrix, *, gross: float = 1.0) -> Matrix:
 
 
 def build_features(
-    *, bars: pl.DataFrame, funding: pl.DataFrame, listings: Mapping[str, datetime], hours: int
+    *,
+    bars: pl.DataFrame,
+    funding: pl.DataFrame,
+    listings: Mapping[str, datetime],
+    hours: int,
+    regular_grid: bool = False,
 ) -> Features:
     """Resample to the decision grid and align everything row by row."""
     grid = resample_klines(bars, hours=hours)
     symbols = tuple(sorted(listings))
     skeleton = grid.select("ts").unique().sort("ts")
+    if regular_grid and skeleton.height:
+        start, end = skeleton.row(0)[0], skeleton.row(-1)[0]
+        skeleton = pl.DataFrame(
+            {
+                "ts": pl.datetime_range(
+                    start, end, f"{hours}h", time_unit="ms", time_zone="UTC", eager=True
+                )
+            }
+        )
     stamps = skeleton["ts"].to_numpy()
     width = len(symbols)
     dimensions = (len(stamps), width)
@@ -219,7 +234,7 @@ def build_features(
         bucket_ms = ts_ms // step_ms * step_ms
         row = row_of.get(bucket_ms)
         # The funding print is independent of a missing symbol kline on the shared grid.
-        if row is not None and bucket_ms <= last:
+        if row is not None and (regular_grid or bucket_ms <= last):
             settled[row, column] += rate
             mapped += 1
 

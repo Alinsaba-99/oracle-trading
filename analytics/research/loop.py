@@ -48,6 +48,7 @@ from analytics.research.crypto_dataset import (
     CryptoPanel,
     HoldoutAccessError,
     load_discovery_panel,
+    pit_eligibility,
 )
 from analytics.research.crypto_families import FAMILIES, Features, SignalBuilder, build_features
 from analytics.research.factory.ic_screen import block_bootstrap_t
@@ -126,6 +127,17 @@ FamilyName = Literal[
 ]
 
 
+class PITUniverse(BaseModel):
+    """Eligibility for the next holding bar, evaluated after the decision close."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    min_history_bars: int = Field(default=180, ge=1)
+    top_k: int = Field(default=32, ge=4)
+    stale_bars: int = Field(default=2, ge=1)
+    liquidation_bps_per_side: float = Field(default=8.0, ge=0, le=100)
+
+
 class HypothesisSpec(BaseModel):
     """One frozen hypothesis: who pays for it, on what, and at which cost."""
 
@@ -143,6 +155,7 @@ class HypothesisSpec(BaseModel):
     target_vol: float = Field(default=0.15, gt=0.0, le=1.0)
     max_gross: float = Field(default=2.0, gt=0.0, le=2.0)
     max_net: float = Field(default=1.0, gt=0.0, le=1.0)
+    pit_universe: PITUniverse | None = None
     no_trade_band: float = Field(default=0.0, ge=0.0, le=0.5)
     cost_model_base: CostModel = Field(default_factory=CostModel)
     cost_model_2x: CostModel = Field(
@@ -297,7 +310,7 @@ def signal_matrix(
         raise ResearchLoopError(f"weights {raw.shape} do not match bars {features.close.shape}")
     if not np.isfinite(raw).all():
         raise ResearchLoopError("weights carry NaN or inf: an unobserved print is a flat book")
-    return raw
+    return raw if features.eligible is None else np.where(features.eligible, raw, 0.0)
 
 
 def perturb_after(features: Features, cut: int, *, seed: int = 7) -> Features:
@@ -332,6 +345,7 @@ def perturb_after(features: Features, cut: int, *, seed: int = 7) -> Features:
         listed=features.listed.copy(),
         bar_hours=features.bar_hours,
         funding_alignment=features.funding_alignment,
+        eligible=features.eligible,
     )
 
 
@@ -498,6 +512,11 @@ class Simulation:
     unobserved_share: float | None
     periods_per_year: float
     btc_returns: np.ndarray | None = None
+    mean_active_coins: float | None = None
+    stale_liquidations: int | None = None
+    universe_exit_liquidations: int | None = None
+    stale_liquidation_cost: float | None = None
+    universe_exit_liquidation_cost: float | None = None
 
     @property
     def corr_with_btc(self) -> float | None:
@@ -584,6 +603,11 @@ class Simulation:
             f"{prefix}_corr_with_btc": self.corr_with_btc,
             f"{prefix}_mean_net_exposure": self.mean_net_exposure,
             f"{prefix}_mean_gross_exposure": self.mean_gross_exposure,
+            f"{prefix}_mean_active_coins": self.mean_active_coins,
+            f"{prefix}_stale_liquidations": self.stale_liquidations,
+            f"{prefix}_universe_exit_liquidations": self.universe_exit_liquidations,
+            f"{prefix}_stale_liquidation_cost": self.stale_liquidation_cost,
+            f"{prefix}_universe_exit_liquidation_cost": self.universe_exit_liquidation_cost,
             **{f"{prefix}_sharpe_{year}": value for year, value in by_year.items()},
         }
 
@@ -614,6 +638,40 @@ def _held_targets(target: np.ndarray, step: int, band: float) -> np.ndarray:
     return held
 
 
+def _pit_masks(features: Features, spec: PITUniverse) -> tuple[np.ndarray, np.ndarray]:
+    return pit_eligibility(
+        features.close,
+        features.quote_volume,
+        bar_hours=features.bar_hours,
+        min_history_bars=spec.min_history_bars,
+        top_k=spec.top_k,
+        stale_bars=spec.stale_bars,
+    )
+
+
+def _pit_holdings(
+    target: np.ndarray, step: int, band: float, eligible: np.ndarray, forced: np.ndarray
+) -> np.ndarray:
+    held = np.zeros_like(target)
+    previous = np.zeros(target.shape[1])
+    for row in range(target.shape[0]):
+        previous = np.where(forced[row], 0.0, previous)
+        if row % step == 0:
+            desired = target[row]
+            update = eligible[row] & (np.abs(desired - previous) >= band)
+            previous = np.where(update, desired, previous)
+        held[row] = previous
+    return held
+
+
+def _last_mark_forward(close: np.ndarray) -> np.ndarray:
+    """Recognize a recovered print only when observed. Gaps keep the last mark."""
+    mark = pd.DataFrame(close).ffill().to_numpy()
+    forward = forward_returns(mark, 1)
+    forward[:-1] = np.where(np.isfinite(close[1:]), forward[:-1], np.nan)
+    return forward
+
+
 def simulate_crypto(
     *, features: Features, weights: np.ndarray, spec: HypothesisSpec, cost: CostModel
 ) -> Simulation:
@@ -632,7 +690,16 @@ def simulate_crypto(
     target = np.nan_to_num(np.asarray(weights, dtype=np.float64), nan=0.0)
 
     step = max(1, spec.rebalance_hours // horizon)
-    held = _held_targets(target, step, spec.no_trade_band)
+    pit = spec.pit_universe
+    eligible = stale = exiting = None
+    if pit is None:
+        held = _held_targets(target, step, spec.no_trade_band)
+    else:
+        observed_now = np.isfinite(features.close)
+        eligible, stale = _pit_masks(features, pit)
+        exiting = observed_now & ~eligible
+        held = _pit_holdings(target, step, spec.no_trade_band, eligible, stale | exiting)
+        forward = _last_mark_forward(features.close)
 
     unit = np.nansum(held * forward, axis=1)
     unit[~np.isfinite(forward).any(axis=1)] = np.nan
@@ -659,6 +726,11 @@ def simulate_crypto(
     scaled = scaled * np.nan_to_num(shrink, nan=1.0)
 
     scaled = scaled[:-1]
+    if stale is not None:
+        # No resize can execute during the grace period on a missing print.
+        missing = ~np.isfinite(features.close[:-1]) & ~stale[:-1]
+        for row in range(1, scaled.shape[0]):
+            scaled[row] = np.where(missing[row], scaled[row - 1], scaled[row])
     previous = np.vstack([np.zeros((1, scaled.shape[1])), scaled[:-1]]) if scaled.size else scaled
     turnover = np.abs(scaled - previous).sum(axis=1)
     observed = np.isfinite(forward[:-1])
@@ -667,7 +739,27 @@ def simulate_crypto(
     funding_pnl *= cost.funding_scale
     funding_pnl[~continuous] = np.nan
     gross = price_pnl + funding_pnl
-    costs = turnover * (cost.fee_bps + cost.slippage_bps) / 1e4
+    costs = turnover * cost.round_trip_bps / 1e4
+    liquidation_metrics: dict[str, float | int] = {}
+    if pit is not None and eligible is not None and stale is not None and exiting is not None:
+        liquidation_rate = (
+            max(
+                cost.round_trip_bps,
+                pit.liquidation_bps_per_side * (2.0 if cost == spec.cost_model_2x else 1.0),
+            )
+            / 1e4
+        )
+        liquidation_metrics["mean_active_coins"] = (
+            float(eligible[:-1].sum(axis=1).mean()) if eligible.shape[0] > 1 else 0.0
+        )
+        for reason, mask in (("stale", stale), ("universe_exit", exiting)):
+            liquidated = np.where(mask[:-1], np.abs(previous), 0.0)
+            liquidated_notional = liquidated.sum(axis=1)
+            costs += liquidated_notional * (liquidation_rate - cost.round_trip_bps / 1e4)
+            liquidation_metrics[f"{reason}_liquidations"] = int(np.count_nonzero(liquidated))
+            liquidation_metrics[f"{reason}_liquidation_cost"] = float(
+                liquidated_notional.sum() * liquidation_rate
+            )
     net = gross - costs
     exposure = np.abs(scaled).sum()
     seen = np.where(observed, np.abs(scaled), 0.0).sum()
@@ -686,6 +778,15 @@ def simulate_crypto(
         btc_returns=forward[:-1, features.symbols.index("BTCUSDT")]
         if "BTCUSDT" in features.symbols
         else None,
+        mean_active_coins=liquidation_metrics.get("mean_active_coins"),
+        stale_liquidations=int(liquidation_metrics["stale_liquidations"])
+        if liquidation_metrics
+        else None,
+        universe_exit_liquidations=int(liquidation_metrics["universe_exit_liquidations"])
+        if liquidation_metrics
+        else None,
+        stale_liquidation_cost=liquidation_metrics.get("stale_liquidation_cost"),
+        universe_exit_liquidation_cost=liquidation_metrics.get("universe_exit_liquidation_cost"),
     )
 
 
@@ -952,6 +1053,8 @@ def panel_ic(
     total_fwd = price_fwd.copy()
     total_fwd[:-horizon] -= paid[horizon:] - paid[:-horizon]
     sample = weights[::horizon]
+    if features.eligible is not None:
+        sample = np.where(features.eligible[::horizon], sample, np.nan)
     total = total_fwd[::horizon]
     price_sample = cross_sectional_ic(sample, price)
     price_sample = price_sample[np.isfinite(price_sample)]
@@ -986,6 +1089,7 @@ def _manifest_payload(
             "max_gross": spec.max_gross,
             "max_net": spec.max_net,
             "no_trade_band": spec.no_trade_band,
+            **({"pit_universe": spec.pit_universe.model_dump()} if spec.pit_universe else {}),
             "cost_model_base": spec.cost_model_base.model_dump(),
             "cost_model_2x": spec.cost_model_2x.model_dump(),
             "variants": [dict(variant) for variant in spec.variants],
@@ -1300,12 +1404,21 @@ def evaluate_orthogonal_ensemble(
     }
 
 
-def _features_for(panel: CryptoPanel, hours: int, cache: dict[int, Features]) -> Features:
+def _features_for(panel: CryptoPanel, spec: HypothesisSpec, cache: dict[int, Features]) -> Features:
+    hours = spec.horizon_hours
     if hours not in cache:
         cache[hours] = build_features(
-            bars=panel.bars, funding=panel.funding, listings=panel.listings, hours=hours
+            bars=panel.bars,
+            funding=panel.funding,
+            listings=panel.listings,
+            hours=hours,
+            regular_grid=spec.pit_universe is not None,
         )
-    return cache[hours]
+    features = cache[hours]
+    if spec.pit_universe is not None:
+        eligible, _ = _pit_masks(features, spec.pit_universe)
+        return replace(features, eligible=eligible)
+    return features
 
 
 CONTRACT: Final[str] = "oracle.g5.crypto.discovery-sprint.v1"
@@ -1349,6 +1462,10 @@ def run_sprint(
     """
     if bundle.ensemble is not None and ga is not None:
         raise ResearchLoopError("ensemble sprints require --no-ga")
+    if panel.dataset == "crypto-perp-v2" and any(
+        spec.pit_universe is None for spec in bundle.hypotheses
+    ):
+        raise ResearchLoopError("crypto-perp-v2 requires a frozen PIT universe per hypothesis")
     if panel.discovery_digest != dataset_digest:
         raise ResearchLoopError("the panel digest does not match the pinned dataset digest")
     if (
@@ -1423,7 +1540,7 @@ def run_sprint(
     cache: dict[int, Features] = {}
     results: list[VariantResult] = []
     for spec in bundle.hypotheses:
-        features = _features_for(panel, spec.horizon_hours, cache)
+        features = _features_for(panel, spec, cache)
         builder = (families or FAMILIES)[spec.family]
         for variant in spec.variants:
             params = {name: float(value) for name, value in variant.items()}
@@ -1706,6 +1823,13 @@ def _performance_row(*, base: Simulation | None, stress: Simulation | None) -> d
         "corr_with_btc": base.corr_with_btc if base is not None else None,
         "mean_net_exposure": base.mean_net_exposure if base is not None else None,
         "mean_gross_exposure": base.mean_gross_exposure if base is not None else None,
+        "mean_active_coins": base.mean_active_coins if base is not None else None,
+        "stale_liquidations": base.stale_liquidations if base is not None else None,
+        "universe_exit_liquidations": base.universe_exit_liquidations if base is not None else None,
+        "stale_liquidation_cost": base.stale_liquidation_cost if base is not None else None,
+        "universe_exit_liquidation_cost": base.universe_exit_liquidation_cost
+        if base is not None
+        else None,
     }
 
 
@@ -1781,7 +1905,7 @@ def _run_ga(
     )
     preregs[ga_spec.hypothesis_id] = digest
 
-    features = _features_for(panel, ga_spec.horizon_hours, cache)
+    features = _features_for(panel, ga_spec, cache)
     builder = (families or FAMILIES)[ga_spec.family]
     assert_causal(
         builder,
