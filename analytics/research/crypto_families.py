@@ -289,6 +289,69 @@ def cross_sectional_momentum(features: Features, params: Mapping[str, float]) ->
     return _unit_gross(np.where(features.listed, score, 0.0))
 
 
+def _neutralize_active(weights: Matrix, active: np.ndarray) -> Matrix:
+    """Recenter only eligible symbols, then normalize gross."""
+    selected = np.where(active, weights, 0.0)
+    count = active.sum(axis=1, keepdims=True)
+    mean = np.divide(
+        selected.sum(axis=1, keepdims=True), count, out=np.zeros_like(selected), where=count > 0
+    )
+    centered = np.where(active, selected - mean, 0.0)
+    residual = centered.sum(axis=1, keepdims=True)
+    centered = centered - np.where(active, residual / np.maximum(count, 1), 0.0)
+    return _unit_gross(centered)
+
+
+def _veto_and_neutralize(features: Features, raw: Matrix, params: Mapping[str, float]) -> Matrix:
+    high = params.get("funding_hi", 0.9)
+    low = params.get("funding_lo", 0.1)
+    if not 0.0 <= low < high <= 1.0:
+        raise ValueError("funding veto requires 0 <= funding_lo < funding_hi <= 1")
+    observed = features.listed & np.isfinite(features.close)
+    valid = observed & np.isfinite(raw)
+    score = _cross_section_zscore(np.where(valid, raw, np.nan))
+    trailing = _rolling_sum(features.funding, _bars(24, features.bar_hours))
+    rank = _row_percentile(np.where(observed, trailing, np.nan))
+    veto = ((score > 0.0) & (rank > high)) | ((score < 0.0) & (rank < low))
+    return _neutralize_active(score, valid & ~veto)
+
+
+def funding_filtered_momentum_neutral(features: Features, params: Mapping[str, float]) -> Matrix:
+    """Slow momentum, funding vetoed and dollar-neutral after the veto."""
+    lookback = _bars(params.get("lookback_hours", 720), features.bar_hours)
+    vol_window = _bars(params.get("vol_hours", 720), features.bar_hours)
+    raw = _risk_adjusted_momentum(features, lookback=lookback, vol_window=vol_window)
+    return _veto_and_neutralize(features, raw, params)
+
+
+def slow_funding_carry(features: Features, params: Mapping[str, float]) -> Matrix:
+    """Slow funding carry divided by realized volatility, strictly neutral."""
+    carry_window = _bars(params.get("carry_hours", 72), features.bar_hours)
+    vol_window = _bars(params.get("vol_hours", 720), features.bar_hours)
+    paid = _rolling_sum(features.funding, carry_window)
+    vol = _rolling_std(features.returns, vol_window) * math.sqrt(8760.0 / features.bar_hours)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        score = -np.divide(paid, vol, out=np.full_like(paid, np.nan), where=vol > 1e-9)
+    active = features.listed & np.isfinite(features.close) & np.isfinite(score)
+    return _unit_gross(_cross_section_zscore(np.where(active, score, np.nan)))
+
+
+def vol_breakout_cs(features: Features, params: Mapping[str, float]) -> Matrix:
+    """Volatility-normalized multi-week channel position with funding veto."""
+    window = _bars(params.get("lookback_hours", 336), features.bar_hours)
+    vol_window = _bars(params.get("vol_hours", 720), features.bar_hours)
+    ceiling = _rolling_max(features.high, window)
+    floor = -_rolling_max(-features.low, window)
+    width = ceiling - floor
+    relative = np.divide(
+        features.close - floor, width, out=np.full_like(width, np.nan), where=width > 0.0
+    )
+    position = np.clip(2.0 * relative - 1.0, -1.0, 1.0)
+    vol = _rolling_std(features.returns, vol_window) * math.sqrt(8760.0 / features.bar_hours)
+    score = np.divide(position, vol, out=np.full_like(position, np.nan), where=vol > 1e-9)
+    return _veto_and_neutralize(features, score, params)
+
+
 def shock_reversal(features: Features, params: Mapping[str, float]) -> Matrix:
     """H3 -- fade volume-confirmed liquidation shocks for a few hours."""
     sigma = float(params.get("shock_sigma", 3.0))
@@ -359,6 +422,9 @@ def composite(features: Features, params: Mapping[str, float]) -> Matrix:
 FAMILIES: Final[dict[str, SignalBuilder]] = {
     "funding_carry": funding_carry,
     "funding_filtered_momentum": cross_sectional_momentum,
+    "funding_filtered_momentum_neutral": funding_filtered_momentum_neutral,
+    "slow_funding_carry": slow_funding_carry,
+    "vol_breakout_cs": vol_breakout_cs,
     "shock_reversal": shock_reversal,
     "regime_ensemble": regime_ensemble,
     "bounded_ga": composite,
@@ -372,6 +438,9 @@ __all__ = [
     "composite",
     "cross_sectional_momentum",
     "funding_carry",
+    "funding_filtered_momentum_neutral",
     "regime_ensemble",
     "shock_reversal",
+    "slow_funding_carry",
+    "vol_breakout_cs",
 ]

@@ -115,7 +115,14 @@ _LOWER_SNAKE: Final[re.Pattern[str]] = re.compile(r"[a-z][a-z0-9_]{0,30}")
 
 
 FamilyName = Literal[
-    "funding_carry", "funding_filtered_momentum", "shock_reversal", "regime_ensemble", "bounded_ga"
+    "funding_carry",
+    "funding_filtered_momentum",
+    "funding_filtered_momentum_neutral",
+    "slow_funding_carry",
+    "vol_breakout_cs",
+    "shock_reversal",
+    "regime_ensemble",
+    "bounded_ga",
 ]
 
 

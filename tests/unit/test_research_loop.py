@@ -212,6 +212,57 @@ def test_momentum_lookback_is_180_bars_on_a_four_hour_grid() -> None:
     assert np.abs(weights[180]).sum() == pytest.approx(1.0)
 
 
+@pytest.fixture(scope="module")
+def slow_signal_features() -> Features:
+    panel = _panel(bars=4 * 600)
+    return build_features(bars=panel.bars, funding=panel.funding, listings=panel.listings, hours=4)
+
+
+@pytest.mark.parametrize(
+    ("family", "params"),
+    [
+        ("funding_filtered_momentum_neutral", {"lookback_hours": 720, "vol_hours": 720}),
+        ("funding_filtered_momentum_neutral", {"lookback_hours": 1080, "vol_hours": 720}),
+        ("slow_funding_carry", {"carry_hours": 72, "vol_hours": 720}),
+        ("slow_funding_carry", {"carry_hours": 168, "vol_hours": 720}),
+        ("vol_breakout_cs", {"lookback_hours": 336, "vol_hours": 720}),
+        ("vol_breakout_cs", {"lookback_hours": 720, "vol_hours": 720}),
+    ],
+)
+def test_sprint2_families_are_causal_and_strictly_dollar_neutral(
+    slow_signal_features: Features, family: FamilyName, params: Mapping[str, float]
+) -> None:
+    listed = slow_signal_features.listed.copy()
+    listed[:, 0] = False  # Ineligible even with otherwise valid prices and funding.
+    features = replace(slow_signal_features, listed=listed)
+    spec = _spec(family, params)
+    builder = FAMILIES[spec.family]
+    assert_causal(builder, features, params, cut=360)
+    weights = builder(features, params)
+    gross = np.abs(weights).sum(axis=1)
+    assert np.any(gross > 0.0)
+    np.testing.assert_allclose(gross[gross > 0.0], 1.0, atol=1e-12)
+    assert np.abs(weights.sum(axis=1)).max() < 1e-9
+    assert not weights[:, 0].any()
+
+    if family != "slow_funding_carry":
+        unvetoed = builder(features, {**params, "funding_hi": 1, "funding_lo": 0})
+        crowded = int(unvetoed[-1].argmax())
+        assert unvetoed[-1, crowded] > 0.0
+        paid = np.zeros_like(features.funding)
+        paid[-6:, crowded] = 0.01
+        vetoed = builder(replace(features, funding=paid), params)
+        assert vetoed[-1, crowded] == 0.0
+        assert np.abs(vetoed.sum(axis=1)).max() < 1e-9
+        assert np.abs(vetoed[-1]).sum() == pytest.approx(1.0)
+    else:
+        paid = np.zeros_like(features.funding)
+        paid[-42:, :2] = [0.0, 0.01]
+        paid[-42:, 2] = -0.01
+        carry = builder(replace(features, funding=paid), params)
+        assert carry[-1, 1] < 0 < carry[-1, 2]
+
+
 def test_regime_tilt_favors_carry_in_calm_tape(monkeypatch: pytest.MonkeyPatch) -> None:
     panel = _panel(bars=80)
     features = build_features(
