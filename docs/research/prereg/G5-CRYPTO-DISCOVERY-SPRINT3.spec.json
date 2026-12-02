@@ -1,0 +1,461 @@
+{
+  "sprint_id": "g5-crypto-discovery-sprint3",
+  "dataset": "crypto-perp-v2",
+  "expected_prior_alpha_trials": 21,
+  "cscv_min_variants": 4,
+  "rejected_ic_diagnostics": true,
+  "holdout_commitment_sha256": "0d99aed2a1f2a75032ac6390ceba657962677ddce1aaef98af4c29cb1ee0e951",
+  "hypotheses": [
+    {
+      "hypothesis_id": "S3-M1",
+      "family": "ts_mom_cs",
+      "economic_mechanism": "Compression of relative risk-adjusted trends may persist as capital reallocates slowly among perpetual futures.",
+      "universe_pin_sha256": "611fd60f84ba02f2706394a31ada274f36b28c6df429ec8871fdd0107fcc0e79",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.12,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.3,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 720
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S3-M2",
+      "family": "ts_mom_cs",
+      "economic_mechanism": "Compression of relative risk-adjusted trends may persist as capital reallocates slowly among perpetual futures.",
+      "universe_pin_sha256": "611fd60f84ba02f2706394a31ada274f36b28c6df429ec8871fdd0107fcc0e79",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.12,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.3,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 1080
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S3-B1",
+      "family": "vol_breakout_cs",
+      "economic_mechanism": "Relative channel location scaled by realized risk may retain information about persistent upside or downside price pressure.",
+      "universe_pin_sha256": "611fd60f84ba02f2706394a31ada274f36b28c6df429ec8871fdd0107fcc0e79",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.12,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.3,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 720,
+          "vol_hours": 720,
+          "funding_hi": 0.9,
+          "funding_lo": 0.1
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S3-B2",
+      "family": "vol_breakout_cs",
+      "economic_mechanism": "Relative channel location scaled by realized risk may retain information about persistent upside or downside price pressure.",
+      "universe_pin_sha256": "611fd60f84ba02f2706394a31ada274f36b28c6df429ec8871fdd0107fcc0e79",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.12,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.3,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 1080,
+          "vol_hours": 720,
+          "funding_hi": 0.9,
+          "funding_lo": 0.1
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S3-I1",
+      "family": "idio_mom_btc_neutral_cs",
+      "economic_mechanism": "Lagged rolling BTC beta removes the estimated common return component before ranking risk-adjusted residual momentum.",
+      "universe_pin_sha256": "611fd60f84ba02f2706394a31ada274f36b28c6df429ec8871fdd0107fcc0e79",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.12,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.3,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 720,
+          "beta_hours": 720
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S3-I2",
+      "family": "idio_mom_btc_neutral_cs",
+      "economic_mechanism": "Lagged rolling BTC beta removes the estimated common return component before ranking risk-adjusted residual momentum.",
+      "universe_pin_sha256": "611fd60f84ba02f2706394a31ada274f36b28c6df429ec8871fdd0107fcc0e79",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.12,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.3,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 1080,
+          "beta_hours": 720
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S3-C1",
+      "family": "carry_trend_filtered_cs",
+      "economic_mechanism": "Funding transfers may compensate the opposite side of crowded positioning. A trend veto limits long exposure in the weakest contracts.",
+      "universe_pin_sha256": "611fd60f84ba02f2706394a31ada274f36b28c6df429ec8871fdd0107fcc0e79",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.12,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.3,
+      "cost_model_base": {
+        "fee_bps": 2,
+        "slippage_bps": 1,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 4,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "carry_hours": 336
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S3-C2",
+      "family": "carry_trend_filtered_cs",
+      "economic_mechanism": "Funding transfers may compensate the opposite side of crowded positioning. A trend veto limits long exposure in the weakest contracts.",
+      "universe_pin_sha256": "611fd60f84ba02f2706394a31ada274f36b28c6df429ec8871fdd0107fcc0e79",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.12,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.3,
+      "cost_model_base": {
+        "fee_bps": 2,
+        "slippage_bps": 1,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 4,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "carry_hours": 504
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    }
+  ],
+  "ensemble": {
+    "ensemble_id": "S3-ENS",
+    "min_legs": 2,
+    "weighting": "equal_vol_infold",
+    "thresholds": {
+      "screen_mode": "linear_ic",
+      "icir_haircut_min": 0.05,
+      "ic_t_min": 2.5,
+      "ic_haircut_pct": 30.0,
+      "ic_block_len": 8,
+      "ic_boot": 1000,
+      "sharpe_min": 0.5,
+      "sharpe_2x_min": 0.25,
+      "max_drawdown": 0.15,
+      "positive_years_min": 3,
+      "dsr_min": 0.95,
+      "pbo_max": 0.5
+    }
+  }
+}
