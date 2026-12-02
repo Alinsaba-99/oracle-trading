@@ -67,7 +67,7 @@
     "last_valid_date": "2025-08-20"
   },
   "code_sha256": {
-    "lane_b_audit.py": "ba94c864aad698f526f0be0a45b6e13808d721955985172162bd91dabb110787",
+    "lane_b_audit.py": "70073d9125e97a44fa75328d6e681457a07e729e0580773c25ffdb48ee5016c8",
     "lane_b_backtester.py": "51e6c3816e88ee3b1a2e169f5aac355cc6d51bf5c33e297941d93186cd385c31"
   },
   "versions": {
