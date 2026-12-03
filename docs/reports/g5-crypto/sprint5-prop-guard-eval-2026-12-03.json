@@ -1,0 +1,4165 @@
+{
+  "evidence": {
+    "contract": "G5-PROP-GUARD-V1",
+    "report_date_utc": "2026-12-03",
+    "branch": "research/g5-profit-engine-v1",
+    "head": "5b35620c4f29883f09ea60c5e1adadb52c8cabe7",
+    "source_sha256": {
+      "analytics/research/loop.py": "a594a79c4be0ad546572276bf558c23e11d78c00072025284bed90d36d4a4035",
+      "analytics/research/crypto_families.py": "2b1c493882a7807f6bca093e8c6f7a905e8a55a4e1245657001a156bc6ff7088",
+      "analytics/research/crypto_dataset.py": "e0673cfd523cc6cc08475098e899f93a5f180ac351bdb9d17219881db016c69d",
+      "docs/research/prereg/G5-CRYPTO-DISCOVERY-SPRINT5.spec.json": "da0fb61d5568c6c59fc9f4b8cdd35d5f6dba7aab7929acf8ff2a9060ae48ab30",
+      "docs/research/prereg/G5-CRYPTO-DISCOVERY-SPRINT5.S5-B5.manifest.json": "d2bdd42c71df7cd429ce739c558f65c4e95ef5a0e4084f8b25382254540317a1",
+      "docs/reports/g5-crypto/sprint5-discovery-2026-12-03.json": "b57c9a3915f2bb5ebce97a1489b3b19a75edb602cce789299e7bde611fc0769a",
+      "analytics/qualification/prop_cli.py": "a787e26ca597f7f5211b3d84e3e451fb62a0ce80e982246962273f76baa5d88c",
+      "analytics/qualification/prop_evaluator.py": "97b36673799db790174657277bbc0d73c9bc022858ff81444ed240201425bd36",
+      "analytics/qualification/prop_guard.py": "d47cc11d613bb3a38d4ffe3293e59cdaaf49c9cd4fb1cd3bff6505e4309bc917",
+      "analytics/qualification/prop_profiles.py": "062d97b74d64a9fb71634ec291b7e3561c9dfc38b399fc827438d77b35669aef",
+      "analytics/qualification/prop_report.py": "ee8dacc478795144e49977713920d660b6ae62cf4f38ae5d79fdf49c4f698d81",
+      "config/qualification/prop_profiles/hyrotrader_2step_100k.json": "5402df92e55b7eb350d37e9a24fc0f4bad6f5b6135e8e116b2acc92ba6563261",
+      "config/qualification/prop_profiles/hyrotrader_2step_25k.json": "831d41bb6f988ed579fe94bea4610e40eb2b671bc9ebc25f7644bf921bfc414b",
+      "config/qualification/prop_profiles/hyrotrader_2step_50k.json": "1f77106688f920806133ccb43205be6825e6978c200cdce8ae5e59268ef7ae0e",
+      "config/qualification/prop_profiles/hyrotrader_2step_5k.json": "9845f5c0b8086211033a13c3690e8c54888bee4315ab1c64001537e0e0a5e958",
+      "config/qualification/prop_profiles/hyrotrader_2step_micro_1k_template.json": "0afd2d3ff79679686204592ae5c0cba7667813b637534b484e5813eff7071f15"
+    },
+    "manifest_sha256": "d2bdd42c71df7cd429ce739c558f65c4e95ef5a0e4084f8b25382254540317a1",
+    "registry_sha256_before": "fcc3588d3c567b1a2fad747bdccad30ee4b56b954def9a09e260b654d6ea242c",
+    "registry_sha256_after": "fcc3588d3c567b1a2fad747bdccad30ee4b56b954def9a09e260b654d6ea242c",
+    "registry_alpha_before": 41,
+    "registry_alpha_after": 41,
+    "dataset": "crypto-perp-v3",
+    "discovery_digest": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+    "dataset_pin_sha256": "9429cf5ec062d3649731295de71a9b59c1e1d0d42b31c8f41b3cba3f4449006c",
+    "discovery_files": 120,
+    "discovery_klines": 2135623,
+    "discovery_funding": 273781,
+    "first_kline_utc": "2020-10-01T00:00:00+00:00",
+    "last_kline_utc": "2025-06-30T23:00:00+00:00",
+    "holdout_start_utc": "2025-07-01T00:00:00+00:00",
+    "holdout_files_opened": 0,
+    "holdout_rows_read": 0,
+    "first_economic_day": "2020-10-31",
+    "last_economic_day": "2025-06-30",
+    "economic_days": 1704,
+    "bootstrap_indices_sha256": "47fb8295a2530372acb0235b0e4a10dd7d7d1167b87564fa05569915fb8a173f",
+    "bootstrap_n_paths": 10000,
+    "bootstrap_horizon_days": 365,
+    "bootstrap_mean_block_days": 8.0,
+    "bootstrap_seed": 42,
+    "python_version": "3.12.13",
+    "numpy_version": "2.4.6",
+    "polars_version": "1.44.2"
+  },
+  "profiles": [
+    {
+      "profile_id": "hyrotrader_2step_micro_1k_template",
+      "terms_note": "Unverified $9 micro template; update exact fees (including activation) and terms in JSON before use. Split, refund, minimum payout, leverage and duration are research assumptions.",
+      "account_size_usd": 1000.0,
+      "challenge_fee_usd": 9.0,
+      "activation_fee_usd": 0.0,
+      "fee_refunded_on_first_payout": true,
+      "payout_split": 0.8,
+      "min_payout_usd": 50.0,
+      "min_order_notional_usd": 10.0,
+      "steps": [
+        {
+          "profit_target": 0.1,
+          "daily_dd_limit": 0.05,
+          "max_dd_limit": 0.1,
+          "max_dd_mode": "static",
+          "consistency_best_day_cap": 0.4,
+          "qualifying_days_required": 4,
+          "qualifying_min_notional_pct": 0.05,
+          "qualifying_min_abs_pnl_on_notional": 0.01,
+          "max_days": 365
+        },
+        {
+          "profit_target": 0.05,
+          "daily_dd_limit": 0.05,
+          "max_dd_limit": 0.1,
+          "max_dd_mode": "static",
+          "consistency_best_day_cap": 0.4,
+          "qualifying_days_required": 4,
+          "qualifying_min_notional_pct": 0.05,
+          "qualifying_min_abs_pnl_on_notional": 0.01,
+          "max_days": 365
+        }
+      ],
+      "funded": {
+        "daily_dd_limit": 0.05,
+        "max_dd_limit": 0.1,
+        "max_dd_mode": "static",
+        "max_open_notional_mult": 2.0,
+        "max_margin_pct": 0.25,
+        "margin_leverage": 10.0,
+        "payout_cap_pct": 0.05,
+        "auto_harvest_trigger_pct": 0.0485,
+        "funded_dd_throttle_trigger": 0.04,
+        "funded_dd_throttle_scale": 0.5,
+        "funded_dd_throttle_release": 0.02
+      },
+      "guardrails": {
+        "max_single_weight": 0.06,
+        "max_single_daily_vol_contrib": 0.004,
+        "single_asset_crash_cooldown": {
+          "trailing_return_limit": -0.3,
+          "bars_4h": 42
+        },
+        "soft_daily_stop": 0.025,
+        "daily_reset_utc_hour": 0,
+        "use_1h_intrabar_worst_case": true
+      },
+      "monte_carlo": {
+        "method": "stationary_block_bootstrap",
+        "n_paths": 10000,
+        "mean_block_days": 8.0,
+        "seed": 42,
+        "haircuts": [
+          0.0,
+          0.2,
+          0.3,
+          0.4
+        ],
+        "horizon_days": 365
+      }
+    },
+    {
+      "profile_id": "hyrotrader_2step_5k",
+      "terms_note": "Editable research baseline, not verified firm terms. Fees are nominal inputs; split, refund, minimum payout, leverage and duration are research assumptions.",
+      "account_size_usd": 5000.0,
+      "challenge_fee_usd": 59.0,
+      "activation_fee_usd": 0.0,
+      "fee_refunded_on_first_payout": true,
+      "payout_split": 0.8,
+      "min_payout_usd": 50.0,
+      "min_order_notional_usd": 10.0,
+      "steps": [
+        {
+          "profit_target": 0.1,
+          "daily_dd_limit": 0.05,
+          "max_dd_limit": 0.1,
+          "max_dd_mode": "static",
+          "consistency_best_day_cap": 0.4,
+          "qualifying_days_required": 4,
+          "qualifying_min_notional_pct": 0.05,
+          "qualifying_min_abs_pnl_on_notional": 0.01,
+          "max_days": 365
+        },
+        {
+          "profit_target": 0.05,
+          "daily_dd_limit": 0.05,
+          "max_dd_limit": 0.1,
+          "max_dd_mode": "static",
+          "consistency_best_day_cap": 0.4,
+          "qualifying_days_required": 4,
+          "qualifying_min_notional_pct": 0.05,
+          "qualifying_min_abs_pnl_on_notional": 0.01,
+          "max_days": 365
+        }
+      ],
+      "funded": {
+        "daily_dd_limit": 0.05,
+        "max_dd_limit": 0.1,
+        "max_dd_mode": "static",
+        "max_open_notional_mult": 2.0,
+        "max_margin_pct": 0.25,
+        "margin_leverage": 10.0,
+        "payout_cap_pct": 0.05,
+        "auto_harvest_trigger_pct": 0.0485,
+        "funded_dd_throttle_trigger": 0.04,
+        "funded_dd_throttle_scale": 0.5,
+        "funded_dd_throttle_release": 0.02
+      },
+      "guardrails": {
+        "max_single_weight": 0.06,
+        "max_single_daily_vol_contrib": 0.004,
+        "single_asset_crash_cooldown": {
+          "trailing_return_limit": -0.3,
+          "bars_4h": 42
+        },
+        "soft_daily_stop": 0.025,
+        "daily_reset_utc_hour": 0,
+        "use_1h_intrabar_worst_case": true
+      },
+      "monte_carlo": {
+        "method": "stationary_block_bootstrap",
+        "n_paths": 10000,
+        "mean_block_days": 8.0,
+        "seed": 42,
+        "haircuts": [
+          0.0,
+          0.2,
+          0.3,
+          0.4
+        ],
+        "horizon_days": 365
+      }
+    },
+    {
+      "profile_id": "hyrotrader_2step_25k",
+      "terms_note": "Editable research baseline, not verified firm terms. Fees are nominal inputs; split, refund, minimum payout, leverage and duration are research assumptions.",
+      "account_size_usd": 25000.0,
+      "challenge_fee_usd": 199.0,
+      "activation_fee_usd": 0.0,
+      "fee_refunded_on_first_payout": true,
+      "payout_split": 0.8,
+      "min_payout_usd": 50.0,
+      "min_order_notional_usd": 10.0,
+      "steps": [
+        {
+          "profit_target": 0.1,
+          "daily_dd_limit": 0.05,
+          "max_dd_limit": 0.1,
+          "max_dd_mode": "static",
+          "consistency_best_day_cap": 0.4,
+          "qualifying_days_required": 4,
+          "qualifying_min_notional_pct": 0.05,
+          "qualifying_min_abs_pnl_on_notional": 0.01,
+          "max_days": 365
+        },
+        {
+          "profit_target": 0.05,
+          "daily_dd_limit": 0.05,
+          "max_dd_limit": 0.1,
+          "max_dd_mode": "static",
+          "consistency_best_day_cap": 0.4,
+          "qualifying_days_required": 4,
+          "qualifying_min_notional_pct": 0.05,
+          "qualifying_min_abs_pnl_on_notional": 0.01,
+          "max_days": 365
+        }
+      ],
+      "funded": {
+        "daily_dd_limit": 0.05,
+        "max_dd_limit": 0.1,
+        "max_dd_mode": "static",
+        "max_open_notional_mult": 2.0,
+        "max_margin_pct": 0.25,
+        "margin_leverage": 10.0,
+        "payout_cap_pct": 0.05,
+        "auto_harvest_trigger_pct": 0.0485,
+        "funded_dd_throttle_trigger": 0.04,
+        "funded_dd_throttle_scale": 0.5,
+        "funded_dd_throttle_release": 0.02
+      },
+      "guardrails": {
+        "max_single_weight": 0.06,
+        "max_single_daily_vol_contrib": 0.004,
+        "single_asset_crash_cooldown": {
+          "trailing_return_limit": -0.3,
+          "bars_4h": 42
+        },
+        "soft_daily_stop": 0.025,
+        "daily_reset_utc_hour": 0,
+        "use_1h_intrabar_worst_case": true
+      },
+      "monte_carlo": {
+        "method": "stationary_block_bootstrap",
+        "n_paths": 10000,
+        "mean_block_days": 8.0,
+        "seed": 42,
+        "haircuts": [
+          0.0,
+          0.2,
+          0.3,
+          0.4
+        ],
+        "horizon_days": 365
+      }
+    },
+    {
+      "profile_id": "hyrotrader_2step_50k",
+      "terms_note": "Editable research baseline, not verified firm terms. Fees are nominal inputs; split, refund, minimum payout, leverage and duration are research assumptions.",
+      "account_size_usd": 50000.0,
+      "challenge_fee_usd": 349.0,
+      "activation_fee_usd": 0.0,
+      "fee_refunded_on_first_payout": true,
+      "payout_split": 0.8,
+      "min_payout_usd": 50.0,
+      "min_order_notional_usd": 10.0,
+      "steps": [
+        {
+          "profit_target": 0.1,
+          "daily_dd_limit": 0.05,
+          "max_dd_limit": 0.1,
+          "max_dd_mode": "static",
+          "consistency_best_day_cap": 0.4,
+          "qualifying_days_required": 4,
+          "qualifying_min_notional_pct": 0.05,
+          "qualifying_min_abs_pnl_on_notional": 0.01,
+          "max_days": 365
+        },
+        {
+          "profit_target": 0.05,
+          "daily_dd_limit": 0.05,
+          "max_dd_limit": 0.1,
+          "max_dd_mode": "static",
+          "consistency_best_day_cap": 0.4,
+          "qualifying_days_required": 4,
+          "qualifying_min_notional_pct": 0.05,
+          "qualifying_min_abs_pnl_on_notional": 0.01,
+          "max_days": 365
+        }
+      ],
+      "funded": {
+        "daily_dd_limit": 0.05,
+        "max_dd_limit": 0.1,
+        "max_dd_mode": "static",
+        "max_open_notional_mult": 2.0,
+        "max_margin_pct": 0.25,
+        "margin_leverage": 10.0,
+        "payout_cap_pct": 0.05,
+        "auto_harvest_trigger_pct": 0.0485,
+        "funded_dd_throttle_trigger": 0.04,
+        "funded_dd_throttle_scale": 0.5,
+        "funded_dd_throttle_release": 0.02
+      },
+      "guardrails": {
+        "max_single_weight": 0.06,
+        "max_single_daily_vol_contrib": 0.004,
+        "single_asset_crash_cooldown": {
+          "trailing_return_limit": -0.3,
+          "bars_4h": 42
+        },
+        "soft_daily_stop": 0.025,
+        "daily_reset_utc_hour": 0,
+        "use_1h_intrabar_worst_case": true
+      },
+      "monte_carlo": {
+        "method": "stationary_block_bootstrap",
+        "n_paths": 10000,
+        "mean_block_days": 8.0,
+        "seed": 42,
+        "haircuts": [
+          0.0,
+          0.2,
+          0.3,
+          0.4
+        ],
+        "horizon_days": 365
+      }
+    },
+    {
+      "profile_id": "hyrotrader_2step_100k",
+      "terms_note": "Editable research baseline, not verified firm terms. Fees are nominal inputs; split, refund, minimum payout, leverage and duration are research assumptions.",
+      "account_size_usd": 100000.0,
+      "challenge_fee_usd": 579.0,
+      "activation_fee_usd": 0.0,
+      "fee_refunded_on_first_payout": true,
+      "payout_split": 0.8,
+      "min_payout_usd": 50.0,
+      "min_order_notional_usd": 10.0,
+      "steps": [
+        {
+          "profit_target": 0.1,
+          "daily_dd_limit": 0.05,
+          "max_dd_limit": 0.1,
+          "max_dd_mode": "static",
+          "consistency_best_day_cap": 0.4,
+          "qualifying_days_required": 4,
+          "qualifying_min_notional_pct": 0.05,
+          "qualifying_min_abs_pnl_on_notional": 0.01,
+          "max_days": 365
+        },
+        {
+          "profit_target": 0.05,
+          "daily_dd_limit": 0.05,
+          "max_dd_limit": 0.1,
+          "max_dd_mode": "static",
+          "consistency_best_day_cap": 0.4,
+          "qualifying_days_required": 4,
+          "qualifying_min_notional_pct": 0.05,
+          "qualifying_min_abs_pnl_on_notional": 0.01,
+          "max_days": 365
+        }
+      ],
+      "funded": {
+        "daily_dd_limit": 0.05,
+        "max_dd_limit": 0.1,
+        "max_dd_mode": "static",
+        "max_open_notional_mult": 2.0,
+        "max_margin_pct": 0.25,
+        "margin_leverage": 10.0,
+        "payout_cap_pct": 0.05,
+        "auto_harvest_trigger_pct": 0.0485,
+        "funded_dd_throttle_trigger": 0.04,
+        "funded_dd_throttle_scale": 0.5,
+        "funded_dd_throttle_release": 0.02
+      },
+      "guardrails": {
+        "max_single_weight": 0.06,
+        "max_single_daily_vol_contrib": 0.004,
+        "single_asset_crash_cooldown": {
+          "trailing_return_limit": -0.3,
+          "bars_4h": 42
+        },
+        "soft_daily_stop": 0.025,
+        "daily_reset_utc_hour": 0,
+        "use_1h_intrabar_worst_case": true
+      },
+      "monte_carlo": {
+        "method": "stationary_block_bootstrap",
+        "n_paths": 10000,
+        "mean_block_days": 8.0,
+        "seed": 42,
+        "haircuts": [
+          0.0,
+          0.2,
+          0.3,
+          0.4
+        ],
+        "horizon_days": 365
+      }
+    }
+  ],
+  "frozen_raw": [
+    {
+      "cost_mult": 1,
+      "net_sharpe": 1.9510469979858487,
+      "cagr": 0.18721952323124547,
+      "annual_vol": 0.09007550002104639,
+      "max_drawdown": -0.1145825540046026,
+      "sharpe_by_year": {
+        "2020": 2.7012618749601773,
+        "2021": 4.005598959411822,
+        "2022": 1.3493238289145613,
+        "2023": 0.8059745648390296,
+        "2024": 1.2022028868055383,
+        "2025-H1": 2.6847331909659293
+      },
+      "max_single_weight": 0.28983056704463706,
+      "bars_with_net": 10399
+    },
+    {
+      "cost_mult": 2,
+      "net_sharpe": 1.4235348805404713,
+      "cagr": 0.13251972579039695,
+      "annual_vol": 0.09031975494336157,
+      "max_drawdown": -0.12178203605448368,
+      "sharpe_by_year": {
+        "2020": 2.2878865677647444,
+        "2021": 3.6453604556114274,
+        "2022": 0.8698091230317423,
+        "2023": 0.15201322122740724,
+        "2024": 0.583491208720762,
+        "2025-H1": 2.0572934702386942
+      },
+      "max_single_weight": 0.28983056704463706,
+      "bars_with_net": 10399
+    }
+  ],
+  "impact": [
+    {
+      "book": "S5-B5 Raw",
+      "cost_mult": 1,
+      "net_sharpe": 2.045269862524628,
+      "cagr": 0.1993097033853899,
+      "annual_vol": 0.09088371780177726,
+      "max_drawdown": -0.11677084334654586,
+      "sharpe_by_year": {
+        "2020": 2.532952121703754,
+        "2021": 3.7578783350509983,
+        "2022": 1.987144219534626,
+        "2023": 0.7968350624889636,
+        "2024": 1.2212140099406597,
+        "2025-H1": 2.6506651107548453
+      },
+      "max_single_weight": 0.2948175535982244,
+      "max_marked_weight": 0.29552914584505896,
+      "max_gross": 1.9789902636320682,
+      "max_marked_gross": 1.978990263632068,
+      "max_abs_net": 0.09421610599338888,
+      "luna_net_model": -0.03888422214132104,
+      "luna_net_observed_subtotal": -0.03888680215936085,
+      "luna_unobserved_4h_bars": 20,
+      "luna_portfolio_net": -0.03948922275405564,
+      "worst_4h_daily_dd": -0.053983351874197116,
+      "worst_1h_intrabar_dd": -0.0689066288993806,
+      "worst_1h_complete_dd": -0.0689066288993806,
+      "total_days": 1734,
+      "complete_days": 583,
+      "days_le_3pct": 12,
+      "days_le_5pct": 4,
+      "daily_limit_breach_dates": [
+        "2020-11-06",
+        "2020-11-07",
+        "2022-05-11",
+        "2023-07-13"
+      ],
+      "soft_stop_dates": [],
+      "complete_days_le_3pct": 7,
+      "complete_days_le_5pct": 3,
+      "soft_stops": 0,
+      "strict_qualifying_days": 36,
+      "relaxed_qualifying_days": 1703,
+      "strict_qualifying_closures": 46,
+      "missing_trade_closures": 20,
+      "execution_cap_exceptions": 0,
+      "risk_floor_overrides": 0,
+      "emergency_cost_usd": 0.0,
+      "pending_stop_at_end": false,
+      "pending_risk_exit_symbols": [
+        "AGIXUSDT",
+        "EOSUSDT",
+        "FTMUSDT",
+        "LUNAUSDT",
+        "MATICUSDT",
+        "RNDRUSDT",
+        "WAVESUSDT"
+      ]
+    },
+    {
+      "book": "S5-B5 + Prop Guard (no floor)",
+      "cost_mult": 1,
+      "net_sharpe": 2.1470887740059093,
+      "cagr": 0.1973849582321976,
+      "annual_vol": 0.08560876949462078,
+      "max_drawdown": -0.1172843192333467,
+      "sharpe_by_year": {
+        "2020": 2.7179801043437717,
+        "2021": 4.00915031155866,
+        "2022": 2.3839170248597803,
+        "2023": 0.5492851565168969,
+        "2024": 1.2800051747627068,
+        "2025-H1": 2.5764542056509177
+      },
+      "max_single_weight": 0.05994661369777048,
+      "max_marked_weight": 0.07482545725250637,
+      "max_gross": 1.4883756195846631,
+      "max_marked_gross": 1.512087672779381,
+      "max_abs_net": 0.04995551141480877,
+      "luna_net_model": 0.001502114562738617,
+      "luna_net_observed_subtotal": 0.001502114562738617,
+      "luna_unobserved_4h_bars": 0,
+      "luna_portfolio_net": -0.0036704381529032437,
+      "worst_4h_daily_dd": -0.031053223177177958,
+      "worst_1h_intrabar_dd": -0.0496942277333261,
+      "worst_1h_complete_dd": -0.0496942277333261,
+      "total_days": 1734,
+      "complete_days": 1340,
+      "days_le_3pct": 10,
+      "days_le_5pct": 0,
+      "daily_limit_breach_dates": [],
+      "soft_stop_dates": [
+        "2020-11-06",
+        "2023-07-13"
+      ],
+      "complete_days_le_3pct": 10,
+      "complete_days_le_5pct": 0,
+      "soft_stops": 2,
+      "strict_qualifying_days": 33,
+      "relaxed_qualifying_days": 1702,
+      "strict_qualifying_closures": 38,
+      "missing_trade_closures": 16,
+      "execution_cap_exceptions": 2334,
+      "risk_floor_overrides": 0,
+      "emergency_cost_usd": 361.65126769176965,
+      "pending_stop_at_end": false,
+      "pending_risk_exit_symbols": [
+        "AGIXUSDT",
+        "EOSUSDT",
+        "FTMUSDT",
+        "MATICUSDT",
+        "RNDRUSDT",
+        "WAVESUSDT"
+      ]
+    },
+    {
+      "book": "S5-B5 + Prop Guard",
+      "cost_mult": 1,
+      "net_sharpe": 2.1476315363555667,
+      "cagr": 0.19743709593045744,
+      "annual_vol": 0.08560735400338293,
+      "max_drawdown": -0.11725706207962738,
+      "sharpe_by_year": {
+        "2020": 2.718080548202026,
+        "2021": 4.008256077706575,
+        "2022": 2.3846057450495763,
+        "2023": 0.5511723661017393,
+        "2024": 1.2806280765423705,
+        "2025-H1": 2.576651092070823
+      },
+      "max_single_weight": 0.05994661369777048,
+      "max_marked_weight": 0.074836349989565,
+      "max_gross": 1.488375522522824,
+      "max_marked_gross": 1.512087659076128,
+      "max_abs_net": 0.04995551141480877,
+      "luna_net_model": 0.0015021272172777017,
+      "luna_net_observed_subtotal": 0.0015021272172777017,
+      "luna_unobserved_4h_bars": 0,
+      "luna_portfolio_net": -0.0036716829535613504,
+      "worst_4h_daily_dd": -0.031060597857547667,
+      "worst_1h_intrabar_dd": -0.04968571253053822,
+      "worst_1h_complete_dd": -0.04968571253053822,
+      "total_days": 1734,
+      "complete_days": 1340,
+      "days_le_3pct": 10,
+      "days_le_5pct": 0,
+      "daily_limit_breach_dates": [],
+      "soft_stop_dates": [
+        "2020-11-06",
+        "2023-07-13"
+      ],
+      "complete_days_le_3pct": 10,
+      "complete_days_le_5pct": 0,
+      "soft_stops": 2,
+      "strict_qualifying_days": 33,
+      "relaxed_qualifying_days": 1702,
+      "strict_qualifying_closures": 38,
+      "missing_trade_closures": 14,
+      "execution_cap_exceptions": 2334,
+      "risk_floor_overrides": 339,
+      "emergency_cost_usd": 361.59909147272685,
+      "pending_stop_at_end": false,
+      "pending_risk_exit_symbols": [
+        "AGIXUSDT",
+        "EOSUSDT",
+        "FTMUSDT",
+        "MATICUSDT",
+        "RNDRUSDT",
+        "WAVESUSDT"
+      ]
+    },
+    {
+      "book": "S5-B5 Raw",
+      "cost_mult": 2,
+      "net_sharpe": 1.511388752617126,
+      "cagr": 0.14292516942888245,
+      "annual_vol": 0.09113897959898874,
+      "max_drawdown": -0.12424097837261205,
+      "sharpe_by_year": {
+        "2020": 2.1219464416344382,
+        "2021": 3.4018729332306026,
+        "2022": 1.4767292765405058,
+        "2023": 0.14612942849244193,
+        "2024": 0.5970612638579244,
+        "2025-H1": 2.0132671684705166
+      },
+      "max_single_weight": 0.29525557160353916,
+      "max_marked_weight": 0.2959705203226483,
+      "max_gross": 1.980006805375321,
+      "max_marked_gross": 1.9800068053753208,
+      "max_abs_net": 0.09422126088640295,
+      "luna_net_model": -0.038920487126113464,
+      "luna_net_observed_subtotal": -0.03892306746246919,
+      "luna_unobserved_4h_bars": 20,
+      "luna_portfolio_net": -0.04020667404854805,
+      "worst_4h_daily_dd": -0.05465262007529337,
+      "worst_1h_intrabar_dd": -0.0695758507044375,
+      "worst_1h_complete_dd": -0.0695758507044375,
+      "total_days": 1734,
+      "complete_days": 583,
+      "days_le_3pct": 12,
+      "days_le_5pct": 4,
+      "daily_limit_breach_dates": [
+        "2020-11-06",
+        "2020-11-07",
+        "2022-05-11",
+        "2023-07-13"
+      ],
+      "soft_stop_dates": [],
+      "complete_days_le_3pct": 7,
+      "complete_days_le_5pct": 3,
+      "soft_stops": 0,
+      "strict_qualifying_days": 37,
+      "relaxed_qualifying_days": 1703,
+      "strict_qualifying_closures": 47,
+      "missing_trade_closures": 20,
+      "execution_cap_exceptions": 0,
+      "risk_floor_overrides": 0,
+      "emergency_cost_usd": 0.0,
+      "pending_stop_at_end": false,
+      "pending_risk_exit_symbols": [
+        "AGIXUSDT",
+        "EOSUSDT",
+        "FTMUSDT",
+        "LUNAUSDT",
+        "MATICUSDT",
+        "RNDRUSDT",
+        "WAVESUSDT"
+      ]
+    },
+    {
+      "book": "S5-B5 + Prop Guard (no floor)",
+      "cost_mult": 2,
+      "net_sharpe": 1.5898901949577189,
+      "cagr": 0.14175216728300621,
+      "annual_vol": 0.08568982703019766,
+      "max_drawdown": -0.12449766059233125,
+      "sharpe_by_year": {
+        "2020": 2.2417299144382263,
+        "2021": 3.653419218169421,
+        "2022": 1.82901444622419,
+        "2023": -0.12199529762403395,
+        "2024": 0.6526912782019071,
+        "2025-H1": 1.9251019587356186
+      },
+      "max_single_weight": 0.05989301473248953,
+      "max_marked_weight": 0.07467853783502687,
+      "max_gross": 1.4862361820449577,
+      "max_marked_gross": 1.5080820074069419,
+      "max_abs_net": 0.04991084561040797,
+      "luna_net_model": 0.0014980360157846612,
+      "luna_net_observed_subtotal": 0.0014980360157846612,
+      "luna_unobserved_4h_bars": 0,
+      "luna_portfolio_net": -0.004320231539673203,
+      "worst_4h_daily_dd": -0.031633510056379044,
+      "worst_1h_intrabar_dd": -0.04968935466933644,
+      "worst_1h_complete_dd": -0.04968935466933644,
+      "total_days": 1734,
+      "complete_days": 1340,
+      "days_le_3pct": 10,
+      "days_le_5pct": 0,
+      "daily_limit_breach_dates": [],
+      "soft_stop_dates": [
+        "2020-11-06",
+        "2023-07-13"
+      ],
+      "complete_days_le_3pct": 10,
+      "complete_days_le_5pct": 0,
+      "soft_stops": 2,
+      "strict_qualifying_days": 34,
+      "relaxed_qualifying_days": 1702,
+      "strict_qualifying_closures": 38,
+      "missing_trade_closures": 16,
+      "execution_cap_exceptions": 2334,
+      "risk_floor_overrides": 0,
+      "emergency_cost_usd": 340.66088356618127,
+      "pending_stop_at_end": false,
+      "pending_risk_exit_symbols": [
+        "AGIXUSDT",
+        "EOSUSDT",
+        "FTMUSDT",
+        "MATICUSDT",
+        "RNDRUSDT",
+        "WAVESUSDT"
+      ]
+    },
+    {
+      "book": "S5-B5 + Prop Guard",
+      "cost_mult": 2,
+      "net_sharpe": 1.5905259130475562,
+      "cagr": 0.1418113348289307,
+      "annual_vol": 0.08568806624810194,
+      "max_drawdown": -0.12447914198303223,
+      "sharpe_by_year": {
+        "2020": 2.242294637792875,
+        "2021": 3.6521249732678314,
+        "2022": 1.8302017207528902,
+        "2023": -0.11991090542736829,
+        "2024": 0.6531054419674734,
+        "2025-H1": 1.9258615328165074
+      },
+      "max_single_weight": 0.05989301473248953,
+      "max_marked_weight": 0.07470308303403467,
+      "max_gross": 1.4862359807936616,
+      "max_marked_gross": 1.508081994805636,
+      "max_abs_net": 0.04991084561040797,
+      "luna_net_model": 0.0014980477530217,
+      "luna_net_observed_subtotal": 0.0014980477530217,
+      "luna_unobserved_4h_bars": 0,
+      "luna_portfolio_net": -0.004320499153751878,
+      "worst_4h_daily_dd": -0.031640623433124127,
+      "worst_1h_intrabar_dd": -0.04968320310859431,
+      "worst_1h_complete_dd": -0.04968320310859431,
+      "total_days": 1734,
+      "complete_days": 1340,
+      "days_le_3pct": 10,
+      "days_le_5pct": 0,
+      "daily_limit_breach_dates": [],
+      "soft_stop_dates": [
+        "2020-11-06",
+        "2023-07-13"
+      ],
+      "complete_days_le_3pct": 10,
+      "complete_days_le_5pct": 0,
+      "soft_stops": 2,
+      "strict_qualifying_days": 34,
+      "relaxed_qualifying_days": 1702,
+      "strict_qualifying_closures": 38,
+      "missing_trade_closures": 14,
+      "execution_cap_exceptions": 2334,
+      "risk_floor_overrides": 445,
+      "emergency_cost_usd": 340.61143131746195,
+      "pending_stop_at_end": false,
+      "pending_risk_exit_symbols": [
+        "AGIXUSDT",
+        "EOSUSDT",
+        "FTMUSDT",
+        "MATICUSDT",
+        "RNDRUSDT",
+        "WAVESUSDT"
+      ]
+    }
+  ],
+  "rolling": [
+    {
+      "cost_mult": 1,
+      "mode": "strict_hyro",
+      "result": {
+        "n_starts": 1704,
+        "phase1": {
+          "entered": 1704,
+          "passed": 1258,
+          "censored": 168,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 10,
+            "daily_and_max_dd": 0,
+            "timeout": 268,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 192,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 255.0,
+          "p_pass_conditional": 0.7382629107981221,
+          "p_pass_total": 0.7382629107981221,
+          "p_pass_resolved": 0.8190104166666666
+        },
+        "phase2": {
+          "entered": 1258,
+          "passed": 962,
+          "censored": 287,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 4,
+            "daily_and_max_dd": 0,
+            "timeout": 5,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 5,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 242.0,
+          "p_pass_conditional": 0.7647058823529411,
+          "p_pass_total": 0.5645539906103286,
+          "p_pass_resolved": 0.9907312049433573
+        },
+        "funded_paths": 962,
+        "p_funded": 0.5645539906103286,
+        "median_days_to_funded": 494.0,
+        "incomplete_paths": 1575
+      }
+    },
+    {
+      "cost_mult": 1,
+      "mode": "no_qday_constraint",
+      "result": {
+        "n_starts": 1704,
+        "phase1": {
+          "entered": 1704,
+          "passed": 1450,
+          "censored": 168,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 10,
+            "daily_and_max_dd": 0,
+            "timeout": 76,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 160.0,
+          "p_pass_conditional": 0.8509389671361502,
+          "p_pass_total": 0.8509389671361502,
+          "p_pass_resolved": 0.9440104166666666
+        },
+        "phase2": {
+          "entered": 1450,
+          "passed": 1089,
+          "censored": 290,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 19,
+            "daily_and_max_dd": 0,
+            "timeout": 52,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 68.0,
+          "p_pass_conditional": 0.7510344827586207,
+          "p_pass_total": 0.6390845070422535,
+          "p_pass_resolved": 0.9387931034482758
+        },
+        "funded_paths": 1089,
+        "p_funded": 0.6390845070422535,
+        "median_days_to_funded": 269.0,
+        "incomplete_paths": 1436
+      }
+    },
+    {
+      "cost_mult": 2,
+      "mode": "strict_hyro",
+      "result": {
+        "n_starts": 1704,
+        "phase1": {
+          "entered": 1704,
+          "passed": 830,
+          "censored": 288,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 17,
+            "daily_and_max_dd": 0,
+            "timeout": 569,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 263,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 258.0,
+          "p_pass_conditional": 0.48708920187793425,
+          "p_pass_total": 0.48708920187793425,
+          "p_pass_resolved": 0.5861581920903954
+        },
+        "phase2": {
+          "entered": 830,
+          "passed": 465,
+          "censored": 114,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 125,
+            "daily_and_max_dd": 0,
+            "timeout": 126,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 105,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 245.0,
+          "p_pass_conditional": 0.5602409638554217,
+          "p_pass_total": 0.272887323943662,
+          "p_pass_resolved": 0.6494413407821229
+        },
+        "funded_paths": 465,
+        "p_funded": 0.272887323943662,
+        "median_days_to_funded": 529.0,
+        "incomplete_paths": 1568
+      }
+    },
+    {
+      "cost_mult": 2,
+      "mode": "no_qday_constraint",
+      "result": {
+        "n_starts": 1704,
+        "phase1": {
+          "entered": 1704,
+          "passed": 1093,
+          "censored": 288,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 17,
+            "daily_and_max_dd": 0,
+            "timeout": 306,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 172.0,
+          "p_pass_conditional": 0.6414319248826291,
+          "p_pass_total": 0.6414319248826291,
+          "p_pass_resolved": 0.7718926553672316
+        },
+        "phase2": {
+          "entered": 1093,
+          "passed": 851,
+          "censored": 114,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 84,
+            "daily_and_max_dd": 0,
+            "timeout": 44,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 79.0,
+          "p_pass_conditional": 0.7785910338517841,
+          "p_pass_total": 0.4994131455399061,
+          "p_pass_resolved": 0.8692543411644535
+        },
+        "funded_paths": 851,
+        "p_funded": 0.4994131455399061,
+        "median_days_to_funded": 314.0,
+        "incomplete_paths": 1455
+      }
+    }
+  ],
+  "monte_carlo": [
+    {
+      "account_size_usd": 1000.0,
+      "cost_mult": 1,
+      "mode": "strict_hyro",
+      "next_account_size_usd": 5000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.0001433928730384472,
+        "phase1": {
+          "entered": 10000,
+          "passed": 5105,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 2704,
+            "max_dd": 266,
+            "daily_and_max_dd": 47,
+            "timeout": 1878,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1123,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 229.0,
+          "p_pass_conditional": 0.5105,
+          "p_pass_total": 0.5105,
+          "p_pass_resolved": 0.5105
+        },
+        "phase2": {
+          "entered": 5105,
+          "passed": 922,
+          "censored": 3455,
+          "failures": {
+            "daily_dd": 643,
+            "max_dd": 74,
+            "daily_and_max_dd": 11,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1260,
+            "consistency_only": 7,
+            "both": 447
+          },
+          "median_days_to_pass": 127.0,
+          "p_pass_conditional": 0.18060724779627815,
+          "p_pass_total": 0.0922,
+          "p_pass_resolved": 0.5587878787878788
+        },
+        "funded_paths": 922,
+        "p_funded": 0.0922,
+        "median_days_to_funded": 311.0,
+        "incomplete_paths": 9658,
+        "funded_failures": {
+          "daily_dd": 62,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 0,
+        "p_payout_given_funded": 0.0,
+        "p_payout": 0.0,
+        "expected_payout_count_given_funded": 0.0,
+        "expected_net_payout_usd_given_funded": 0.0,
+        "expected_refund_usd_given_funded": 0.0,
+        "median_days_to_first_payout": null,
+        "ev_usd": -9.0,
+        "ev_mc_standard_error_usd": 0.0,
+        "roi": -1.0,
+        "p_three_fail": 0.7481187425519998,
+        "p95_challenge_fees_until_funded_usd": 279.0,
+        "p95_fees_until_funded_usd": 279.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 118.0,
+            "reached_paths": 0,
+            "p_reach_given_funded": 0.0,
+            "p_reach": 0.0,
+            "median_payout_count_to_budget": null,
+            "theoretical_min_payout_count": null
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 177.0,
+            "reached_paths": 0,
+            "p_reach_given_funded": 0.0,
+            "p_reach": 0.0,
+            "median_payout_count_to_budget": null,
+            "theoretical_min_payout_count": null
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 1000.0,
+      "cost_mult": 1,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": 5000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.0001433928730384472,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6228,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 2193,
+            "max_dd": 266,
+            "daily_and_max_dd": 47,
+            "timeout": 1266,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 164.0,
+          "p_pass_conditional": 0.6228,
+          "p_pass_total": 0.6228,
+          "p_pass_resolved": 0.6228
+        },
+        "phase2": {
+          "entered": 6228,
+          "passed": 3867,
+          "censored": 1563,
+          "failures": {
+            "daily_dd": 664,
+            "max_dd": 108,
+            "daily_and_max_dd": 26,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 57,
+            "both": 0
+          },
+          "median_days_to_pass": 68.0,
+          "p_pass_conditional": 0.6209055876685935,
+          "p_pass_total": 0.3867,
+          "p_pass_resolved": 0.8289389067524116
+        },
+        "funded_paths": 3867,
+        "p_funded": 0.3867,
+        "median_days_to_funded": 236.0,
+        "incomplete_paths": 9658,
+        "funded_failures": {
+          "daily_dd": 435,
+          "max_dd": 3,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 0,
+        "p_payout_given_funded": 0.0,
+        "p_payout": 0.0,
+        "expected_payout_count_given_funded": 0.0,
+        "expected_net_payout_usd_given_funded": 0.0,
+        "expected_refund_usd_given_funded": 0.0,
+        "median_days_to_first_payout": null,
+        "ev_usd": -9.0,
+        "ev_mc_standard_error_usd": 0.0,
+        "roi": -1.0,
+        "p_three_fail": 0.23068475463699994,
+        "p95_challenge_fees_until_funded_usd": 63.0,
+        "p95_fees_until_funded_usd": 63.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 118.0,
+            "reached_paths": 0,
+            "p_reach_given_funded": 0.0,
+            "p_reach": 0.0,
+            "median_payout_count_to_budget": null,
+            "theoretical_min_payout_count": null
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 177.0,
+            "reached_paths": 0,
+            "p_reach_given_funded": 0.0,
+            "p_reach": 0.0,
+            "median_payout_count_to_budget": null,
+            "theoretical_min_payout_count": null
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 1000.0,
+      "cost_mult": 2,
+      "mode": "strict_hyro",
+      "next_account_size_usd": 5000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.0001056296072147996,
+        "phase1": {
+          "entered": 10000,
+          "passed": 4345,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 2768,
+            "max_dd": 473,
+            "daily_and_max_dd": 73,
+            "timeout": 2341,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 908,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 235.0,
+          "p_pass_conditional": 0.4345,
+          "p_pass_total": 0.4345,
+          "p_pass_resolved": 0.4345
+        },
+        "phase2": {
+          "entered": 4345,
+          "passed": 648,
+          "censored": 3049,
+          "failures": {
+            "daily_dd": 525,
+            "max_dd": 109,
+            "daily_and_max_dd": 14,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 915,
+            "consistency_only": 8,
+            "both": 321
+          },
+          "median_days_to_pass": 130.0,
+          "p_pass_conditional": 0.14913693901035674,
+          "p_pass_total": 0.0648,
+          "p_pass_resolved": 0.5
+        },
+        "funded_paths": 648,
+        "p_funded": 0.0648,
+        "median_days_to_funded": 317.0,
+        "incomplete_paths": 9655,
+        "funded_failures": {
+          "daily_dd": 33,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 0,
+        "p_payout_given_funded": 0.0,
+        "p_payout": 0.0,
+        "expected_payout_count_given_funded": 0.0,
+        "expected_net_payout_usd_given_funded": 0.0,
+        "expected_refund_usd_given_funded": 0.0,
+        "median_days_to_first_payout": null,
+        "ev_usd": -9.0,
+        "ev_mc_standard_error_usd": 0.0,
+        "roi": -1.0,
+        "p_three_fail": 0.8179250222080001,
+        "p95_challenge_fees_until_funded_usd": 405.0,
+        "p95_fees_until_funded_usd": 405.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 118.0,
+            "reached_paths": 0,
+            "p_reach_given_funded": 0.0,
+            "p_reach": 0.0,
+            "median_payout_count_to_budget": null,
+            "theoretical_min_payout_count": null
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 177.0,
+            "reached_paths": 0,
+            "p_reach_given_funded": 0.0,
+            "p_reach": 0.0,
+            "median_payout_count_to_budget": null,
+            "theoretical_min_payout_count": null
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 1000.0,
+      "cost_mult": 2,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": 5000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.0001056296072147996,
+        "phase1": {
+          "entered": 10000,
+          "passed": 5253,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 2359,
+            "max_dd": 473,
+            "daily_and_max_dd": 72,
+            "timeout": 1843,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 174.0,
+          "p_pass_conditional": 0.5253,
+          "p_pass_total": 0.5253,
+          "p_pass_resolved": 0.5253
+        },
+        "phase2": {
+          "entered": 5253,
+          "passed": 2747,
+          "censored": 1724,
+          "failures": {
+            "daily_dd": 593,
+            "max_dd": 165,
+            "daily_and_max_dd": 24,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 49,
+            "both": 0
+          },
+          "median_days_to_pass": 71.0,
+          "p_pass_conditional": 0.5229392727964972,
+          "p_pass_total": 0.2747,
+          "p_pass_resolved": 0.7784074808727685
+        },
+        "funded_paths": 2747,
+        "p_funded": 0.2747,
+        "median_days_to_funded": 247.0,
+        "incomplete_paths": 9655,
+        "funded_failures": {
+          "daily_dd": 277,
+          "max_dd": 2,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 0,
+        "p_payout_given_funded": 0.0,
+        "p_payout": 0.0,
+        "expected_payout_count_given_funded": 0.0,
+        "expected_net_payout_usd_given_funded": 0.0,
+        "expected_refund_usd_given_funded": 0.0,
+        "median_days_to_first_payout": null,
+        "ev_usd": -9.0,
+        "ev_mc_standard_error_usd": 0.0,
+        "roi": -1.0,
+        "p_three_fail": 0.3815513832770001,
+        "p95_challenge_fees_until_funded_usd": 90.0,
+        "p95_fees_until_funded_usd": 90.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 118.0,
+            "reached_paths": 0,
+            "p_reach_given_funded": 0.0,
+            "p_reach": 0.0,
+            "median_payout_count_to_budget": null,
+            "theoretical_min_payout_count": null
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 177.0,
+            "reached_paths": 0,
+            "p_reach_given_funded": 0.0,
+            "p_reach": 0.0,
+            "median_payout_count_to_budget": null,
+            "theoretical_min_payout_count": null
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 5000.0,
+      "cost_mult": 1,
+      "mode": "strict_hyro",
+      "next_account_size_usd": 25000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00015403947740112427,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6442,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 374,
+            "daily_and_max_dd": 0,
+            "timeout": 3184,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1191,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 241.0,
+          "p_pass_conditional": 0.6442,
+          "p_pass_total": 0.6442,
+          "p_pass_resolved": 0.6442
+        },
+        "phase2": {
+          "entered": 6442,
+          "passed": 1061,
+          "censored": 5273,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 108,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 2039,
+            "consistency_only": 8,
+            "both": 348
+          },
+          "median_days_to_pass": 131.0,
+          "p_pass_conditional": 0.16470040360136604,
+          "p_pass_total": 0.1061,
+          "p_pass_resolved": 0.9076133447390933
+        },
+        "funded_paths": 1061,
+        "p_funded": 0.1061,
+        "median_days_to_funded": 314.0,
+        "incomplete_paths": 9981,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 270,
+        "p_payout_given_funded": 0.2544769085768143,
+        "p_payout": 0.027,
+        "expected_payout_count_given_funded": 0.31950989632422244,
+        "expected_net_payout_usd_given_funded": 63.60668454448845,
+        "expected_refund_usd_given_funded": 15.014137606032046,
+        "median_days_to_first_payout": 327.0,
+        "ev_usd": -50.658330769829774,
+        "ev_mc_standard_error_usd": 0.5283104613068302,
+        "roi": -0.8586157757598267,
+        "p_three_fail": 0.7142772400190001,
+        "p95_challenge_fees_until_funded_usd": 1593.0,
+        "p95_fees_until_funded_usd": 1593.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 398.0,
+            "reached_paths": 43,
+            "p_reach_given_funded": 0.04052780395852969,
+            "p_reach": 0.0043,
+            "median_payout_count_to_budget": 2.0,
+            "theoretical_min_payout_count": 2
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 597.0,
+            "reached_paths": 5,
+            "p_reach_given_funded": 0.00471253534401508,
+            "p_reach": 0.0005,
+            "median_payout_count_to_budget": 3.0,
+            "theoretical_min_payout_count": 3
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 5000.0,
+      "cost_mult": 1,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": 25000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00015403947740112427,
+        "phase1": {
+          "entered": 10000,
+          "passed": 7633,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 373,
+            "daily_and_max_dd": 0,
+            "timeout": 1994,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 172.0,
+          "p_pass_conditional": 0.7633,
+          "p_pass_total": 0.7633,
+          "p_pass_resolved": 0.7633
+        },
+        "phase2": {
+          "entered": 7633,
+          "passed": 5192,
+          "censored": 2282,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 159,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 29,
+            "both": 0
+          },
+          "median_days_to_pass": 68.0,
+          "p_pass_conditional": 0.6802043757369317,
+          "p_pass_total": 0.5192,
+          "p_pass_resolved": 0.9702859278639506
+        },
+        "funded_paths": 5192,
+        "p_funded": 0.5192,
+        "median_days_to_funded": 241.0,
+        "incomplete_paths": 9980,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 8,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 2577,
+        "p_payout_given_funded": 0.4963405238828968,
+        "p_payout": 0.2577,
+        "expected_payout_count_given_funded": 0.7821648690292758,
+        "expected_net_payout_usd_given_funded": 155.62900381777348,
+        "expected_refund_usd_given_funded": 29.28409090909091,
+        "median_days_to_first_payout": 281.0,
+        "ev_usd": 37.00687878218798,
+        "ev_mc_standard_error_usd": 1.8185437897264691,
+        "roi": 0.6272352335964064,
+        "p_three_fail": 0.11114588211200001,
+        "p95_challenge_fees_until_funded_usd": 295.0,
+        "p95_fees_until_funded_usd": 295.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 398.0,
+            "reached_paths": 770,
+            "p_reach_given_funded": 0.1483050847457627,
+            "p_reach": 0.077,
+            "median_payout_count_to_budget": 2.0,
+            "theoretical_min_payout_count": 2
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 597.0,
+            "reached_paths": 215,
+            "p_reach_given_funded": 0.041409861325115566,
+            "p_reach": 0.0215,
+            "median_payout_count_to_budget": 3.0,
+            "theoretical_min_payout_count": 3
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 5000.0,
+      "cost_mult": 2,
+      "mode": "strict_hyro",
+      "next_account_size_usd": 25000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00011496231140173917,
+        "phase1": {
+          "entered": 10000,
+          "passed": 5480,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 679,
+            "daily_and_max_dd": 0,
+            "timeout": 3841,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 998,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 247.0,
+          "p_pass_conditional": 0.548,
+          "p_pass_total": 0.548,
+          "p_pass_resolved": 0.548
+        },
+        "phase2": {
+          "entered": 5480,
+          "passed": 771,
+          "censored": 4571,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 138,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1465,
+            "consistency_only": 3,
+            "both": 254
+          },
+          "median_days_to_pass": 130.0,
+          "p_pass_conditional": 0.1406934306569343,
+          "p_pass_total": 0.0771,
+          "p_pass_resolved": 0.8481848184818482
+        },
+        "funded_paths": 771,
+        "p_funded": 0.0771,
+        "median_days_to_funded": 319.0,
+        "incomplete_paths": 9977,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 151,
+        "p_payout_given_funded": 0.19584954604409857,
+        "p_payout": 0.0151,
+        "expected_payout_count_given_funded": 0.22827496757457846,
+        "expected_net_payout_usd_given_funded": 45.43763823894358,
+        "expected_refund_usd_given_funded": 11.555123216601816,
+        "median_days_to_first_payout": 333.0,
+        "ev_usd": -54.60585809177745,
+        "ev_mc_standard_error_usd": 0.367385526661162,
+        "roi": -0.9255230185047025,
+        "p_three_fail": 0.7860749159890001,
+        "p95_challenge_fees_until_funded_usd": 2242.0,
+        "p95_fees_until_funded_usd": 2242.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 398.0,
+            "reached_paths": 18,
+            "p_reach_given_funded": 0.023346303501945526,
+            "p_reach": 0.0018,
+            "median_payout_count_to_budget": 2.0,
+            "theoretical_min_payout_count": 2
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 597.0,
+            "reached_paths": 0,
+            "p_reach_given_funded": 0.0,
+            "p_reach": 0.0,
+            "median_payout_count_to_budget": null,
+            "theoretical_min_payout_count": 3
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 5000.0,
+      "cost_mult": 2,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": 25000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00011496231140173917,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6478,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 675,
+            "daily_and_max_dd": 0,
+            "timeout": 2847,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 183.0,
+          "p_pass_conditional": 0.6478,
+          "p_pass_total": 0.6478,
+          "p_pass_resolved": 0.6478
+        },
+        "phase2": {
+          "entered": 6478,
+          "passed": 3752,
+          "censored": 2505,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 221,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 33,
+            "both": 0
+          },
+          "median_days_to_pass": 69.0,
+          "p_pass_conditional": 0.5791911083667799,
+          "p_pass_total": 0.3752,
+          "p_pass_resolved": 0.9443745280644349
+        },
+        "funded_paths": 3752,
+        "p_funded": 0.3752,
+        "median_days_to_funded": 251.0,
+        "incomplete_paths": 9977,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 3,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 1596,
+        "p_payout_given_funded": 0.4253731343283582,
+        "p_payout": 0.1596,
+        "expected_payout_count_given_funded": 0.6076759061833689,
+        "expected_net_payout_usd_given_funded": 120.94972144748327,
+        "expected_refund_usd_given_funded": 25.097014925373134,
+        "median_days_to_first_payout": 287.5,
+        "ev_usd": -4.203264512904283,
+        "ev_mc_standard_error_usd": 1.3672086803903314,
+        "roi": -0.07124177140515735,
+        "p_three_fail": 0.24390632499200002,
+        "p95_challenge_fees_until_funded_usd": 413.0,
+        "p95_fees_until_funded_usd": 413.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 398.0,
+            "reached_paths": 374,
+            "p_reach_given_funded": 0.09968017057569296,
+            "p_reach": 0.0374,
+            "median_payout_count_to_budget": 2.0,
+            "theoretical_min_payout_count": 2
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 597.0,
+            "reached_paths": 82,
+            "p_reach_given_funded": 0.02185501066098081,
+            "p_reach": 0.0082,
+            "median_payout_count_to_budget": 3.0,
+            "theoretical_min_payout_count": 3
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 25000.0,
+      "cost_mult": 1,
+      "mode": "strict_hyro",
+      "next_account_size_usd": 50000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00015416653904150115,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6437,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 370,
+            "daily_and_max_dd": 0,
+            "timeout": 3193,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1200,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 241.0,
+          "p_pass_conditional": 0.6437,
+          "p_pass_total": 0.6437,
+          "p_pass_resolved": 0.6437
+        },
+        "phase2": {
+          "entered": 6437,
+          "passed": 1062,
+          "censored": 5266,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 109,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 2024,
+            "consistency_only": 6,
+            "both": 369
+          },
+          "median_days_to_pass": 131.0,
+          "p_pass_conditional": 0.16498368805344105,
+          "p_pass_total": 0.1062,
+          "p_pass_resolved": 0.9069171648163963
+        },
+        "funded_paths": 1062,
+        "p_funded": 0.1062,
+        "median_days_to_funded": 315.0,
+        "incomplete_paths": 9982,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 273,
+        "p_payout_given_funded": 0.2570621468926554,
+        "p_payout": 0.0273,
+        "expected_payout_count_given_funded": 0.3210922787193974,
+        "expected_net_payout_usd_given_funded": 319.472626165596,
+        "expected_refund_usd_given_funded": 51.15536723163842,
+        "median_days_to_first_payout": 327.0,
+        "ev_usd": -159.63930710121372,
+        "ev_mc_standard_error_usd": 2.4981813017931644,
+        "roi": -0.8022075733729332,
+        "p_three_fail": 0.7140375496720001,
+        "p95_challenge_fees_until_funded_usd": 5373.0,
+        "p95_fees_until_funded_usd": 5373.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 698.0,
+            "reached_paths": 273,
+            "p_reach_given_funded": 0.2570621468926554,
+            "p_reach": 0.0273,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 1047.0,
+            "reached_paths": 57,
+            "p_reach_given_funded": 0.05367231638418079,
+            "p_reach": 0.0057,
+            "median_payout_count_to_budget": 2.0,
+            "theoretical_min_payout_count": 2
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 25000.0,
+      "cost_mult": 1,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": 50000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00015416653904150115,
+        "phase1": {
+          "entered": 10000,
+          "passed": 7637,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 369,
+            "daily_and_max_dd": 0,
+            "timeout": 1994,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 172.0,
+          "p_pass_conditional": 0.7637,
+          "p_pass_total": 0.7637,
+          "p_pass_resolved": 0.7637
+        },
+        "phase2": {
+          "entered": 7637,
+          "passed": 5181,
+          "censored": 2300,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 156,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 31,
+            "both": 0
+          },
+          "median_days_to_pass": 68.0,
+          "p_pass_conditional": 0.6784077517349745,
+          "p_pass_total": 0.5181,
+          "p_pass_resolved": 0.9707700955593029
+        },
+        "funded_paths": 5181,
+        "p_funded": 0.5181,
+        "median_days_to_funded": 241.0,
+        "incomplete_paths": 9981,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 7,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 2585,
+        "p_payout_given_funded": 0.4989384288747346,
+        "p_payout": 0.2585,
+        "expected_payout_count_given_funded": 0.784404555105192,
+        "expected_net_payout_usd_given_funded": 780.4157433462137,
+        "expected_refund_usd_given_funded": 99.28874734607218,
+        "median_days_to_first_payout": 281.0,
+        "ev_usd": 256.77489662767334,
+        "ev_mc_standard_error_usd": 8.714022415236357,
+        "roi": 1.2903261137069013,
+        "p_three_fail": 0.11191048525899999,
+        "p95_challenge_fees_until_funded_usd": 995.0,
+        "p95_fees_until_funded_usd": 995.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 698.0,
+            "reached_paths": 2585,
+            "p_reach_given_funded": 0.4989384288747346,
+            "p_reach": 0.2585,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 1047.0,
+            "reached_paths": 1062,
+            "p_reach_given_funded": 0.20497973364215402,
+            "p_reach": 0.1062,
+            "median_payout_count_to_budget": 2.0,
+            "theoretical_min_payout_count": 2
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 25000.0,
+      "cost_mult": 2,
+      "mode": "strict_hyro",
+      "next_account_size_usd": 50000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00011448945393591647,
+        "phase1": {
+          "entered": 10000,
+          "passed": 5457,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 680,
+            "daily_and_max_dd": 0,
+            "timeout": 3863,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 993,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 247.0,
+          "p_pass_conditional": 0.5457,
+          "p_pass_total": 0.5457,
+          "p_pass_resolved": 0.5457
+        },
+        "phase2": {
+          "entered": 5457,
+          "passed": 772,
+          "censored": 4543,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 142,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1435,
+            "consistency_only": 5,
+            "both": 257
+          },
+          "median_days_to_pass": 130.5,
+          "p_pass_conditional": 0.1414696719809419,
+          "p_pass_total": 0.0772,
+          "p_pass_resolved": 0.8446389496717724
+        },
+        "funded_paths": 772,
+        "p_funded": 0.0772,
+        "median_days_to_funded": 320.0,
+        "incomplete_paths": 9977,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 155,
+        "p_payout_given_funded": 0.20077720207253885,
+        "p_payout": 0.0155,
+        "expected_payout_count_given_funded": 0.2344559585492228,
+        "expected_net_payout_usd_given_funded": 233.2025027484945,
+        "expected_refund_usd_given_funded": 39.95466321243523,
+        "median_days_to_first_payout": 333.0,
+        "ev_usd": -177.91226678781624,
+        "ev_mc_standard_error_usd": 1.749501273928959,
+        "roi": -0.8940314913960615,
+        "p_three_fail": 0.7858194203519999,
+        "p95_challenge_fees_until_funded_usd": 7562.0,
+        "p95_fees_until_funded_usd": 7562.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 698.0,
+            "reached_paths": 155,
+            "p_reach_given_funded": 0.20077720207253885,
+            "p_reach": 0.0155,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 1047.0,
+            "reached_paths": 25,
+            "p_reach_given_funded": 0.03238341968911917,
+            "p_reach": 0.0025,
+            "median_payout_count_to_budget": 2.0,
+            "theoretical_min_payout_count": 2
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 25000.0,
+      "cost_mult": 2,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": 50000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00011448945393591647,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6450,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 677,
+            "daily_and_max_dd": 0,
+            "timeout": 2873,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 183.5,
+          "p_pass_conditional": 0.645,
+          "p_pass_total": 0.645,
+          "p_pass_resolved": 0.645
+        },
+        "phase2": {
+          "entered": 6450,
+          "passed": 3724,
+          "censored": 2502,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 224,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 29,
+            "both": 0
+          },
+          "median_days_to_pass": 69.0,
+          "p_pass_conditional": 0.5773643410852713,
+          "p_pass_total": 0.3724,
+          "p_pass_resolved": 0.9432624113475178
+        },
+        "funded_paths": 3724,
+        "p_funded": 0.3724,
+        "median_days_to_funded": 251.0,
+        "incomplete_paths": 9977,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 4,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 1589,
+        "p_payout_given_funded": 0.4266917293233083,
+        "p_payout": 0.1589,
+        "expected_payout_count_given_funded": 0.6087540279269602,
+        "expected_net_payout_usd_given_funded": 605.5600503565397,
+        "expected_refund_usd_given_funded": 84.91165413533835,
+        "median_days_to_first_payout": 289.0,
+        "ev_usd": 58.13166275277541,
+        "ev_mc_standard_error_usd": 6.500703330874642,
+        "roi": 0.2921189083054041,
+        "p_three_fail": 0.24720019257599993,
+        "p95_challenge_fees_until_funded_usd": 1393.0,
+        "p95_fees_until_funded_usd": 1393.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 698.0,
+            "reached_paths": 1589,
+            "p_reach_given_funded": 0.4266917293233083,
+            "p_reach": 0.1589,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 1047.0,
+            "reached_paths": 530,
+            "p_reach_given_funded": 0.1423200859291085,
+            "p_reach": 0.053,
+            "median_payout_count_to_budget": 2.0,
+            "theoretical_min_payout_count": 2
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 50000.0,
+      "cost_mult": 1,
+      "mode": "strict_hyro",
+      "next_account_size_usd": 100000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00015411349883071894,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6431,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 370,
+            "daily_and_max_dd": 0,
+            "timeout": 3199,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1202,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 241.0,
+          "p_pass_conditional": 0.6431,
+          "p_pass_total": 0.6431,
+          "p_pass_resolved": 0.6431
+        },
+        "phase2": {
+          "entered": 6431,
+          "passed": 1059,
+          "censored": 5263,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 109,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 2025,
+            "consistency_only": 7,
+            "both": 370
+          },
+          "median_days_to_pass": 131.0,
+          "p_pass_conditional": 0.16467112424195304,
+          "p_pass_total": 0.1059,
+          "p_pass_resolved": 0.9066780821917808
+        },
+        "funded_paths": 1059,
+        "p_funded": 0.1059,
+        "median_days_to_funded": 315.0,
+        "incomplete_paths": 9982,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 271,
+        "p_payout_given_funded": 0.2559017941454202,
+        "p_payout": 0.0271,
+        "expected_payout_count_given_funded": 0.3182247403210576,
+        "expected_net_payout_usd_given_funded": 633.4266976184352,
+        "expected_refund_usd_given_funded": 89.30972615675165,
+        "median_days_to_first_payout": 327.0,
+        "ev_usd": -272.4622127222077,
+        "ev_mc_standard_error_usd": 4.886039409483394,
+        "roi": -0.7806940192613402,
+        "p_three_fail": 0.714756781621,
+        "p95_challenge_fees_until_funded_usd": 9423.0,
+        "p95_fees_until_funded_usd": 9423.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 1158.0,
+            "reached_paths": 271,
+            "p_reach_given_funded": 0.2559017941454202,
+            "p_reach": 0.0271,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 1737.0,
+            "reached_paths": 271,
+            "p_reach_given_funded": 0.2559017941454202,
+            "p_reach": 0.0271,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 50000.0,
+      "cost_mult": 1,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": 100000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00015411349883071894,
+        "phase1": {
+          "entered": 10000,
+          "passed": 7633,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 369,
+            "daily_and_max_dd": 0,
+            "timeout": 1998,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 172.0,
+          "p_pass_conditional": 0.7633,
+          "p_pass_total": 0.7633,
+          "p_pass_resolved": 0.7633
+        },
+        "phase2": {
+          "entered": 7633,
+          "passed": 5177,
+          "censored": 2297,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 159,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 33,
+            "both": 0
+          },
+          "median_days_to_pass": 68.0,
+          "p_pass_conditional": 0.6782392244202804,
+          "p_pass_total": 0.5177,
+          "p_pass_resolved": 0.9702023988005997
+        },
+        "funded_paths": 5177,
+        "p_funded": 0.5177,
+        "median_days_to_funded": 242.0,
+        "incomplete_paths": 9981,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 7,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 2578,
+        "p_payout_given_funded": 0.4979717983388063,
+        "p_payout": 0.2578,
+        "expected_payout_count_given_funded": 0.783272165346726,
+        "expected_net_payout_usd_given_funded": 1558.6852790026387,
+        "expected_refund_usd_given_funded": 173.7921576202434,
+        "median_days_to_first_payout": 282.0,
+        "ev_usd": 547.9035689396661,
+        "ev_mc_standard_error_usd": 17.237201022058045,
+        "roi": 1.5699242663027682,
+        "p_three_fail": 0.11218938976699996,
+        "p95_challenge_fees_until_funded_usd": 1745.0,
+        "p95_fees_until_funded_usd": 1745.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 1158.0,
+            "reached_paths": 2578,
+            "p_reach_given_funded": 0.4979717983388063,
+            "p_reach": 0.2578,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 1737.0,
+            "reached_paths": 2578,
+            "p_reach_given_funded": 0.4979717983388063,
+            "p_reach": 0.2578,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 50000.0,
+      "cost_mult": 2,
+      "mode": "strict_hyro",
+      "next_account_size_usd": 100000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00011435300856160887,
+        "phase1": {
+          "entered": 10000,
+          "passed": 5450,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 684,
+            "daily_and_max_dd": 0,
+            "timeout": 3866,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 993,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 247.0,
+          "p_pass_conditional": 0.545,
+          "p_pass_total": 0.545,
+          "p_pass_resolved": 0.545
+        },
+        "phase2": {
+          "entered": 5450,
+          "passed": 773,
+          "censored": 4537,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 140,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1422,
+            "consistency_only": 6,
+            "both": 261
+          },
+          "median_days_to_pass": 130.0,
+          "p_pass_conditional": 0.14183486238532111,
+          "p_pass_total": 0.0773,
+          "p_pass_resolved": 0.8466593647316539
+        },
+        "funded_paths": 773,
+        "p_funded": 0.0773,
+        "median_days_to_funded": 320.0,
+        "incomplete_paths": 9977,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 152,
+        "p_payout_given_funded": 0.19663648124191463,
+        "p_payout": 0.0152,
+        "expected_payout_count_given_funded": 0.23027166882276842,
+        "expected_net_payout_usd_given_funded": 458.41954409648133,
+        "expected_refund_usd_given_funded": 68.6261319534282,
+        "median_days_to_first_payout": 333.0,
+        "ev_usd": -308.25936924134203,
+        "ev_mc_standard_error_usd": 3.4193858029957216,
+        "roi": -0.883264668313301,
+        "p_three_fail": 0.7855639800829999,
+        "p95_challenge_fees_until_funded_usd": 13262.0,
+        "p95_fees_until_funded_usd": 13262.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 1158.0,
+            "reached_paths": 152,
+            "p_reach_given_funded": 0.19663648124191463,
+            "p_reach": 0.0152,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 1737.0,
+            "reached_paths": 152,
+            "p_reach_given_funded": 0.19663648124191463,
+            "p_reach": 0.0152,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 50000.0,
+      "cost_mult": 2,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": 100000.0,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00011435300856160887,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6443,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 681,
+            "daily_and_max_dd": 0,
+            "timeout": 2876,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 183.0,
+          "p_pass_conditional": 0.6443,
+          "p_pass_total": 0.6443,
+          "p_pass_resolved": 0.6443
+        },
+        "phase2": {
+          "entered": 6443,
+          "passed": 3714,
+          "censored": 2506,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 223,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 27,
+            "both": 0
+          },
+          "median_days_to_pass": 70.0,
+          "p_pass_conditional": 0.5764395467949713,
+          "p_pass_total": 0.3714,
+          "p_pass_resolved": 0.9433578867157735
+        },
+        "funded_paths": 3714,
+        "p_funded": 0.3714,
+        "median_days_to_funded": 250.0,
+        "incomplete_paths": 9977,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 4,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 1584,
+        "p_payout_given_funded": 0.42649434571890144,
+        "p_payout": 0.1584,
+        "expected_payout_count_given_funded": 0.6090468497576736,
+        "expected_net_payout_usd_given_funded": 1211.822099407474,
+        "expected_refund_usd_given_funded": 148.8465266558966,
+        "median_days_to_first_payout": 289.0,
+        "ev_usd": 156.3523277199359,
+        "ev_mc_standard_error_usd": 12.842418597884837,
+        "roi": 0.4480009390256043,
+        "p_three_fail": 0.24838372165600006,
+        "p95_challenge_fees_until_funded_usd": 2443.0,
+        "p95_fees_until_funded_usd": 2443.0,
+        "ladder": [
+          {
+            "next_attempts": 2,
+            "budget_usd": 1158.0,
+            "reached_paths": 1584,
+            "p_reach_given_funded": 0.42649434571890144,
+            "p_reach": 0.1584,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          },
+          {
+            "next_attempts": 3,
+            "budget_usd": 1737.0,
+            "reached_paths": 1584,
+            "p_reach_given_funded": 0.42649434571890144,
+            "p_reach": 0.1584,
+            "median_payout_count_to_budget": 1.0,
+            "theoretical_min_payout_count": 1
+          }
+        ]
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 1,
+      "mode": "strict_hyro",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.0,
+        "drift_removed_per_day": 0.0,
+        "phase1": {
+          "entered": 10000,
+          "passed": 7749,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 136,
+            "daily_and_max_dd": 0,
+            "timeout": 2115,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1303,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 229.0,
+          "p_pass_conditional": 0.7749,
+          "p_pass_total": 0.7749,
+          "p_pass_resolved": 0.7749
+        },
+        "phase2": {
+          "entered": 7749,
+          "passed": 1766,
+          "censored": 5912,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 71,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 2860,
+            "consistency_only": 5,
+            "both": 465
+          },
+          "median_days_to_pass": 130.0,
+          "p_pass_conditional": 0.22790037424183765,
+          "p_pass_total": 0.1766,
+          "p_pass_resolved": 0.9613500272182907
+        },
+        "funded_paths": 1766,
+        "p_funded": 0.1766,
+        "median_days_to_funded": 309.0,
+        "incomplete_paths": 9990,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 602,
+        "p_payout_given_funded": 0.3408833522083805,
+        "p_payout": 0.0602,
+        "expected_payout_count_given_funded": 0.4614949037372593,
+        "expected_net_payout_usd_given_funded": 1836.8408558234648,
+        "expected_refund_usd_given_funded": 197.3714609286523,
+        "median_days_to_first_payout": 325.5,
+        "ev_usd": -219.7581048615761,
+        "ev_mc_standard_error_usd": 15.5299360352497,
+        "roi": -0.3795476767902869,
+        "p_three_fail": 0.5582549569040001,
+        "p95_challenge_fees_until_funded_usd": 9264.0,
+        "p95_fees_until_funded_usd": 9264.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 1,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.0,
+        "drift_removed_per_day": 0.0,
+        "phase1": {
+          "entered": 10000,
+          "passed": 9052,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 135,
+            "daily_and_max_dd": 0,
+            "timeout": 813,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 149.0,
+          "p_pass_conditional": 0.9052,
+          "p_pass_total": 0.9052,
+          "p_pass_resolved": 0.9052
+        },
+        "phase2": {
+          "entered": 9052,
+          "passed": 7364,
+          "censored": 1586,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 102,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 31,
+            "both": 0
+          },
+          "median_days_to_pass": 63.0,
+          "p_pass_conditional": 0.8135218736190897,
+          "p_pass_total": 0.7364,
+          "p_pass_resolved": 0.986338065898741
+        },
+        "funded_paths": 7364,
+        "p_funded": 0.7364,
+        "median_days_to_funded": 221.0,
+        "incomplete_paths": 9990,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 4,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 4870,
+        "p_payout_given_funded": 0.6613253666485606,
+        "p_payout": 0.487,
+        "expected_payout_count_given_funded": 1.2278652906029333,
+        "expected_net_payout_usd_given_funded": 4886.204845144798,
+        "expected_refund_usd_given_funded": 382.9073872895166,
+        "median_days_to_first_payout": 267.0,
+        "ev_usd": 3301.17424796463,
+        "ev_mc_standard_error_usd": 48.622056915646915,
+        "roi": 5.701509927400052,
+        "p_three_fail": 0.018316235455999988,
+        "p95_challenge_fees_until_funded_usd": 1737.0,
+        "p95_fees_until_funded_usd": 1737.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 1,
+      "mode": "strict_hyro",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.2,
+        "drift_removed_per_day": 0.00010268225244302063,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6951,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 278,
+            "daily_and_max_dd": 0,
+            "timeout": 2771,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1242,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 237.0,
+          "p_pass_conditional": 0.6951,
+          "p_pass_total": 0.6951,
+          "p_pass_resolved": 0.6951
+        },
+        "phase2": {
+          "entered": 6951,
+          "passed": 1287,
+          "censored": 5567,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 97,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 2334,
+            "consistency_only": 4,
+            "both": 410
+          },
+          "median_days_to_pass": 130.0,
+          "p_pass_conditional": 0.18515321536469573,
+          "p_pass_total": 0.1287,
+          "p_pass_resolved": 0.9299132947976878
+        },
+        "funded_paths": 1287,
+        "p_funded": 0.1287,
+        "median_days_to_funded": 312.0,
+        "incomplete_paths": 9983,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 366,
+        "p_payout_given_funded": 0.28438228438228436,
+        "p_payout": 0.0366,
+        "expected_payout_count_given_funded": 0.3706293706293706,
+        "expected_net_payout_usd_given_funded": 1474.0563741197907,
+        "expected_refund_usd_given_funded": 164.65734265734264,
+        "median_days_to_first_payout": 327.0,
+        "ev_usd": -368.0975446507829,
+        "ev_mc_standard_error_usd": 11.68789121196178,
+        "roi": -0.6357470546645646,
+        "p_three_fail": 0.661459323097,
+        "p95_challenge_fees_until_funded_usd": 12738.0,
+        "p95_fees_until_funded_usd": 12738.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 1,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.2,
+        "drift_removed_per_day": 0.00010268225244302063,
+        "phase1": {
+          "entered": 10000,
+          "passed": 8193,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 278,
+            "daily_and_max_dd": 0,
+            "timeout": 1529,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 164.0,
+          "p_pass_conditional": 0.8193,
+          "p_pass_total": 0.8193,
+          "p_pass_resolved": 0.8193
+        },
+        "phase2": {
+          "entered": 8193,
+          "passed": 5951,
+          "censored": 2079,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 163,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 41,
+            "both": 0
+          },
+          "median_days_to_pass": 67.0,
+          "p_pass_conditional": 0.7263517637007201,
+          "p_pass_total": 0.5951,
+          "p_pass_resolved": 0.9733398756951259
+        },
+        "funded_paths": 5951,
+        "p_funded": 0.5951,
+        "median_days_to_funded": 236.0,
+        "incomplete_paths": 9983,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 5,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 3276,
+        "p_payout_given_funded": 0.5504957150058813,
+        "p_payout": 0.3276,
+        "expected_payout_count_given_funded": 0.9028734666442615,
+        "expected_net_payout_usd_given_funded": 3593.3942380920103,
+        "expected_refund_usd_given_funded": 318.7370189884053,
+        "median_days_to_first_payout": 278.0,
+        "ev_usd": 1749.1093110885554,
+        "ev_mc_standard_error_usd": 38.549596201253486,
+        "roi": 3.0209141815000957,
+        "p_three_fail": 0.06638092964900001,
+        "p95_challenge_fees_until_funded_usd": 2316.0,
+        "p95_fees_until_funded_usd": 2316.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 1,
+      "mode": "strict_hyro",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00015402337866453092,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6427,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 370,
+            "daily_and_max_dd": 0,
+            "timeout": 3203,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1204,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 241.0,
+          "p_pass_conditional": 0.6427,
+          "p_pass_total": 0.6427,
+          "p_pass_resolved": 0.6427
+        },
+        "phase2": {
+          "entered": 6427,
+          "passed": 1061,
+          "censored": 5258,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 108,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 2017,
+            "consistency_only": 6,
+            "both": 374
+          },
+          "median_days_to_pass": 131.0,
+          "p_pass_conditional": 0.16508479850630153,
+          "p_pass_total": 0.1061,
+          "p_pass_resolved": 0.9076133447390933
+        },
+        "funded_paths": 1061,
+        "p_funded": 0.1061,
+        "median_days_to_funded": 315.0,
+        "incomplete_paths": 9982,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 272,
+        "p_payout_given_funded": 0.2563619227144204,
+        "p_payout": 0.0272,
+        "expected_payout_count_given_funded": 0.31856738925541944,
+        "expected_net_payout_usd_given_funded": 1268.1587497140997,
+        "expected_refund_usd_given_funded": 148.43355325164939,
+        "median_days_to_first_payout": 327.5,
+        "ev_usd": -428.69955665533405,
+        "ev_mc_standard_error_usd": 9.60067291680013,
+        "roi": -0.7404137420644802,
+        "p_three_fail": 0.7142772400190001,
+        "p95_challenge_fees_until_funded_usd": 15633.0,
+        "p95_fees_until_funded_usd": 15633.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 1,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00015402337866453092,
+        "phase1": {
+          "entered": 10000,
+          "passed": 7631,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 369,
+            "daily_and_max_dd": 0,
+            "timeout": 2000,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 172.0,
+          "p_pass_conditional": 0.7631,
+          "p_pass_total": 0.7631,
+          "p_pass_resolved": 0.7631
+        },
+        "phase2": {
+          "entered": 7631,
+          "passed": 5177,
+          "censored": 2296,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 158,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 33,
+            "both": 0
+          },
+          "median_days_to_pass": 68.0,
+          "p_pass_conditional": 0.6784169833573581,
+          "p_pass_total": 0.5177,
+          "p_pass_resolved": 0.9703842549203374
+        },
+        "funded_paths": 5177,
+        "p_funded": 0.5177,
+        "median_days_to_funded": 242.0,
+        "incomplete_paths": 9981,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 7,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 2579,
+        "p_payout_given_funded": 0.4981649604017771,
+        "p_payout": 0.2579,
+        "expected_payout_count_given_funded": 0.7836584894726676,
+        "expected_net_payout_usd_given_funded": 3118.6670478244187,
+        "expected_refund_usd_given_funded": 288.4375120726289,
+        "median_days_to_first_payout": 281.0,
+        "ev_usd": 1184.8580306587019,
+        "ev_mc_standard_error_usd": 34.01561259229064,
+        "roi": 2.0463869268716786,
+        "p_three_fail": 0.11218938976699996,
+        "p95_challenge_fees_until_funded_usd": 2895.0,
+        "p95_fees_until_funded_usd": 2895.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 1,
+      "mode": "strict_hyro",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.4,
+        "drift_removed_per_day": 0.00020536450488604127,
+        "phase1": {
+          "entered": 10000,
+          "passed": 5815,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 527,
+            "daily_and_max_dd": 0,
+            "timeout": 3658,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1142,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 245.0,
+          "p_pass_conditional": 0.5815,
+          "p_pass_total": 0.5815,
+          "p_pass_resolved": 0.5815
+        },
+        "phase2": {
+          "entered": 5815,
+          "passed": 857,
+          "censored": 4839,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 119,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1672,
+            "consistency_only": 3,
+            "both": 328
+          },
+          "median_days_to_pass": 132.0,
+          "p_pass_conditional": 0.1473774720550301,
+          "p_pass_total": 0.0857,
+          "p_pass_resolved": 0.8780737704918032
+        },
+        "funded_paths": 857,
+        "p_funded": 0.0857,
+        "median_days_to_funded": 318.0,
+        "incomplete_paths": 9979,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 189,
+        "p_payout_given_funded": 0.220536756126021,
+        "p_payout": 0.0189,
+        "expected_payout_count_given_funded": 0.2660443407234539,
+        "expected_net_payout_usd_given_funded": 1057.7887437335346,
+        "expected_refund_usd_given_funded": 127.69078179696616,
+        "median_days_to_first_payout": 327.0,
+        "ev_usd": -477.4044046620361,
+        "ev_mc_standard_error_usd": 7.770284702974393,
+        "roi": -0.8245326505389224,
+        "p_three_fail": 0.764304047207,
+        "p95_challenge_fees_until_funded_usd": 19686.0,
+        "p95_fees_until_funded_usd": 19686.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 1,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.4,
+        "drift_removed_per_day": 0.00020536450488604127,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6957,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 526,
+            "daily_and_max_dd": 0,
+            "timeout": 2517,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 178.0,
+          "p_pass_conditional": 0.6957,
+          "p_pass_total": 0.6957,
+          "p_pass_resolved": 0.6957
+        },
+        "phase2": {
+          "entered": 6957,
+          "passed": 4360,
+          "censored": 2412,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 185,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 32,
+            "both": 0
+          },
+          "median_days_to_pass": 70.0,
+          "p_pass_conditional": 0.6267069138996694,
+          "p_pass_total": 0.436,
+          "p_pass_resolved": 0.9592959295929593
+        },
+        "funded_paths": 4360,
+        "p_funded": 0.436,
+        "median_days_to_funded": 247.0,
+        "incomplete_paths": 9978,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 4,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 1987,
+        "p_payout_given_funded": 0.45573394495412844,
+        "p_payout": 0.1987,
+        "expected_payout_count_given_funded": 0.6724770642201835,
+        "expected_net_payout_usd_given_funded": 2676.6767952996493,
+        "expected_refund_usd_given_funded": 263.8699541284404,
+        "median_days_to_first_payout": 285.0,
+        "ev_usd": 703.078382750647,
+        "ev_mc_standard_error_usd": 28.721807260477693,
+        "roi": 1.2142977249579396,
+        "p_three_fail": 0.17940614400000005,
+        "p95_challenge_fees_until_funded_usd": 3474.0,
+        "p95_fees_until_funded_usd": 3474.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 2,
+      "mode": "strict_hyro",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.0,
+        "drift_removed_per_day": 0.0,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6771,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 332,
+            "daily_and_max_dd": 0,
+            "timeout": 2897,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1103,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 238.0,
+          "p_pass_conditional": 0.6771,
+          "p_pass_total": 0.6771,
+          "p_pass_resolved": 0.6771
+        },
+        "phase2": {
+          "entered": 6771,
+          "passed": 1245,
+          "censored": 5414,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 112,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 2181,
+            "consistency_only": 6,
+            "both": 373
+          },
+          "median_days_to_pass": 133.0,
+          "p_pass_conditional": 0.18387239698715108,
+          "p_pass_total": 0.1245,
+          "p_pass_resolved": 0.9174649963154016
+        },
+        "funded_paths": 1245,
+        "p_funded": 0.1245,
+        "median_days_to_funded": 315.0,
+        "incomplete_paths": 9983,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 321,
+        "p_payout_given_funded": 0.25783132530120484,
+        "p_payout": 0.0321,
+        "expected_payout_count_given_funded": 0.3285140562248996,
+        "expected_net_payout_usd_given_funded": 1307.5166342994935,
+        "expected_refund_usd_given_funded": 149.2843373493976,
+        "median_days_to_first_payout": 329.0,
+        "ev_usd": -397.62827902971304,
+        "ev_mc_standard_error_usd": 10.638469389040512,
+        "roi": -0.6867500501376737,
+        "p_three_fail": 0.6710709688749998,
+        "p95_challenge_fees_until_funded_usd": 13317.0,
+        "p95_fees_until_funded_usd": 13317.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 2,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.0,
+        "drift_removed_per_day": 0.0,
+        "phase1": {
+          "entered": 10000,
+          "passed": 7874,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 331,
+            "daily_and_max_dd": 0,
+            "timeout": 1795,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 169.0,
+          "p_pass_conditional": 0.7874,
+          "p_pass_total": 0.7874,
+          "p_pass_resolved": 0.7874
+        },
+        "phase2": {
+          "entered": 7874,
+          "passed": 5493,
+          "censored": 2214,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 167,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 33,
+            "both": 0
+          },
+          "median_days_to_pass": 68.0,
+          "p_pass_conditional": 0.6976123952247905,
+          "p_pass_total": 0.5493,
+          "p_pass_resolved": 0.9704946996466431
+        },
+        "funded_paths": 5493,
+        "p_funded": 0.5493,
+        "median_days_to_funded": 240.0,
+        "incomplete_paths": 9982,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 6,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 2870,
+        "p_payout_given_funded": 0.5224831603859458,
+        "p_payout": 0.287,
+        "expected_payout_count_given_funded": 0.8354269069725104,
+        "expected_net_payout_usd_given_funded": 3325.3627457640255,
+        "expected_refund_usd_given_funded": 302.5177498634626,
+        "median_days_to_first_payout": 280.0,
+        "ev_usd": 1413.7947562481793,
+        "ev_mc_standard_error_usd": 35.97694089831447,
+        "roi": 2.441787143779239,
+        "p_three_fail": 0.09155091184299999,
+        "p95_challenge_fees_until_funded_usd": 2316.0,
+        "p95_fees_until_funded_usd": 2316.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 2,
+      "mode": "strict_hyro",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.2,
+        "drift_removed_per_day": 7.614101998281732e-05,
+        "phase1": {
+          "entered": 10000,
+          "passed": 5888,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 541,
+            "daily_and_max_dd": 0,
+            "timeout": 3571,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1029,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 244.0,
+          "p_pass_conditional": 0.5888,
+          "p_pass_total": 0.5888,
+          "p_pass_resolved": 0.5888
+        },
+        "phase2": {
+          "entered": 5888,
+          "passed": 896,
+          "censored": 4860,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 132,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1681,
+            "consistency_only": 4,
+            "both": 308
+          },
+          "median_days_to_pass": 133.0,
+          "p_pass_conditional": 0.15217391304347827,
+          "p_pass_total": 0.0896,
+          "p_pass_resolved": 0.8715953307392996
+        },
+        "funded_paths": 896,
+        "p_funded": 0.0896,
+        "median_days_to_funded": 318.0,
+        "incomplete_paths": 9978,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 194,
+        "p_payout_given_funded": 0.21651785714285715,
+        "p_payout": 0.0194,
+        "expected_payout_count_given_funded": 0.26674107142857145,
+        "expected_net_payout_usd_given_funded": 1061.7726748003504,
+        "expected_refund_usd_given_funded": 125.36383928571429,
+        "median_days_to_first_payout": 332.0,
+        "ev_usd": -472.63256833788864,
+        "ev_mc_standard_error_usd": 8.055084482121847,
+        "roi": -0.8162911370257144,
+        "p_three_fail": 0.7545651568639999,
+        "p95_challenge_fees_until_funded_usd": 18528.0,
+        "p95_fees_until_funded_usd": 18528.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 2,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.2,
+        "drift_removed_per_day": 7.614101998281732e-05,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6917,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 540,
+            "daily_and_max_dd": 0,
+            "timeout": 2543,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 178.0,
+          "p_pass_conditional": 0.6917,
+          "p_pass_total": 0.6917,
+          "p_pass_resolved": 0.6917
+        },
+        "phase2": {
+          "entered": 6917,
+          "passed": 4298,
+          "censored": 2422,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 197,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 22,
+            "both": 0
+          },
+          "median_days_to_pass": 69.0,
+          "p_pass_conditional": 0.6213676449327743,
+          "p_pass_total": 0.4298,
+          "p_pass_resolved": 0.9561735261401557
+        },
+        "funded_paths": 4298,
+        "p_funded": 0.4298,
+        "median_days_to_funded": 248.0,
+        "incomplete_paths": 9978,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 2,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 1948,
+        "p_payout_given_funded": 0.4532340623545835,
+        "p_payout": 0.1948,
+        "expected_payout_count_given_funded": 0.6703117729176361,
+        "expected_net_payout_usd_given_funded": 2666.8501537191014,
+        "expected_refund_usd_given_funded": 262.42252210330383,
+        "median_days_to_first_payout": 285.0,
+        "ev_usd": 680.0013960684698,
+        "ev_mc_standard_error_usd": 28.54566607808467,
+        "roi": 1.1744410985638511,
+        "p_three_fail": 0.18538800840800004,
+        "p95_challenge_fees_until_funded_usd": 3474.0,
+        "p95_fees_until_funded_usd": 3474.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 2,
+      "mode": "strict_hyro",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00011421152997422596,
+        "phase1": {
+          "entered": 10000,
+          "passed": 5447,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 685,
+            "daily_and_max_dd": 0,
+            "timeout": 3868,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 993,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 247.0,
+          "p_pass_conditional": 0.5447,
+          "p_pass_total": 0.5447,
+          "p_pass_resolved": 0.5447
+        },
+        "phase2": {
+          "entered": 5447,
+          "passed": 771,
+          "censored": 4536,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 140,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1424,
+            "consistency_only": 6,
+            "both": 257
+          },
+          "median_days_to_pass": 130.0,
+          "p_pass_conditional": 0.1415458050302919,
+          "p_pass_total": 0.0771,
+          "p_pass_resolved": 0.8463227222832053
+        },
+        "funded_paths": 771,
+        "p_funded": 0.0771,
+        "median_days_to_funded": 320.0,
+        "incomplete_paths": 9977,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 154,
+        "p_payout_given_funded": 0.19974059662775617,
+        "p_payout": 0.0154,
+        "expected_payout_count_given_funded": 0.23346303501945526,
+        "expected_net_payout_usd_given_funded": 929.0725807318194,
+        "expected_refund_usd_given_funded": 115.64980544747083,
+        "median_days_to_first_payout": 333.0,
+        "ev_usd": -498.4519040255767,
+        "ev_mc_standard_error_usd": 6.726781751528622,
+        "roi": -0.8608841174880427,
+        "p_three_fail": 0.7860749159890001,
+        "p95_challenge_fees_until_funded_usd": 22002.0,
+        "p95_fees_until_funded_usd": 22002.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 2,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.3,
+        "drift_removed_per_day": 0.00011421152997422596,
+        "phase1": {
+          "entered": 10000,
+          "passed": 6440,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 682,
+            "daily_and_max_dd": 0,
+            "timeout": 2878,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 184.0,
+          "p_pass_conditional": 0.644,
+          "p_pass_total": 0.644,
+          "p_pass_resolved": 0.644
+        },
+        "phase2": {
+          "entered": 6440,
+          "passed": 3710,
+          "censored": 2506,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 224,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 24,
+            "both": 0
+          },
+          "median_days_to_pass": 70.0,
+          "p_pass_conditional": 0.5760869565217391,
+          "p_pass_total": 0.371,
+          "p_pass_resolved": 0.9430604982206405
+        },
+        "funded_paths": 3710,
+        "p_funded": 0.371,
+        "median_days_to_funded": 251.0,
+        "incomplete_paths": 9977,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 4,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 1578,
+        "p_payout_given_funded": 0.4253369272237197,
+        "p_payout": 0.1578,
+        "expected_payout_count_given_funded": 0.6059299191374663,
+        "expected_net_payout_usd_given_funded": 2411.167928745996,
+        "expected_refund_usd_given_funded": 246.2700808625337,
+        "median_days_to_first_payout": 289.0,
+        "ev_usd": 406.90950156476447,
+        "ev_mc_standard_error_usd": 25.173988151634035,
+        "roi": 0.7027797954486433,
+        "p_three_fail": 0.248858189,
+        "p95_challenge_fees_until_funded_usd": 4053.0,
+        "p95_fees_until_funded_usd": 4053.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 2,
+      "mode": "strict_hyro",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.4,
+        "drift_removed_per_day": 0.00015228203996563465,
+        "phase1": {
+          "entered": 10000,
+          "passed": 4942,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 891,
+            "daily_and_max_dd": 0,
+            "timeout": 4167,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 964,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 250.0,
+          "p_pass_conditional": 0.4942,
+          "p_pass_total": 0.4942,
+          "p_pass_resolved": 0.4942
+        },
+        "phase2": {
+          "entered": 4942,
+          "passed": 604,
+          "censored": 4198,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 140,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 1223,
+            "consistency_only": 7,
+            "both": 227
+          },
+          "median_days_to_pass": 129.0,
+          "p_pass_conditional": 0.12221772561715905,
+          "p_pass_total": 0.0604,
+          "p_pass_resolved": 0.8118279569892473
+        },
+        "funded_paths": 604,
+        "p_funded": 0.0604,
+        "median_days_to_funded": 318.0,
+        "incomplete_paths": 9976,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 0,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 121,
+        "p_payout_given_funded": 0.20033112582781457,
+        "p_payout": 0.0121,
+        "expected_payout_count_given_funded": 0.23013245033112584,
+        "expected_net_payout_usd_given_funded": 916.1657259140177,
+        "expected_refund_usd_given_funded": 115.99172185430463,
+        "median_days_to_first_payout": 334.0,
+        "ev_usd": -516.6576901547933,
+        "ev_mc_standard_error_usd": 5.846454127678987,
+        "roi": -0.8923276168476568,
+        "p_three_fail": 0.829524131136,
+        "p95_challenge_fees_until_funded_usd": 28371.0,
+        "p95_fees_until_funded_usd": 28371.0,
+        "ladder": []
+      }
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 2,
+      "mode": "no_qday_constraint",
+      "next_account_size_usd": null,
+      "result": {
+        "n_paths": 10000,
+        "horizon_days": 365,
+        "haircut": 0.4,
+        "drift_removed_per_day": 0.00015228203996563465,
+        "phase1": {
+          "entered": 10000,
+          "passed": 5906,
+          "censored": 0,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 887,
+            "daily_and_max_dd": 0,
+            "timeout": 3207,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 0,
+            "both": 0
+          },
+          "median_days_to_pass": 187.0,
+          "p_pass_conditional": 0.5906,
+          "p_pass_total": 0.5906,
+          "p_pass_resolved": 0.5906
+        },
+        "phase2": {
+          "entered": 5906,
+          "passed": 3141,
+          "censored": 2514,
+          "failures": {
+            "daily_dd": 0,
+            "max_dd": 251,
+            "daily_and_max_dd": 0,
+            "timeout": 0,
+            "exposure": 0,
+            "exposure_and_dd": 0
+          },
+          "target_blocked": {
+            "qday_only": 0,
+            "consistency_only": 29,
+            "both": 0
+          },
+          "median_days_to_pass": 72.0,
+          "p_pass_conditional": 0.5318320352184219,
+          "p_pass_total": 0.3141,
+          "p_pass_resolved": 0.926002358490566
+        },
+        "funded_paths": 3141,
+        "p_funded": 0.3141,
+        "median_days_to_funded": 253.0,
+        "incomplete_paths": 9976,
+        "funded_failures": {
+          "daily_dd": 0,
+          "max_dd": 5,
+          "daily_and_max_dd": 0,
+          "timeout": 0,
+          "exposure": 0,
+          "exposure_and_dd": 0
+        },
+        "paid_paths": 1255,
+        "p_payout_given_funded": 0.39955428207577204,
+        "p_payout": 0.1255,
+        "expected_payout_count_given_funded": 0.5546004457179242,
+        "expected_net_payout_usd_given_funded": 2207.809680112336,
+        "expected_refund_usd_given_funded": 231.34192932187202,
+        "median_days_to_first_payout": 289.0,
+        "ev_usd": 187.13752052328482,
+        "ev_mc_standard_error_usd": 22.142345662774616,
+        "roi": 0.3232081528899565,
+        "p_three_fail": 0.3226876977789999,
+        "p95_challenge_fees_until_funded_usd": 4632.0,
+        "p95_fees_until_funded_usd": 4632.0,
+        "ladder": []
+      }
+    }
+  ],
+  "tiers": [
+    {
+      "account_size_usd": 1000.0,
+      "cost_mult": 1,
+      "orders_requested": 54442,
+      "orders_truncated": 34552,
+      "order_fraction": 0.6346570662356269,
+      "entries_requested": 4692,
+      "entries_truncated": 2508,
+      "entry_fraction": 0.5345268542199488,
+      "notional_requested_usd": 521048.93814807665,
+      "notional_truncated_usd": 112014.41775657088,
+      "notional_fraction": 0.2149786892469159,
+      "net_sharpe": 1.9839490870885308,
+      "no_floor_sharpe": 2.1470887740059093,
+      "delta_sharpe": -0.16313968691737846,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 3302
+    },
+    {
+      "account_size_usd": 1000.0,
+      "cost_mult": 2,
+      "orders_requested": 55175,
+      "orders_truncated": 35684,
+      "order_fraction": 0.6467421839601268,
+      "entries_requested": 4911,
+      "entries_truncated": 2809,
+      "entry_fraction": 0.571981266544492,
+      "notional_requested_usd": 480888.45459248975,
+      "notional_truncated_usd": 124497.71083831272,
+      "notional_fraction": 0.258891037306798,
+      "net_sharpe": 1.4619664655677032,
+      "no_floor_sharpe": 1.5898901949577189,
+      "delta_sharpe": -0.12792372939001573,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 4006
+    },
+    {
+      "account_size_usd": 2500.0,
+      "cost_mult": 1,
+      "orders_requested": 53407,
+      "orders_truncated": 27364,
+      "order_fraction": 0.5123672926769899,
+      "entries_requested": 2886,
+      "entries_truncated": 303,
+      "entry_fraction": 0.104989604989605,
+      "notional_requested_usd": 1258627.795622218,
+      "notional_truncated_usd": 68614.77296753519,
+      "notional_fraction": 0.0545155392294627,
+      "net_sharpe": 2.1363120057818215,
+      "no_floor_sharpe": 2.1470887740059093,
+      "delta_sharpe": -0.010776768224087796,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 2311
+    },
+    {
+      "account_size_usd": 2500.0,
+      "cost_mult": 2,
+      "orders_requested": 53519,
+      "orders_truncated": 27704,
+      "order_fraction": 0.5176479381154356,
+      "entries_requested": 2905,
+      "entries_truncated": 331,
+      "entry_fraction": 0.11394148020654045,
+      "notional_requested_usd": 1116358.62660066,
+      "notional_truncated_usd": 66674.63389812577,
+      "notional_fraction": 0.05972510294577264,
+      "net_sharpe": 1.586868323513944,
+      "no_floor_sharpe": 1.5898901949577189,
+      "delta_sharpe": -0.0030218714437748595,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 2448
+    },
+    {
+      "account_size_usd": 5000.0,
+      "cost_mult": 1,
+      "orders_requested": 53284,
+      "orders_truncated": 24222,
+      "order_fraction": 0.4545829892650702,
+      "entries_requested": 2637,
+      "entries_truncated": 61,
+      "entry_fraction": 0.023132347364429276,
+      "notional_requested_usd": 2498998.6503683864,
+      "notional_truncated_usd": 71334.19625324984,
+      "notional_fraction": 0.028545111956236636,
+      "net_sharpe": 2.150889917282233,
+      "no_floor_sharpe": 2.1470887740059093,
+      "delta_sharpe": 0.0038011432763238595,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 2021
+    },
+    {
+      "account_size_usd": 5000.0,
+      "cost_mult": 2,
+      "orders_requested": 53508,
+      "orders_truncated": 24805,
+      "order_fraction": 0.4635755401061524,
+      "entries_requested": 2637,
+      "entries_truncated": 64,
+      "entry_fraction": 0.02427000379218809,
+      "notional_requested_usd": 2215214.8831366342,
+      "notional_truncated_usd": 70974.00206560711,
+      "notional_fraction": 0.03203933063374487,
+      "net_sharpe": 1.6026011800246376,
+      "no_floor_sharpe": 1.5898901949577189,
+      "delta_sharpe": 0.0127109850669187,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 2298
+    },
+    {
+      "account_size_usd": 25000.0,
+      "cost_mult": 1,
+      "orders_requested": 53753,
+      "orders_truncated": 14001,
+      "order_fraction": 0.260469183115361,
+      "entries_requested": 2606,
+      "entries_truncated": 21,
+      "entry_fraction": 0.008058326937835763,
+      "notional_requested_usd": 12422819.668086825,
+      "notional_truncated_usd": 56479.3488011791,
+      "notional_fraction": 0.004546419436987383,
+      "net_sharpe": 2.1498261625934285,
+      "no_floor_sharpe": 2.1470887740059093,
+      "delta_sharpe": 0.0027373885875192627,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 1355
+    },
+    {
+      "account_size_usd": 25000.0,
+      "cost_mult": 2,
+      "orders_requested": 53733,
+      "orders_truncated": 14690,
+      "order_fraction": 0.2733887927344462,
+      "entries_requested": 2606,
+      "entries_truncated": 22,
+      "entry_fraction": 0.00844205679201842,
+      "notional_requested_usd": 10971124.991639547,
+      "notional_truncated_usd": 58850.986949709404,
+      "notional_fraction": 0.005364170674799194,
+      "net_sharpe": 1.594527063202981,
+      "no_floor_sharpe": 1.5898901949577189,
+      "delta_sharpe": 0.004636868245262216,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 1486
+    },
+    {
+      "account_size_usd": 50000.0,
+      "cost_mult": 1,
+      "orders_requested": 53724,
+      "orders_truncated": 9703,
+      "order_fraction": 0.18060829424465788,
+      "entries_requested": 2606,
+      "entries_truncated": 21,
+      "entry_fraction": 0.008058326937835763,
+      "notional_requested_usd": 24815657.616347123,
+      "notional_truncated_usd": 41379.07041389501,
+      "notional_fraction": 0.0016674581449188301,
+      "net_sharpe": 2.1491185451321724,
+      "no_floor_sharpe": 2.1470887740059093,
+      "delta_sharpe": 0.0020297711262631246,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 678
+    },
+    {
+      "account_size_usd": 50000.0,
+      "cost_mult": 2,
+      "orders_requested": 53779,
+      "orders_truncated": 10284,
+      "order_fraction": 0.19122705888915748,
+      "entries_requested": 2606,
+      "entries_truncated": 22,
+      "entry_fraction": 0.00844205679201842,
+      "notional_requested_usd": 21906039.286184497,
+      "notional_truncated_usd": 43606.75480564847,
+      "notional_fraction": 0.0019906270702778287,
+      "net_sharpe": 1.5926507333936266,
+      "no_floor_sharpe": 1.5898901949577189,
+      "delta_sharpe": 0.0027605384359077334,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 833
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 1,
+      "orders_requested": 53699,
+      "orders_truncated": 6270,
+      "order_fraction": 0.11676195087431795,
+      "entries_requested": 2606,
+      "entries_truncated": 13,
+      "entry_fraction": 0.0049884881043745204,
+      "notional_requested_usd": 49598597.13754088,
+      "notional_truncated_usd": 27511.635883563747,
+      "notional_fraction": 0.0005546857667621481,
+      "net_sharpe": 2.1476315363555667,
+      "no_floor_sharpe": 2.1470887740059093,
+      "delta_sharpe": 0.0005427623496574441,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 339
+    },
+    {
+      "account_size_usd": 100000.0,
+      "cost_mult": 2,
+      "orders_requested": 53769,
+      "orders_truncated": 6654,
+      "order_fraction": 0.1237516040841377,
+      "entries_requested": 2606,
+      "entries_truncated": 14,
+      "entry_fraction": 0.005372217958557176,
+      "notional_requested_usd": 43773339.95917709,
+      "notional_truncated_usd": 29104.955666473477,
+      "notional_fraction": 0.0006649014147336413,
+      "net_sharpe": 1.5905259130475562,
+      "no_floor_sharpe": 1.5898901949577189,
+      "delta_sharpe": 0.0006357180898373116,
+      "cap_exceptions": 2334,
+      "risk_floor_overrides": 445
+    }
+  ]
+}

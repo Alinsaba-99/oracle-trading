@@ -1,0 +1,72 @@
+{
+  "profile_id": "hyrotrader_2step_50k",
+  "terms_note": "Editable research baseline, not verified firm terms. Fees are nominal inputs; split, refund, minimum payout, leverage and duration are research assumptions.",
+  "account_size_usd": 50000,
+  "challenge_fee_usd": 349,
+  "activation_fee_usd": 0,
+  "fee_refunded_on_first_payout": true,
+  "payout_split": 0.8,
+  "min_payout_usd": 50,
+  "min_order_notional_usd": 10,
+  "steps": [
+    {
+      "profit_target": 0.1,
+      "daily_dd_limit": 0.05,
+      "max_dd_limit": 0.1,
+      "max_dd_mode": "static",
+      "consistency_best_day_cap": 0.4,
+      "qualifying_days_required": 4,
+      "qualifying_min_notional_pct": 0.05,
+      "qualifying_min_abs_pnl_on_notional": 0.01,
+      "max_days": 365
+    },
+    {
+      "profit_target": 0.05,
+      "daily_dd_limit": 0.05,
+      "max_dd_limit": 0.1,
+      "max_dd_mode": "static",
+      "consistency_best_day_cap": 0.4,
+      "qualifying_days_required": 4,
+      "qualifying_min_notional_pct": 0.05,
+      "qualifying_min_abs_pnl_on_notional": 0.01,
+      "max_days": 365
+    }
+  ],
+  "funded": {
+    "daily_dd_limit": 0.05,
+    "max_dd_limit": 0.1,
+    "max_dd_mode": "static",
+    "max_open_notional_mult": 2,
+    "max_margin_pct": 0.25,
+    "margin_leverage": 10,
+    "payout_cap_pct": 0.05,
+    "auto_harvest_trigger_pct": 0.0485,
+    "funded_dd_throttle_trigger": 0.04,
+    "funded_dd_throttle_scale": 0.5,
+    "funded_dd_throttle_release": 0.02
+  },
+  "guardrails": {
+    "max_single_weight": 0.06,
+    "max_single_daily_vol_contrib": 0.004,
+    "single_asset_crash_cooldown": {
+      "trailing_return_limit": -0.3,
+      "bars_4h": 42
+    },
+    "soft_daily_stop": 0.025,
+    "daily_reset_utc_hour": 0,
+    "use_1h_intrabar_worst_case": true
+  },
+  "monte_carlo": {
+    "method": "stationary_block_bootstrap",
+    "n_paths": 10000,
+    "mean_block_days": 8,
+    "seed": 42,
+    "haircuts": [
+      0,
+      0.2,
+      0.3,
+      0.4
+    ],
+    "horizon_days": 365
+  }
+}
