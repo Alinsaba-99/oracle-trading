@@ -1,0 +1,2808 @@
+{
+  "coverage": [
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "BTCUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "ETHUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "SOLUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "BNBUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "XRPUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "DOGEUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "ADAUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "AVAXUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "LINKUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "DOTUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "LTCUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "ATOMUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "NEARUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "OPUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "ARBUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "SUIUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "BCHUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "ETCUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "FILUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "AAVEUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "UNIUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "INJUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "APTUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": [
+          "2026-06-24T04:00:00+00:00"
+        ]
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 1
+      },
+      "funding_settlement_rows": 3107,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T20:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "TIAUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "SEIUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "TRXUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "XLMUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "HBARUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "VETUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "ALGOUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "SANDUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "MANAUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": [
+          "2026-06-24T04:00:00+00:00"
+        ]
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 1
+      },
+      "funding_settlement_rows": 2661,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T20:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "AXSUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "CRVUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "LDOUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "RUNEUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "SNXUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "DYDXUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "GRTUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 1554,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T16:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "ICPUSDT"
+    },
+    {
+      "classification_evidence": "only_zero_volume_no_trade_klines_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2025-01-06T09:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 12432,
+      "status": "inactive_before_holdout",
+      "symbol": "FTMUSDT"
+    },
+    {
+      "classification_evidence": "no_kline_archive_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2024-09-04T08:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ]
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 1554,
+      "source_last_kline_utc": null,
+      "source_zero_trade_klines_excluded": 0,
+      "status": "inactive_before_holdout",
+      "symbol": "MATICUSDT"
+    },
+    {
+      "classification_evidence": "only_zero_volume_no_trade_klines_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2024-06-11T08:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 12432,
+      "status": "inactive_before_holdout",
+      "symbol": "WAVESUSDT"
+    },
+    {
+      "classification_evidence": "no_kline_archive_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2025-05-21T08:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ]
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 1554,
+      "source_last_kline_utc": null,
+      "source_zero_trade_klines_excluded": 0,
+      "status": "inactive_before_holdout",
+      "symbol": "EOSUSDT"
+    },
+    {
+      "classification_evidence": "only_zero_volume_no_trade_klines_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2025-01-31T09:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 12432,
+      "status": "inactive_before_holdout",
+      "symbol": "OMGUSDT"
+    },
+    {
+      "classification_evidence": "no_kline_archive_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2024-07-16T08:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ]
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": null,
+      "source_zero_trade_klines_excluded": 0,
+      "status": "inactive_before_holdout",
+      "symbol": "RNDRUSDT"
+    },
+    {
+      "classification_evidence": "only_zero_volume_no_trade_klines_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2024-06-25T09:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 12432,
+      "status": "inactive_before_holdout",
+      "symbol": "OCEANUSDT"
+    },
+    {
+      "classification_evidence": "only_zero_volume_no_trade_klines_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2024-06-25T09:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 12432,
+      "status": "inactive_before_holdout",
+      "symbol": "AGIXUSDT"
+    },
+    {
+      "classification_evidence": "only_zero_volume_no_trade_klines_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2024-10-22T08:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 12432,
+      "status": "inactive_before_holdout",
+      "symbol": "KLAYUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": [
+          "2026-01-05T04:00:00+00:00",
+          "2026-06-24T04:00:00+00:00"
+        ]
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 2
+      },
+      "funding_settlement_rows": 3183,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T20:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "LUNA2USDT"
+    },
+    {
+      "classification_evidence": "no_kline_archive_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2022-05-12T15:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ]
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": null,
+      "source_zero_trade_klines_excluded": 0,
+      "status": "inactive_before_holdout",
+      "symbol": "LUNAUSDT"
+    },
+    {
+      "classification_evidence": "no_kline_archive_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2022-11-15T04:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ]
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": null,
+      "source_zero_trade_klines_excluded": 0,
+      "status": "inactive_before_holdout",
+      "symbol": "SRMUSDT"
+    },
+    {
+      "classification_evidence": "only_zero_volume_no_trade_klines_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2022-06-17T08:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 12432,
+      "status": "inactive_before_holdout",
+      "symbol": "SCUSDT"
+    },
+    {
+      "classification_evidence": "no_kline_archive_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2023-11-14T08:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ]
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": null,
+      "source_zero_trade_klines_excluded": 0,
+      "status": "inactive_before_holdout",
+      "symbol": "TOMOUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_through_inclusive_end",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 3108,
+        "unknown_funding_bucket_opens_utc": [
+          "2026-01-04T12:00:00+00:00",
+          "2026-06-24T04:00:00+00:00"
+        ]
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 2
+      },
+      "funding_settlement_rows": 3649,
+      "klines_1h_rows": 12432,
+      "last_bar_utc": "2026-11-30T23:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2026-11-30T20:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 0,
+      "status": "active_full",
+      "symbol": "CVCUSDT"
+    },
+    {
+      "classification_evidence": "no_kline_archive_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2022-08-18T08:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ]
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": null,
+      "source_zero_trade_klines_excluded": 0,
+      "status": "inactive_before_holdout",
+      "symbol": "BTSUSDT"
+    },
+    {
+      "classification_evidence": "no_kline_archive_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2023-03-20T09:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ]
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": null,
+      "source_zero_trade_klines_excluded": 0,
+      "status": "inactive_before_holdout",
+      "symbol": "HNTUSDT"
+    },
+    {
+      "classification_evidence": "only_zero_volume_no_trade_klines_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2024-04-01T09:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 12432,
+      "status": "inactive_before_holdout",
+      "symbol": "DGBUSDT"
+    },
+    {
+      "classification_evidence": "positive_volume_ceases_then_only_no_trade_klines_and_no_funding",
+      "first_bar_utc": "2025-07-01T00:00:00+00:00",
+      "first_funding_utc": "2025-07-01T00:00:00.007000+00:00",
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 860,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 967,
+      "klines_1h_rows": 3441,
+      "last_bar_utc": "2025-11-21T08:00:00+00:00",
+      "last_discovery_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
+      "last_funding_utc": "2025-11-21T08:00:00+00:00",
+      "monthly_404": {
+        "fundingRate": [
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 8991,
+      "status": "delisted_in_holdout",
+      "symbol": "FLMUSDT"
+    },
+    {
+      "classification_evidence": "only_zero_volume_no_trade_klines_in_window",
+      "first_bar_utc": null,
+      "first_funding_utc": null,
+      "funding_alignment_4h_pit": {
+        "complete_source_bar_buckets": 0,
+        "unknown_funding_bucket_opens_utc": []
+      },
+      "funding_cadence_audit": {
+        "active_kline_months_without_funding": [],
+        "settlement_intervals_larger_than_last_published_cadence": 0
+      },
+      "funding_settlement_rows": 0,
+      "klines_1h_rows": 0,
+      "last_bar_utc": null,
+      "last_discovery_positive_volume_bar_utc": "2024-12-23T08:00:00+00:00",
+      "last_funding_utc": null,
+      "monthly_404": {
+        "fundingRate": [
+          "2025-07",
+          "2025-08",
+          "2025-09",
+          "2025-10",
+          "2025-11",
+          "2025-12",
+          "2026-01",
+          "2026-02",
+          "2026-03",
+          "2026-04",
+          "2026-05",
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "klines_1h": []
+      },
+      "source_funding_rows_without_in_window_activity_excluded": 0,
+      "source_last_kline_utc": "2026-11-30T23:00:00+00:00",
+      "source_zero_trade_klines_excluded": 12432,
+      "status": "inactive_before_holdout",
+      "symbol": "BLZUSDT"
+    }
+  ],
+  "coverage_counts": {
+    "active_full": 42,
+    "delisted_in_holdout": 1,
+    "inactive_before_holdout": 17
+  },
+  "created_utc": "2026-12-03T20:45:17+00:00",
+  "data_root": "data/crypto_perp_v3",
+  "dataset": "crypto-perp-v3-holdout",
+  "disclosure": "ETL-only commitment, separate from the DISCOVERY pin. Not an input to DISCOVERY; no Holdout evaluation is authorized by this pin.",
+  "discovery_digest": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+  "discovery_pin_sha256": "9429cf5ec062d3649731295de71a9b59c1e1d0d42b31c8f41b3cba3f4449006c",
+  "etl": {
+    "coverage_rule": "Activity requires a kline with both base and quote volume greater than zero. active_full reaches the inclusive end; delisted_in_holdout trades at the start, with a terminal no-trade kline/funding tail; inactive_before_holdout last traded in DISCOVERY and has no observed trading in Holdout. These are archive-based classifications, not delisting announcement timestamps.",
+    "monthly_source_audit": {
+      "checked_utc": "2026-12-03T20:31:28+00:00",
+      "fundingRate": {
+        "http_404": 267,
+        "zip_verified_sha256": 753
+      },
+      "klines_1h": {
+        "http_404": 136,
+        "zip_verified_sha256": 884
+      },
+      "source_inventory_definition": "SHA-256 of canonical sorted compact JSON mapping archive paths relative to source to official .CHECKSUM SHA-256 or null for HTTP 404.",
+      "source_inventory_sha256": "1d26bcb47a8b14b248486202376da27b4534972ed3f3c397ac690e78e3dfbb09"
+    },
+    "oracle_trading_commit": "b8b9b5264cd1cb4bfc08432d3a8c0f0eacf71c78",
+    "pipeline": "crypto_dataset._download_month / _v2_series / _write_v2_partition (as used by crypto_dataset_v3)",
+    "polars_version": "1.44.2",
+    "row_rule": "Preserve all source klines from Holdout start through each contract's final positive-volume hour (inclusive). Exclude the source no-trade tail for delisted contracts and both series if inactive_before_holdout; funding objects with no contemporaneous traded klines do not establish contract activity. Preserve the exchange millisecond settlements for the observed trading window. No ticker splices, imputation, replacement bars or warm-up added."
+  },
+  "holdout": {
+    "digest": "d50bcafedae72e9595de4e0fb345f1f16941f57971ef76074e0e9ca43e44bf15",
+    "files": [
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/AAVEUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "0ba3db0e8006515f09c391a4b94ea6050ca49298dac401f168a758c49801f846",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/ADAUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "c3ee4d6e22cb965d069b65cca5aa58cebdec5d1891c229610a2ad36b944f2a12",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/ALGOUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "ac00129c092b630bb70134515ab7107c45441aff3dfd3071108c8eb10d9b2220",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/APTUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "7d8065ca37d640c9b3ab391c8f383df1c4404664ca3de2512f217fc416753986",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/ARBUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "c0b01db1ca2ef1f25a38f2964443d513dbb7297b7c5e1c340d9e9e1b9357c065",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/ATOMUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "4481ae776e0fccaf55e79831c18fdbdaf251e591c30d1e38b026dcbe9f7703df",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/AVAXUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "2f7bc362ef33a38b1bfb60c019bd8cf55703fdc25cf2731af734a97c9f4a7bf0",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T20:00:00+00:00",
+        "path": "holdout/funding/AXSUSDT.holdout.parquet",
+        "rows": 2661,
+        "sha256": "f78ddf6279eac24ff8bc2e42a1972b756420f0c1fc04749c81b181ff86411815",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/BCHUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "cf9b30a4bc03421f77bf628b437ec0fda723d880cdf0b6ad0792a5faa7e6996e",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/BNBUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "0af3319e7258b2ffaa737d68fb41844f68fce1121c2acde9a8e332d382156c09",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/BTCUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "87539f8439fcc6cfb57cb8264c59e45cee75895a176688202049b054ad6fe23b",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/CRVUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "2c534d57b996b95226103a6f2eb56522e368dc50df07b5aa7dffa822a334d195",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T20:00:00+00:00",
+        "path": "holdout/funding/CVCUSDT.holdout.parquet",
+        "rows": 3649,
+        "sha256": "22b5894388cfb5affa30d38985380773e898a6a8e6708630b1cab07fbf94fa8d",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/DOGEUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "69cf6750fff6c3c7a5c325ffa72b3f5d48fac8ca8f5ee51ed0112660becc2d47",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/DOTUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "900cf250e189ff8c70eec0b9228da47f61423dcf3bb0291a90c4c732094c7429",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/DYDXUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "9eb18821703085e48f4ff3c12c31419c9157ed7d66fa00737e3ad89e793b0560",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/ETCUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "75d20a77ac05b86b7295aef1f50aa1638d80f06090ba8b8c9c978f5e777ebf85",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/ETHUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "89aa9b14d41d2c4f0a62fb30189b97d51833da3c9622d570fae3e98ccf21a948",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/FILUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "023ca956be998f0b8143cb7b2368046698f17115348c307a02608f6c4d21076c",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2025-11-21T08:00:00+00:00",
+        "path": "holdout/funding/FLMUSDT.holdout.parquet",
+        "rows": 967,
+        "sha256": "6dded90cd733c656db75427aed51884ceafee754d1ff44097865f16d528c02a4",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/GRTUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "420d76153ddc3ba2860fa871b59340c557ee7e1a7bbc74172519afe24688c669",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/HBARUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "730816eef138fff331875c6b8f39ff1ee7c6bd8d17f05273a7f3f6994ec9d0f8",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/ICPUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "b86596f4aa0e43fe27fa338997c3430b0b704cef6cbbd4c028bc615cd4eaa4da",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/INJUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "d5ce2d7b0804e73e23552dad24d5b26bec75b0a2a767ec71ce43ab5f7807dde0",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/LDOUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "d9a1b930a5588ddd292ea773fecfd4c3cb72b3c83ca80b67ed048c87f27988aa",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/LINKUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "cd671b11ff04f2bfe8aa2be9120a9fe6ec71285fd626456392db82d8aef39aab",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/LTCUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "8b3d7a9679c61eac20c7d4708ba6f67663827b5dff44c497ea4a8ab947498ed5",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T20:00:00+00:00",
+        "path": "holdout/funding/LUNA2USDT.holdout.parquet",
+        "rows": 3183,
+        "sha256": "794389bab75fc87b2576245bf8382a7acf95c80bfedb2eacab05bac1b4aa3ef3",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/MANAUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "61bd2af6cda8f36f5a45d4a4d888c33b139194fb315f2eb488ad23ad4219a767",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/NEARUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "b4d22533ce5f9bfe3b6727f4fad57ddf7c97648db497c9df2c96fc2e6b62f90b",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/OPUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "49f7a5d87b3d71457c662837d1c478b7e615a26162863262fc51bc81f3caceb9",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/RUNEUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "d13278b5748648df84a372f5d8f27ae09fe1476049ca7b8f401f07eafeafb290",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/SANDUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "55cc4130c5c391d9e610040a9da8a0fc64348e8a8b1be69fcf77a2bc3023a868",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/SEIUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "935ac21e8aae21907ea699c11afe3873a38b5163b2bbfce71af11f138d5fe0cd",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/SNXUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "6e6c7605029e3ed89219ee518087f039b8597a50a88899226c07012935603f59",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/SOLUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "b2ee1e5463b507559cc4047c61f393454eae81c7ff5bf677f0897e9a7ae6c5e8",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/SUIUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "d1b5f8a46737bb8d681e09c0b47e32c6b8b19a0262caca35c381012bd9125362",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T20:00:00+00:00",
+        "path": "holdout/funding/TIAUSDT.holdout.parquet",
+        "rows": 3107,
+        "sha256": "ce29c4029d1b82d95fa83b510d807847ef64630ce828b1e1b190e6e175f6fca0",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/TRXUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "54060c26c476facd3a90352b705c3f966336ea122682629ac569e805013fb5e5",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/UNIUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "a1d4d072b0a3dd9891d0867211580596d058405c8156eb1f13c8c3b8a3bb2f8a",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/VETUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "1317ca7fb968eda646923d6aa40ab61e5e62172476ead8a5723e2f5b476afad5",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/XLMUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "62020c810a0abfe5ea1019c1f279134499836141d54108feac62fcf3df78b088",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T16:00:00+00:00",
+        "path": "holdout/funding/XRPUSDT.holdout.parquet",
+        "rows": 1554,
+        "sha256": "391414cc0abc5b1c68adde7eb840612c66325f4e43c16d622fb6d1aedd77eb0b",
+        "start_utc": "2025-07-01T00:00:00.007000+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/AAVEUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "7b6c971910232478e1e96e02c04b4279e7c6fb0d989784c0c22c52821209deae",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/ADAUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "b642c3979dc68e508bef2ff4f098c1fd267a0356313e049f124c2887337fe04a",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/ALGOUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "cf5ce3a047cb5d225a5dc52992ceeb5a3317a3b6baebd5ce3be035f2fc0e6c47",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/APTUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "fd41b9b8a15b70970f80f05002149c289aacd7413c26d06e83f829c21ce6e34c",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/ARBUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "d0b892791e86a153a20ac8e9cdbb178572b3ac2200d4525ed85e854e6a112bfc",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/ATOMUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "1f74b90a83c257e2585bf3677fc7d9a930c8c456e42cc6900e2d65a1e44919a1",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/AVAXUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "93e1bcaa932664ae4cb36c59c028f9fa94a00436b00911b76c78df9c0e0f82a1",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/AXSUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "fbd90008599f088d6983dc3f192a16cedfa23eabb92506b54b2ebd958ed79a99",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/BCHUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "733353ac08e461318948fa27603c7efed55d4925e7129115cc71dd648c08c798",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/BNBUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "23cd9e2dde871ec4e1cb00f7868efd2bda1cf4b1bdd24348a971e408fd90bee5",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/BTCUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "0a77b6bc335cedd1fecbca5fe79778291fc0ccfd7cc31addcd8f116ef5484876",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/CRVUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "b6a56a05cb2cec8999029148c15d0aa32c01ac82d7d3817c9e9c4e3801512d46",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/CVCUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "3d19c5e8f9d88a893332afd1ecddb5764309b1f0bca0300960eb1af614f32fc6",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/DOGEUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "148ee374275624027b981fedf7dbc86c566c21b49cc7c2bf5cbcfa62898a493f",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/DOTUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "b63b8a663cebef2ae112327d066aac6e32f0042e209d0eced5dab837a292f850",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/DYDXUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "c5a254bfdf40cfe8c1777d18602a15f2dfac0eb58f052ae74921cfadbfc9ff7a",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/ETCUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "9ca1ecc62603842f7ee2df2303b84e479eea9ba604f22e69db8baac11079f3ac",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/ETHUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "72d75c508bad9a3561ba98a9a3e495d5bfeeb71335a4b4ad9665e378b1a96ad3",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/FILUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "0784c21c983708b5bc03fbbe237b0c3f9e2312d1b2095d8f596f00945d8bccfe",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2025-11-21T08:00:00+00:00",
+        "path": "holdout/klines_1h/FLMUSDT.holdout.parquet",
+        "rows": 3441,
+        "sha256": "198006eb301873937a4d57f102110adca071762ff169071b1f06c2d54e4cfc60",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/GRTUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "14a5d7cce1f0abff94163f7ca74fbdf1d6be5ae12f1cfea27799c7082607dffa",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/HBARUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "e643480cfa3eb3f7839abaaa0929c6e5a921305a8d0144e5559420f7a8489e8b",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/ICPUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "617b84e3892b77d54edb65f73a8900744cde6d4f532ef73fbe88406c0e8aa3aa",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/INJUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "3dbaef3a6077860af1053d247cf0ebd5cd716c6b2c62b4a3485630680be33fd6",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/LDOUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "a53d896985462c077c2d4cd213cfc20934315b1b562af488648d554eff6e19a8",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/LINKUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "802db2f5b5d9eeee2c6d6fba025aa2c0be3652c4d6c7003cdc6b83c874f627ed",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/LTCUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "419e384acb24ef30ecc451ca91dd829f18fef6a9c92eecd652b457c7eb1e83cd",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/LUNA2USDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "80cbfb1d312fce808c6ecc6019ea2f4b3456577f8874a239df556ac60e157782",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/MANAUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "589d99c9bb7bf857c36fde3ffc08e9e4814119dd97b79bfb0358ad0c4d23f483",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/NEARUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "58e034e17846f412549f3610054163863ebb7bb13fd1a054e6f31c0271da4cf3",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/OPUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "93d848678eb953c8e14ea6404724a2d8e580155876ca0ad0e8da0bc0b6589c00",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/RUNEUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "84cec9badb0d4501de44412b49c21cd969fc78c7010931376c1b6ee4737f81f0",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/SANDUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "718487843905c780ef2c927a50243ba3dda81d8af66bd6fd54e6cddbf12ce3c7",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/SEIUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "e9b27e429e973a598817a1c2b39c08c64604817bc2362083ecb822fbb2f9a978",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/SNXUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "bb9f4e701d4be4f9d78fd8d35dc02382bdfd05643fd003fff8417e50284726ef",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/SOLUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "3aaf2f2259b1093ffd1be27368a19a4dd893e69c8f717a58050f11370a6de7ff",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/SUIUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "ee39c0cd27597dd86cd3b3b3cc7f1e3d186244f3c60bcc495c7e98baf5bbe768",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/TIAUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "7d4f34f8024d699f4cd1ff5826d8db16340a9e7bce9abfa8caf8359527e98327",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/TRXUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "392a2354be9283c262d13d8a8b550f2aa4728e449fec4aba7a5ce037ad447121",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/UNIUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "4a11500a2aa9438804138c66ea0b5947f75590a8d7ce4cb9b8d7d531a9c17ef6",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/VETUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "12f265308b684dd9e578fe9a74a10d5ee903e55f00ed607d41084a992b36c082",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/XLMUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "c4ee76b37a2a618523e50ad3663eced1c3e33738f6fe8297bfbae502a36811ab",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      },
+      {
+        "end_utc": "2026-11-30T23:00:00+00:00",
+        "path": "holdout/klines_1h/XRPUSDT.holdout.parquet",
+        "rows": 12432,
+        "sha256": "11fb12e5462f8d7ed56059e0c7e34139ab0c8a7d880544c2dbaef7ac83d586f2",
+        "start_utc": "2025-07-01T00:00:00+00:00"
+      }
+    ],
+    "row_counts": {
+      "funding_settlements": 72619,
+      "klines_1h": 525585
+    }
+  },
+  "integrity": {
+    "funding": {
+      "duplicate_symbol_ts": 0,
+      "max_ts": "2026-11-30T20:00:00+00:00",
+      "min_ts": "2025-07-01T00:00:00.007000+00:00",
+      "out_of_range": 0
+    },
+    "funding_alignment_4h_pit": {
+      "bucket": "[UTC floor(ts/4h), bucket open + 4h); available at bucket close",
+      "complete_contract_buckets": 131396,
+      "complete_contract_buckets_with_unknown_funding": 6,
+      "mapped_settlements": 72619,
+      "shared_grid_buckets": 3108,
+      "total_settlements": 72619,
+      "unmapped_other_settlements": 0,
+      "unmapped_pre_bar_settlements": 0
+    },
+    "klines_1h": {
+      "duplicate_symbol_ts": 0,
+      "max_ts": "2026-11-30T23:00:00+00:00",
+      "min_ts": "2025-07-01T00:00:00+00:00",
+      "out_of_range": 0
+    },
+    "source_funding_rows_without_in_window_activity_excluded": 3108,
+    "source_zero_trade_klines_excluded": 120879,
+    "synthetic_bars": 0
+  },
+  "partition": {
+    "end_inclusive": true,
+    "holdout_end": "2026-11-30T23:00:00+00:00",
+    "holdout_start": "2025-07-01T00:00:00+00:00"
+  },
+  "scope": {
+    "archives": [
+      "klines",
+      "fundingRate"
+    ],
+    "complete_utc_months": 17,
+    "first_month": "2025-07",
+    "interval": "1h",
+    "last_month": "2026-11",
+    "requested_symbols": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "BNBUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "AVAXUSDT",
+      "LINKUSDT",
+      "DOTUSDT",
+      "LTCUSDT",
+      "ATOMUSDT",
+      "NEARUSDT",
+      "OPUSDT",
+      "ARBUSDT",
+      "SUIUSDT",
+      "BCHUSDT",
+      "ETCUSDT",
+      "FILUSDT",
+      "AAVEUSDT",
+      "UNIUSDT",
+      "INJUSDT",
+      "APTUSDT",
+      "TIAUSDT",
+      "SEIUSDT",
+      "TRXUSDT",
+      "XLMUSDT",
+      "HBARUSDT",
+      "VETUSDT",
+      "ALGOUSDT",
+      "SANDUSDT",
+      "MANAUSDT",
+      "AXSUSDT",
+      "CRVUSDT",
+      "LDOUSDT",
+      "RUNEUSDT",
+      "SNXUSDT",
+      "DYDXUSDT",
+      "GRTUSDT",
+      "ICPUSDT",
+      "FTMUSDT",
+      "MATICUSDT",
+      "WAVESUSDT",
+      "EOSUSDT",
+      "OMGUSDT",
+      "RNDRUSDT",
+      "OCEANUSDT",
+      "AGIXUSDT",
+      "KLAYUSDT",
+      "LUNA2USDT",
+      "LUNAUSDT",
+      "SRMUSDT",
+      "SCUSDT",
+      "TOMOUSDT",
+      "CVCUSDT",
+      "BTSUSDT",
+      "HNTUSDT",
+      "DGBUSDT",
+      "FLMUSDT",
+      "BLZUSDT"
+    ]
+  },
+  "source": "https://data.binance.vision/data/futures/um/monthly"
+}
