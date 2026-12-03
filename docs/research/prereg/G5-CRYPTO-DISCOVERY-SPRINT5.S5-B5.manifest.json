@@ -1,0 +1,71 @@
+{
+  "bl_id": "G5-CRYPTO",
+  "code_commit": "1812d0328a9578b15b3a8b2b5c371b81d06d0c92",
+  "extra": {
+    "dataset_pin_sha256": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+    "economic_mechanism": "Relative channel location scaled by realized risk may retain information about persistent upside or downside price pressure.",
+    "holdout_commitment_sha256": null,
+    "holdout_sha256": null,
+    "survivorship_bias_status": "CURATED_PIT_BASKET_RESIDUAL_SELECTION_AND_SURVIVORSHIP_BIAS",
+    "test_kind": "alpha"
+  },
+  "parameters": {
+    "bar_timeframe": "4h",
+    "cost_model_2x": {
+      "fee_bps": 12.0,
+      "funding_scale": 1.0,
+      "slippage_bps": 4.0
+    },
+    "cost_model_base": {
+      "fee_bps": 6.0,
+      "funding_scale": 1.0,
+      "slippage_bps": 2.0
+    },
+    "direction_constraint": "no_sign_flip",
+    "family": "vol_breakout_cs",
+    "ic_horizon_hours": 168,
+    "max_gross": 2.0,
+    "max_net": 0.05,
+    "max_net_exposure": 0.05,
+    "max_params": 4,
+    "no_trade_band": 0.4,
+    "no_trade_band_mode": "relative_per_name",
+    "pit_universe": {
+      "liquidation_bps_per_side": 8.0,
+      "min_history_bars": 180,
+      "stale_bars": 2,
+      "top_k": 32,
+      "zombie_halt_guard": true
+    },
+    "rebalance_cadence": "1d",
+    "target_vol": 0.08,
+    "variants": [
+      {
+        "funding_hi": 0.9,
+        "funding_lo": 0.1,
+        "lookback_hours": 720.0,
+        "vol_hours": 960.0
+      }
+    ]
+  },
+  "pre_registered_thresholds": {
+    "dsr_min": 0.95,
+    "ic_block_len": 8,
+    "ic_boot": 1000,
+    "ic_haircut_pct": 30.0,
+    "ic_t_min": 2.5,
+    "icir_haircut_min": 0.05,
+    "max_drawdown": 0.15,
+    "pbo_max": 0.5,
+    "positive_years_min": 3,
+    "screen_mode": "linear_ic",
+    "sharpe_2x_min": 0.25,
+    "sharpe_min": 0.5
+  },
+  "sample_window": {
+    "holdout_start": "2025-07-01",
+    "qualification_end": "2025-06-30",
+    "qualification_start": "2020-10-01"
+  },
+  "variant_name": "S5-B5"
+}
