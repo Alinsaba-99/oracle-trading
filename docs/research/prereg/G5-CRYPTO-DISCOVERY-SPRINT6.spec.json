@@ -1,0 +1,345 @@
+{
+  "sprint_id": "G5-CRYPTO-DISCOVERY-SPRINT6",
+  "dataset": "crypto-perp-v3",
+  "expected_prior_alpha_trials": 41,
+  "cscv_min_variants": 4,
+  "rejected_ic_diagnostics": true,
+  "hypotheses": [
+    {
+      "hypothesis_id": "S6-B1",
+      "family": "vol_breakout_cs",
+      "economic_mechanism": "Relative channel location scaled by realized risk may retain information about persistent upside or downside price pressure.",
+      "universe_pin_sha256": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.08,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.4,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 720,
+          "vol_hours": 960,
+          "funding_hi": 0.9,
+          "funding_lo": 0.1
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S6-B2",
+      "family": "vol_breakout_cs",
+      "economic_mechanism": "Relative channel location scaled by realized risk may retain information about persistent upside or downside price pressure.",
+      "universe_pin_sha256": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.08,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.4,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 720,
+          "vol_hours": 960,
+          "funding_hi": 0.9,
+          "funding_lo": 0.1
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 12,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S6-B3",
+      "family": "vol_breakout_cs",
+      "economic_mechanism": "Relative channel location scaled by realized risk may retain information about persistent upside or downside price pressure.",
+      "universe_pin_sha256": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.08,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.4,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 720,
+          "vol_hours": 720,
+          "funding_hi": 0.9,
+          "funding_lo": 0.1
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 16,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S6-M1",
+      "family": "funding_filtered_momentum_neutral",
+      "economic_mechanism": "Persistent cross-sectional price trends may reflect gradual repositioning. A causal funding veto seeks to avoid crowded signals and dollar neutrality limits directional exposure after the veto.",
+      "universe_pin_sha256": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.08,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.4,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 720,
+          "vol_hours": 720,
+          "funding_hi": 0.9,
+          "funding_lo": 0.1
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S6-M2",
+      "family": "funding_filtered_momentum_neutral",
+      "economic_mechanism": "Persistent cross-sectional price trends may reflect gradual repositioning. A causal funding veto seeks to avoid crowded signals and dollar neutrality limits directional exposure after the veto.",
+      "universe_pin_sha256": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.08,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.4,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 1080,
+          "vol_hours": 720,
+          "funding_hi": 0.9,
+          "funding_lo": 0.1
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    },
+    {
+      "hypothesis_id": "S6-I1",
+      "family": "idio_mom_btc_neutral_cs",
+      "economic_mechanism": "Continuation in volatility-scaled returns after removing a lagged estimate of BTC exposure may isolate asset-specific price pressure. The BTC contract is excluded from the signal target.",
+      "universe_pin_sha256": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+      "bar_timeframe": "4h",
+      "rebalance_cadence": "1d",
+      "ic_horizon_hours": 168,
+      "max_params": 4,
+      "direction_constraint": "no_sign_flip",
+      "target_vol": 0.08,
+      "max_gross": 2.0,
+      "max_net": 0.05,
+      "no_trade_band": 0.4,
+      "cost_model_base": {
+        "fee_bps": 6,
+        "slippage_bps": 2,
+        "funding_scale": 1
+      },
+      "cost_model_2x": {
+        "fee_bps": 12,
+        "slippage_bps": 4,
+        "funding_scale": 1
+      },
+      "variants": [
+        {
+          "lookback_hours": 1080,
+          "beta_hours": 720
+        }
+      ],
+      "thresholds": {
+        "screen_mode": "linear_ic",
+        "icir_haircut_min": 0.05,
+        "ic_t_min": 2.5,
+        "ic_haircut_pct": 30.0,
+        "ic_block_len": 8,
+        "ic_boot": 1000,
+        "sharpe_min": 0.5,
+        "sharpe_2x_min": 0.25,
+        "max_drawdown": 0.15,
+        "positive_years_min": 3,
+        "dsr_min": 0.95,
+        "pbo_max": 0.5
+      },
+      "max_net_exposure": 0.05,
+      "no_trade_band_mode": "relative_per_name",
+      "pit_universe": {
+        "min_history_bars": 180,
+        "top_k": 32,
+        "stale_bars": 2,
+        "zombie_halt_guard": true,
+        "liquidation_bps_per_side": 8
+      }
+    }
+  ],
+  "notes": "DISCOVERY only, from 2020-10-01 through 2025-06-30 UTC. Six standalone variants across three signal families test diversification under the unchanged gates; empirical orthogonality is not assumed. S6-B1 repeats the broad Sprint 5 anchor. S6-B2 changes only PIT top_k relative to S6-B1; S6-B3 changes PIT top_k and the volatility window. Causal funding observation and Zombie Guard remain in force. No ensemble or GA. No holdout commitment is attached; the holdout stays sealed regardless of the DISCOVERY verdict. Prop Guard and challenge economics are read-only diagnostics for the concentrated variants that pass Stage 1 and never count as alpha trials or change the DISCOVERY gates.",
+  "ensemble": null
+}
