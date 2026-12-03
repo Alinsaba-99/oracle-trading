@@ -1,0 +1,45 @@
+{
+  "bl_id": "G5-CRYPTO",
+  "code_commit": "82e4f5c51f6a3d1dcb4e7f21ca6a6d46fa7f185e",
+  "extra": {
+    "dataset_pin_sha256": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+    "economic_mechanism": "Different cross-sectional signals may diversify one another. Apply the fixed eligibility rule to discovery legs and size them only on lagged trailing volatility.",
+    "holdout_commitment_sha256": null,
+    "holdout_sha256": null,
+    "test_kind": "alpha"
+  },
+  "parameters": {
+    "leg_preregs": {
+      "S4-B1": "f4abaf50098e6ed05f77eebad09e2928422e8e0274795b3c8c5e809749f27633",
+      "S4-B2": "890bcba6775045e19dba420d298d468167ed038c7a69d39ff53ac3adc83755b1",
+      "S4-B3": "567f1c43024c5035b46b0180f78711a600c6fcefa84f6bbcf2f754e9aeb92469",
+      "S4-M1": "af3b7f5846859a1e1dc621adcfb44d07127c94fcaa29a7b5aee6bb8c104ed851",
+      "S4-M2": "3c87774dc1d015c36f55cabeb051fd5ee5f6f9273d064bf5bc58228971733d40",
+      "S4-M3": "2a1384a43c51f09bc6a0fa4cee429a784ca7ef4cf109651b552f4e221dfe4f2e"
+    },
+    "min_legs": 2,
+    "selection": "highest net Sharpe at 2x costs per Stage 1 passing family, tie by ID",
+    "volatility_sizing": "30-day trailing base-net family volatility, lagged one bar within calendar year; flat until every estimate is available",
+    "weighting": "equal_vol_infold"
+  },
+  "pre_registered_thresholds": {
+    "dsr_min": 0.95,
+    "ic_block_len": 8,
+    "ic_boot": 1000,
+    "ic_haircut_pct": 30.0,
+    "ic_t_min": 2.5,
+    "icir_haircut_min": 0.05,
+    "max_drawdown": 0.15,
+    "pbo_max": 0.5,
+    "positive_years_min": 3,
+    "screen_mode": "linear_ic",
+    "sharpe_2x_min": 0.25,
+    "sharpe_min": 0.5
+  },
+  "sample_window": {
+    "holdout_start": "2025-07-01",
+    "qualification_end": "2025-06-30",
+    "qualification_start": "2020-10-01"
+  },
+  "variant_name": "S4-ENS"
+}

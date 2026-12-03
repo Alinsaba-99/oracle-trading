@@ -2186,10 +2186,19 @@
       "last_positive_volume_bar_utc": "2022-05-12T15:00:00+00:00",
       "listing_utc": "2021-01-28T07:00:00+00:00",
       "post_boundary_listing_metadata": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": null,
+          "monthly_funding": null,
+          "monthly_kline": null
+        },
         "delisted_before_holdout": true,
         "effective_utc": "2022-05-12T15:30:00+00:00",
         "evidence_url": "https://www.binance.com/en/support/announcement/detail/ef3ce76d5c2d45ee9b6dc3f281cde744",
-        "status": "DELISTED_BEFORE_HOLDOUT"
+        "status": "DELISTED_BEFORE_HOLDOUT_ORIGINAL_CONTRACT_SUCCESSORS_ARE_DISTINCT",
+        "successor_symbols": [
+          "LUNA2USDT",
+          "1000LUNCUSDT"
+        ]
       },
       "series": {
         "funding": {
@@ -2211,7 +2220,7 @@
           }
         }
       },
-      "survivorship_status": "DELISTED_BEFORE_HOLDOUT",
+      "survivorship_status": "DELISTED_BEFORE_HOLDOUT_ORIGINAL_CONTRACT_SUCCESSORS_ARE_DISTINCT",
       "symbol": "LUNAUSDT"
     },
     {
@@ -2248,6 +2257,11 @@
       "last_positive_volume_bar_utc": "2022-11-15T04:00:00+00:00",
       "listing_utc": "2020-10-01T00:00:00+00:00",
       "post_boundary_listing_metadata": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": null,
+          "monthly_funding": null,
+          "monthly_kline": null
+        },
         "delisted_before_holdout": true,
         "effective_utc": "2022-11-15T04:30:00+00:00",
         "evidence_url": "https://www.binance.com/en/support/announcement/detail/9a6676662bd5417c92267953f3819dd0",
@@ -2298,11 +2312,16 @@
       "last_positive_volume_bar_utc": "2022-06-17T08:00:00+00:00",
       "listing_utc": "2021-04-12T07:00:00+00:00",
       "post_boundary_listing_metadata": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": "SCUSDT-1h-2025-07-01.zip",
+          "monthly_funding": null,
+          "monthly_kline": "SCUSDT-1h-2025-07.zip"
+        },
         "delisted_before_holdout": true,
-        "effective_utc": "2022-06-17T17:00:00+00:00",
+        "effective_utc": "2022-06-17T09:00:00+00:00",
         "evidence_url": "https://bingx.com/en/support/articles/7483266049817-bingx-will-remove-sc-usdt-from-copy-trading",
-        "source_note": "BingX mirror explicitly cites Binance Futures settlement/delisting.",
-        "status": "DELISTED_BEFORE_HOLDOUT"
+        "source_note": "Contemporaneous BingX notice says Binance settlement at 17:00 China time (09:00 UTC); later Vision kline object keys are not proof of an active contract.",
+        "status": "DELISTED_BEFORE_HOLDOUT_GHOST_ARCHIVE_KEYS_AFTER_CUTOFF"
       },
       "series": {
         "funding": {
@@ -2324,7 +2343,7 @@
           }
         }
       },
-      "survivorship_status": "DELISTED_BEFORE_HOLDOUT",
+      "survivorship_status": "DELISTED_BEFORE_HOLDOUT_GHOST_ARCHIVE_KEYS_AFTER_CUTOFF",
       "symbol": "SCUSDT"
     },
     {
@@ -2360,10 +2379,18 @@
       "last_positive_volume_bar_utc": "2023-11-14T08:00:00+00:00",
       "listing_utc": "2020-10-12T07:00:00+00:00",
       "post_boundary_listing_metadata": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": null,
+          "monthly_funding": null,
+          "monthly_kline": null
+        },
         "delisted_before_holdout": true,
-        "effective_utc": "2023-11-14T08:00:00+00:00",
-        "evidence_url": "metadata unresolved; archive last active 2024-05-28",
-        "status": "DELISTED_BEFORE_HOLDOUT"
+        "effective_utc": "2023-11-14T09:00:00+00:00",
+        "evidence_url": "https://www.binance.com/en/support/announcement/detail/a066bf81",
+        "status": "DELISTED_BEFORE_HOLDOUT_SUCCESSOR_VICUSDT_IS_DISTINCT",
+        "successor_symbols": [
+          "VICUSDT"
+        ]
       },
       "series": {
         "funding": {
@@ -2385,7 +2412,7 @@
           }
         }
       },
-      "survivorship_status": "DELISTED_BEFORE_HOLDOUT",
+      "survivorship_status": "DELISTED_BEFORE_HOLDOUT_SUCCESSOR_VICUSDT_IS_DISTINCT",
       "symbol": "TOMOUSDT"
     },
     {
@@ -2410,10 +2437,17 @@
       "last_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
       "listing_utc": "2020-11-11T07:00:00+00:00",
       "post_boundary_listing_metadata": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": "CVCUSDT-1h-2025-07-01.zip",
+          "monthly_funding": "CVCUSDT-fundingRate-2025-07.zip",
+          "monthly_kline": "CVCUSDT-1h-2025-07.zip"
+        },
         "delisted_before_holdout": false,
         "effective_utc": null,
-        "evidence_url": "metadata-only Binance Vision object listing; no official Binance Futures delist evidence found before cutoff",
-        "status": "ARCHIVE_PRESENT_AFTER_HOLDOUT_BOUNDARY_UNCONFIRMED_BINANCE_LISTING"
+        "evidence_url": "https://www.binance.com/en/support/announcement/detail/2a7142761",
+        "prior_contract_delisted_utc": "2022-11-29T09:00:00+00:00",
+        "relaunch_utc": "2025-05-16T08:30:00+00:00",
+        "status": "RELISTED_2025_05_ACTIVE_AT_HOLDOUT_BOUNDARY"
       },
       "series": {
         "funding": {
@@ -2435,7 +2469,7 @@
           }
         }
       },
-      "survivorship_status": "ARCHIVE_PRESENT_AFTER_HOLDOUT_BOUNDARY_UNCONFIRMED_BINANCE_LISTING",
+      "survivorship_status": "RELISTED_2025_05_ACTIVE_AT_HOLDOUT_BOUNDARY",
       "symbol": "CVCUSDT"
     },
     {
@@ -2471,6 +2505,11 @@
       "last_positive_volume_bar_utc": "2022-08-18T08:00:00+00:00",
       "listing_utc": "2021-02-01T07:00:00+00:00",
       "post_boundary_listing_metadata": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": null,
+          "monthly_funding": null,
+          "monthly_kline": null
+        },
         "delisted_before_holdout": true,
         "effective_utc": "2022-08-18T09:00:00+00:00",
         "evidence_url": "https://www.binance.com/en/support/announcement/detail/90498d8e2fec42468ec3d659bdfbb78b",
@@ -2532,6 +2571,11 @@
       "last_positive_volume_bar_utc": "2023-03-20T09:00:00+00:00",
       "listing_utc": "2020-10-01T00:00:00+00:00",
       "post_boundary_listing_metadata": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": null,
+          "monthly_funding": null,
+          "monthly_kline": null
+        },
         "delisted_before_holdout": true,
         "effective_utc": "2023-03-20T09:00:00+00:00",
         "evidence_url": "https://www.binance.com/en/support/announcement/detail/f1a8aa29692b4442a8f18be2076e14a0",
@@ -2582,10 +2626,15 @@
       "last_positive_volume_bar_utc": "2024-04-01T09:00:00+00:00",
       "listing_utc": "2021-04-21T03:00:00+00:00",
       "post_boundary_listing_metadata": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": "DGBUSDT-1h-2025-07-01.zip",
+          "monthly_funding": null,
+          "monthly_kline": "DGBUSDT-1h-2025-07.zip"
+        },
         "delisted_before_holdout": true,
         "effective_utc": "2024-04-01T09:00:00+00:00",
         "evidence_url": "https://www.binance.com/en/square/post/5862637789937",
-        "status": "DELISTED_BEFORE_HOLDOUT"
+        "status": "DELISTED_BEFORE_HOLDOUT_GHOST_ARCHIVE_KEYS_AFTER_CUTOFF"
       },
       "series": {
         "funding": {
@@ -2607,7 +2656,7 @@
           }
         }
       },
-      "survivorship_status": "DELISTED_BEFORE_HOLDOUT",
+      "survivorship_status": "DELISTED_BEFORE_HOLDOUT_GHOST_ARCHIVE_KEYS_AFTER_CUTOFF",
       "symbol": "DGBUSDT"
     },
     {
@@ -2632,10 +2681,16 @@
       "last_positive_volume_bar_utc": "2025-06-30T23:00:00+00:00",
       "listing_utc": "2020-10-01T00:00:00+00:00",
       "post_boundary_listing_metadata": {
+        "active_contract_evidence_utc": "2025-04-25T08:00:00+00:00",
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": "FLMUSDT-1h-2025-07-01.zip",
+          "monthly_funding": "FLMUSDT-fundingRate-2025-07.zip",
+          "monthly_kline": "FLMUSDT-1h-2025-07.zip"
+        },
         "delisted_before_holdout": false,
         "effective_utc": "2025-11-21T09:00:00+00:00",
-        "evidence_url": "https://eqn.news/public/archive/bn-556",
-        "status": "ARCHIVE_PRESENT_AFTER_HOLDOUT_BOUNDARY_BUT_OFFICIAL_DELIST_AFTER_CUTOFF"
+        "evidence_url": "https://www.binance.com/en/support/announcement/detail/5ceec824",
+        "status": "ACTIVE_AT_HOLDOUT_BOUNDARY_DELISTED_LATER"
       },
       "series": {
         "funding": {
@@ -2657,7 +2712,7 @@
           }
         }
       },
-      "survivorship_status": "ARCHIVE_PRESENT_AFTER_HOLDOUT_BOUNDARY_BUT_OFFICIAL_DELIST_AFTER_CUTOFF",
+      "survivorship_status": "ACTIVE_AT_HOLDOUT_BOUNDARY_DELISTED_LATER",
       "symbol": "FLMUSDT"
     },
     {
@@ -2682,10 +2737,15 @@
       "last_positive_volume_bar_utc": "2024-12-23T08:00:00+00:00",
       "listing_utc": "2020-10-01T00:00:00+00:00",
       "post_boundary_listing_metadata": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": "BLZUSDT-1h-2025-07-01.zip",
+          "monthly_funding": null,
+          "monthly_kline": "BLZUSDT-1h-2025-07.zip"
+        },
         "delisted_before_holdout": true,
-        "effective_utc": "2024-12-23T08:00:00+00:00",
-        "evidence_url": "https://www.binance.com/en/support/announcement/binance-will-delist-akro-blz-wrx-on-2024-12-25-b140faee7cf9482cb10257308abda245",
-        "status": "DELISTED_BEFORE_HOLDOUT"
+        "effective_utc": "2024-12-23T09:00:00+00:00",
+        "evidence_url": "https://www.binance.com/en/support/announcement/detail/b2cc4d01",
+        "status": "DELISTED_BEFORE_HOLDOUT_GHOST_ARCHIVE_KEYS_AFTER_CUTOFF"
       },
       "series": {
         "funding": {
@@ -2707,11 +2767,11 @@
           }
         }
       },
-      "survivorship_status": "DELISTED_BEFORE_HOLDOUT",
+      "survivorship_status": "DELISTED_BEFORE_HOLDOUT_GHOST_ARCHIVE_KEYS_AFTER_CUTOFF",
       "symbol": "BLZUSDT"
     }
   ],
-  "created_utc": "2026-12-02T22:40:00+00:00",
+  "created_utc": "2026-12-02T23:10:53+00:00",
   "dataset": "crypto-perp-v3",
   "disclosure": "DISCOVERY only; there are no v3 holdout files. The external v2 commitment is metadata only; it is not a seal or a compatible evaluation universe for v3.",
   "discovery": {
@@ -4622,65 +4682,125 @@
     ],
     "survivorship_evidence": {
       "BLZUSDT": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": "BLZUSDT-1h-2025-07-01.zip",
+          "monthly_funding": null,
+          "monthly_kline": "BLZUSDT-1h-2025-07.zip"
+        },
         "delisted_before_holdout": true,
-        "effective_utc": "2024-12-23T08:00:00+00:00",
-        "evidence_url": "https://www.binance.com/en/support/announcement/binance-will-delist-akro-blz-wrx-on-2024-12-25-b140faee7cf9482cb10257308abda245",
-        "status": "DELISTED_BEFORE_HOLDOUT"
+        "effective_utc": "2024-12-23T09:00:00+00:00",
+        "evidence_url": "https://www.binance.com/en/support/announcement/detail/b2cc4d01",
+        "status": "DELISTED_BEFORE_HOLDOUT_GHOST_ARCHIVE_KEYS_AFTER_CUTOFF"
       },
       "BTSUSDT": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": null,
+          "monthly_funding": null,
+          "monthly_kline": null
+        },
         "delisted_before_holdout": true,
         "effective_utc": "2022-08-18T09:00:00+00:00",
         "evidence_url": "https://www.binance.com/en/support/announcement/detail/90498d8e2fec42468ec3d659bdfbb78b",
         "status": "DELISTED_BEFORE_HOLDOUT"
       },
       "CVCUSDT": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": "CVCUSDT-1h-2025-07-01.zip",
+          "monthly_funding": "CVCUSDT-fundingRate-2025-07.zip",
+          "monthly_kline": "CVCUSDT-1h-2025-07.zip"
+        },
         "delisted_before_holdout": false,
         "effective_utc": null,
-        "evidence_url": "metadata-only Binance Vision object listing; no official Binance Futures delist evidence found before cutoff",
-        "status": "ARCHIVE_PRESENT_AFTER_HOLDOUT_BOUNDARY_UNCONFIRMED_BINANCE_LISTING"
+        "evidence_url": "https://www.binance.com/en/support/announcement/detail/2a7142761",
+        "prior_contract_delisted_utc": "2022-11-29T09:00:00+00:00",
+        "relaunch_utc": "2025-05-16T08:30:00+00:00",
+        "status": "RELISTED_2025_05_ACTIVE_AT_HOLDOUT_BOUNDARY"
       },
       "DGBUSDT": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": "DGBUSDT-1h-2025-07-01.zip",
+          "monthly_funding": null,
+          "monthly_kline": "DGBUSDT-1h-2025-07.zip"
+        },
         "delisted_before_holdout": true,
         "effective_utc": "2024-04-01T09:00:00+00:00",
         "evidence_url": "https://www.binance.com/en/square/post/5862637789937",
-        "status": "DELISTED_BEFORE_HOLDOUT"
+        "status": "DELISTED_BEFORE_HOLDOUT_GHOST_ARCHIVE_KEYS_AFTER_CUTOFF"
       },
       "FLMUSDT": {
+        "active_contract_evidence_utc": "2025-04-25T08:00:00+00:00",
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": "FLMUSDT-1h-2025-07-01.zip",
+          "monthly_funding": "FLMUSDT-fundingRate-2025-07.zip",
+          "monthly_kline": "FLMUSDT-1h-2025-07.zip"
+        },
         "delisted_before_holdout": false,
         "effective_utc": "2025-11-21T09:00:00+00:00",
-        "evidence_url": "https://eqn.news/public/archive/bn-556",
-        "status": "ARCHIVE_PRESENT_AFTER_HOLDOUT_BOUNDARY_BUT_OFFICIAL_DELIST_AFTER_CUTOFF"
+        "evidence_url": "https://www.binance.com/en/support/announcement/detail/5ceec824",
+        "status": "ACTIVE_AT_HOLDOUT_BOUNDARY_DELISTED_LATER"
       },
       "HNTUSDT": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": null,
+          "monthly_funding": null,
+          "monthly_kline": null
+        },
         "delisted_before_holdout": true,
         "effective_utc": "2023-03-20T09:00:00+00:00",
         "evidence_url": "https://www.binance.com/en/support/announcement/detail/f1a8aa29692b4442a8f18be2076e14a0",
         "status": "DELISTED_BEFORE_HOLDOUT"
       },
       "LUNAUSDT": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": null,
+          "monthly_funding": null,
+          "monthly_kline": null
+        },
         "delisted_before_holdout": true,
         "effective_utc": "2022-05-12T15:30:00+00:00",
         "evidence_url": "https://www.binance.com/en/support/announcement/detail/ef3ce76d5c2d45ee9b6dc3f281cde744",
-        "status": "DELISTED_BEFORE_HOLDOUT"
+        "status": "DELISTED_BEFORE_HOLDOUT_ORIGINAL_CONTRACT_SUCCESSORS_ARE_DISTINCT",
+        "successor_symbols": [
+          "LUNA2USDT",
+          "1000LUNCUSDT"
+        ]
       },
       "SCUSDT": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": "SCUSDT-1h-2025-07-01.zip",
+          "monthly_funding": null,
+          "monthly_kline": "SCUSDT-1h-2025-07.zip"
+        },
         "delisted_before_holdout": true,
-        "effective_utc": "2022-06-17T17:00:00+00:00",
+        "effective_utc": "2022-06-17T09:00:00+00:00",
         "evidence_url": "https://bingx.com/en/support/articles/7483266049817-bingx-will-remove-sc-usdt-from-copy-trading",
-        "source_note": "BingX mirror explicitly cites Binance Futures settlement/delisting.",
-        "status": "DELISTED_BEFORE_HOLDOUT"
+        "source_note": "Contemporaneous BingX notice says Binance settlement at 17:00 China time (09:00 UTC); later Vision kline object keys are not proof of an active contract.",
+        "status": "DELISTED_BEFORE_HOLDOUT_GHOST_ARCHIVE_KEYS_AFTER_CUTOFF"
       },
       "SRMUSDT": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": null,
+          "monthly_funding": null,
+          "monthly_kline": null
+        },
         "delisted_before_holdout": true,
         "effective_utc": "2022-11-15T04:30:00+00:00",
         "evidence_url": "https://www.binance.com/en/support/announcement/detail/9a6676662bd5417c92267953f3819dd0",
         "status": "DELISTED_BEFORE_HOLDOUT"
       },
       "TOMOUSDT": {
+        "binance_vision_archive_keys_after_2025_06_30": {
+          "daily_kline": null,
+          "monthly_funding": null,
+          "monthly_kline": null
+        },
         "delisted_before_holdout": true,
-        "effective_utc": "2023-11-14T08:00:00+00:00",
-        "evidence_url": "metadata unresolved; archive last active 2024-05-28",
-        "status": "DELISTED_BEFORE_HOLDOUT"
+        "effective_utc": "2023-11-14T09:00:00+00:00",
+        "evidence_url": "https://www.binance.com/en/support/announcement/detail/a066bf81",
+        "status": "DELISTED_BEFORE_HOLDOUT_SUCCESSOR_VICUSDT_IS_DISTINCT",
+        "successor_symbols": [
+          "VICUSDT"
+        ]
       }
     },
     "v1_symbols": [

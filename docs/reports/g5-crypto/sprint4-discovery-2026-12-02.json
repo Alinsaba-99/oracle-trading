@@ -1,0 +1,862 @@
+{
+  "contract": "oracle.g5.crypto.discovery-sprint.v1",
+  "cscv_min_variants": 4,
+  "dataset": {
+    "bars": 2135623,
+    "digest": "ba88bc245d4ef1ae817200479f4180a15d0a57a4436b0128de79e81ef635ebb8",
+    "funding_alignment": {
+      "4h-pit": {
+        "mapped_absolute_rate_sum": 55.023544959999995,
+        "mapped_settlements": 273758,
+        "total_settlements": 273781,
+        "unmapped_other_settlements": 0,
+        "unmapped_pre_bar_settlements": 23
+      }
+    },
+    "holdout_commitment": null,
+    "max_bar_utc": "2025-06-30T23:00:00+00:00",
+    "name": "crypto-perp-v3",
+    "sealed_rows_seen": 0,
+    "settlements": 273781,
+    "survivorship_bias_status": "CURATED_PIT_BASKET_RESIDUAL_SELECTION_AND_SURVIVORSHIP_BIAS",
+    "symbols": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "BNBUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "AVAXUSDT",
+      "LINKUSDT",
+      "DOTUSDT",
+      "LTCUSDT",
+      "ATOMUSDT",
+      "NEARUSDT",
+      "OPUSDT",
+      "ARBUSDT",
+      "SUIUSDT",
+      "BCHUSDT",
+      "ETCUSDT",
+      "FILUSDT",
+      "AAVEUSDT",
+      "UNIUSDT",
+      "INJUSDT",
+      "APTUSDT",
+      "TIAUSDT",
+      "SEIUSDT",
+      "TRXUSDT",
+      "XLMUSDT",
+      "HBARUSDT",
+      "VETUSDT",
+      "ALGOUSDT",
+      "SANDUSDT",
+      "MANAUSDT",
+      "AXSUSDT",
+      "CRVUSDT",
+      "LDOUSDT",
+      "RUNEUSDT",
+      "SNXUSDT",
+      "DYDXUSDT",
+      "GRTUSDT",
+      "ICPUSDT",
+      "FTMUSDT",
+      "MATICUSDT",
+      "WAVESUSDT",
+      "EOSUSDT",
+      "OMGUSDT",
+      "RNDRUSDT",
+      "OCEANUSDT",
+      "AGIXUSDT",
+      "KLAYUSDT",
+      "LUNA2USDT",
+      "LUNAUSDT",
+      "SRMUSDT",
+      "SCUSDT",
+      "TOMOUSDT",
+      "CVCUSDT",
+      "BTSUSDT",
+      "HNTUSDT",
+      "DGBUSDT",
+      "FLMUSDT",
+      "BLZUSDT"
+    ]
+  },
+  "diagnostic_family_correlations": {
+    "ts_mom_cs": {
+      "ts_mom_cs": 1.0,
+      "vol_breakout_cs": 0.5118339972109666
+    },
+    "vol_breakout_cs": {
+      "ts_mom_cs": 0.5118339972109666,
+      "vol_breakout_cs": 1.0
+    }
+  },
+  "ensemble": {
+    "eligible_families": [
+      "vol_breakout_cs"
+    ],
+    "ensemble_id": "S4-ENS",
+    "min_legs": 2,
+    "status": "SKIPPED_INSUFFICIENT_LEGS"
+  },
+  "ga_enabled": false,
+  "generated_utc": "2026-12-02T22:52:00+00:00",
+  "git_commit": "82e4f5c51f6a3d1dcb4e7f21ca6a6d46fa7f185e",
+  "hypotheses": [
+    {
+      "annualized_funding_pnl_bps": 147.39468048578917,
+      "annualized_price_pnl_bps": 2088.0823628941266,
+      "corr_with_btc": 0.0313247294988365,
+      "dsr": null,
+      "dsr_n_trials": null,
+      "exposure_cap_breach_bars": 0,
+      "family": "ts_mom_cs",
+      "fee_slippage_drag_bps": 363.5752041380374,
+      "fee_slippage_drag_bps_2x": 727.1504082760748,
+      "funding_pnl_share": 0.003494553419442677,
+      "funding_unobserved_held_bars": 5,
+      "gross_sharpe": 1.6459392407536164,
+      "hypothesis_id": "S4-M1",
+      "ic_horizon_hours": 168,
+      "ic_mean": 0.03747454373112563,
+      "ic_std": 0.2827290971143223,
+      "ic_tstat": 2.348347971269994,
+      "ic_windows": 242,
+      "icir": 0.13254576240510785,
+      "icir_haircut": 0.09278203368357549,
+      "linear_ic_mean": 0.03747454373112563,
+      "linear_ic_tstat": 2.348347971269994,
+      "max_abs_net_exposure": 0.05000000000000004,
+      "max_drawdown": -0.2003255311572193,
+      "mean_abs_net_exposure": 0.009121660150977182,
+      "mean_active_coins": 31.356531769681823,
+      "mean_gross_exposure": 0.4793355744731271,
+      "mean_net_exposure": 0.001063063284118963,
+      "n_trials_cumulative": 30,
+      "net_sharpe_2x": 1.1094182708701337,
+      "net_sharpe_base": 1.377746442786632,
+      "net_sharpe_taker_diag": null,
+      "net_total_return": 1.3275736381693997,
+      "pbo": null,
+      "performance_diagnostic_only": true,
+      "price_ic_mean": -0.0026227781533655725,
+      "rank_ic_mean": -0.0010877385363364663,
+      "rank_ic_tstat": -0.08008797474883839,
+      "reasons": [
+        "linear_ic below Stage 1 threshold"
+      ],
+      "screen_mode": "linear_ic",
+      "sharpe_by_year": {
+        "2020": 1.8313184784837808,
+        "2021": 3.6359562590377625,
+        "2022": -0.07098329015457136,
+        "2023": 2.0678581320853002,
+        "2024": 0.7270458460074789,
+        "2025-H1": -0.5713167415268355
+      },
+      "stale_liquidation_cost": 0.0004077178174225482,
+      "stale_liquidations": 24,
+      "turnover_daily": 0.12451205621165662,
+      "universe_exit_liquidation_cost": 0.00403102479629729,
+      "universe_exit_liquidations": 343,
+      "unobserved_share": 0.00025630010637434086,
+      "variant": {
+        "lookback_hours": 540.0
+      },
+      "verdict": "REJECTED_IC",
+      "zombie_liquidation_cost": 0.0001893115455230329,
+      "zombie_liquidation_cost_2x": 0.0003786230910460658,
+      "zombie_liquidations": 6,
+      "zombie_liquidations_2x": 6,
+      "zombie_liquidations_by_symbol": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      },
+      "zombie_liquidations_by_symbol_2x": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      }
+    },
+    {
+      "annualized_funding_pnl_bps": 158.23971308241198,
+      "annualized_price_pnl_bps": 1940.0058024914272,
+      "corr_with_btc": 0.02798458765128792,
+      "dsr": null,
+      "dsr_n_trials": null,
+      "exposure_cap_breach_bars": 0,
+      "family": "ts_mom_cs",
+      "fee_slippage_drag_bps": 311.4000431010005,
+      "fee_slippage_drag_bps_2x": 622.800086202001,
+      "funding_pnl_share": 0.0037567667661490014,
+      "funding_unobserved_held_bars": 5,
+      "gross_sharpe": 1.5424060009956206,
+      "hypothesis_id": "S4-M2",
+      "ic_horizon_hours": 168,
+      "ic_mean": 0.03657718747533694,
+      "ic_std": 0.28113906500395053,
+      "ic_tstat": 2.4871260625579787,
+      "ic_windows": 242,
+      "icir": 0.13010353959462362,
+      "icir_haircut": 0.09107247771623653,
+      "linear_ic_mean": 0.03657718747533694,
+      "linear_ic_tstat": 2.4871260625579787,
+      "max_abs_net_exposure": 0.05000000000000004,
+      "max_drawdown": -0.19518079828451418,
+      "mean_abs_net_exposure": 0.010022050855983802,
+      "mean_active_coins": 31.356531769681823,
+      "mean_gross_exposure": 0.4874750585972042,
+      "mean_net_exposure": 0.0006488844246331211,
+      "n_trials_cumulative": 31,
+      "net_sharpe_2x": 1.0834591080039873,
+      "net_sharpe_base": 1.3129687998566948,
+      "net_sharpe_taker_diag": null,
+      "net_total_return": 1.2352010645470477,
+      "pbo": null,
+      "performance_diagnostic_only": true,
+      "price_ic_mean": -0.004668852940738933,
+      "rank_ic_mean": -0.0028863372869487804,
+      "rank_ic_tstat": -0.20090641276794183,
+      "reasons": [
+        "linear_ic below Stage 1 threshold"
+      ],
+      "screen_mode": "linear_ic",
+      "sharpe_by_year": {
+        "2020": 2.4418111740705775,
+        "2021": 3.4220760765166363,
+        "2022": -0.5978486953778392,
+        "2023": 1.851432784637136,
+        "2024": 0.8488154512528925,
+        "2025-H1": 0.12186945444882656
+      },
+      "stale_liquidation_cost": 0.0004007598492352287,
+      "stale_liquidations": 22,
+      "turnover_daily": 0.10664385037705496,
+      "universe_exit_liquidation_cost": 0.0045283064456462085,
+      "universe_exit_liquidations": 346,
+      "unobserved_share": 0.00023852442831739928,
+      "variant": {
+        "lookback_hours": 720.0
+      },
+      "verdict": "REJECTED_IC",
+      "zombie_liquidation_cost": 0.0001494213871018953,
+      "zombie_liquidation_cost_2x": 0.0002988427742037906,
+      "zombie_liquidations": 6,
+      "zombie_liquidations_2x": 6,
+      "zombie_liquidations_by_symbol": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      },
+      "zombie_liquidations_by_symbol_2x": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      }
+    },
+    {
+      "annualized_funding_pnl_bps": 172.18693431963345,
+      "annualized_price_pnl_bps": 1472.6533919597746,
+      "corr_with_btc": 0.03418219851087547,
+      "dsr": null,
+      "dsr_n_trials": null,
+      "exposure_cap_breach_bars": 0,
+      "family": "ts_mom_cs",
+      "fee_slippage_drag_bps": 292.0663801489205,
+      "fee_slippage_drag_bps_2x": 584.132760297841,
+      "funding_pnl_share": 0.004127049022002263,
+      "funding_unobserved_held_bars": 5,
+      "gross_sharpe": 1.2067596847627673,
+      "hypothesis_id": "S4-M3",
+      "ic_horizon_hours": 168,
+      "ic_mean": 0.03773852703989358,
+      "ic_std": 0.28352282100498144,
+      "ic_tstat": 2.4503604198086526,
+      "ic_windows": 242,
+      "icir": 0.13310578282949057,
+      "icir_haircut": 0.0931740479806434,
+      "linear_ic_mean": 0.03773852703989358,
+      "linear_ic_tstat": 2.4503604198086526,
+      "max_abs_net_exposure": 0.05000000000000008,
+      "max_drawdown": -0.2308332928131469,
+      "mean_abs_net_exposure": 0.010364459403502549,
+      "mean_active_coins": 31.356531769681823,
+      "mean_gross_exposure": 0.49079324530244606,
+      "mean_net_exposure": 0.000534319471200038,
+      "n_trials_cumulative": 32,
+      "net_sharpe_2x": 0.7776714603669731,
+      "net_sharpe_base": 0.9922644894986458,
+      "net_sharpe_taker_diag": null,
+      "net_total_return": 0.8185298640343162,
+      "pbo": null,
+      "performance_diagnostic_only": true,
+      "price_ic_mean": -0.0031955856073789327,
+      "rank_ic_mean": -0.0008802549445295748,
+      "rank_ic_tstat": -0.0589102392987464,
+      "reasons": [
+        "linear_ic below Stage 1 threshold"
+      ],
+      "screen_mode": "linear_ic",
+      "sharpe_by_year": {
+        "2020": -1.3643090888644593,
+        "2021": 3.339981294907266,
+        "2022": -0.6244180080050259,
+        "2023": 1.919784615125878,
+        "2024": 0.5185673094289974,
+        "2025-H1": 0.45984983325517265
+      },
+      "stale_liquidation_cost": 0.00044431233362329965,
+      "stale_liquidations": 24,
+      "turnover_daily": 0.10002273292771252,
+      "universe_exit_liquidation_cost": 0.004276548651505624,
+      "universe_exit_liquidations": 338,
+      "unobserved_share": 0.00025556727078224206,
+      "variant": {
+        "lookback_hours": 840.0
+      },
+      "verdict": "REJECTED_IC",
+      "zombie_liquidation_cost": 0.00013418735308617124,
+      "zombie_liquidation_cost_2x": 0.0002683747061723425,
+      "zombie_liquidations": 6,
+      "zombie_liquidations_2x": 6,
+      "zombie_liquidations_by_symbol": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      },
+      "zombie_liquidations_by_symbol_2x": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      }
+    },
+    {
+      "annualized_funding_pnl_bps": 311.69666040952217,
+      "annualized_price_pnl_bps": 2959.4300922712087,
+      "corr_with_btc": 0.037325460826710496,
+      "dsr": 0.9999765638477511,
+      "dsr_n_trials": 35,
+      "exposure_cap_breach_bars": 0,
+      "family": "vol_breakout_cs",
+      "fee_slippage_drag_bps": 748.3642203645664,
+      "fee_slippage_drag_bps_2x": 1496.728440729133,
+      "funding_pnl_share": 0.007396439766147133,
+      "funding_unobserved_held_bars": 4,
+      "gross_sharpe": 2.433191457867143,
+      "hypothesis_id": "S4-B1",
+      "ic_horizon_hours": 168,
+      "ic_mean": 0.040233335528506504,
+      "ic_std": 0.21988294842906125,
+      "ic_tstat": 3.2993374859337856,
+      "ic_windows": 242,
+      "icir": 0.18297615079273236,
+      "icir_haircut": 0.12808330555491265,
+      "linear_ic_mean": 0.040233335528506504,
+      "linear_ic_tstat": 3.2993374859337856,
+      "max_abs_net_exposure": 0.05000000000000004,
+      "max_drawdown": -0.16798549790542527,
+      "mean_abs_net_exposure": 0.011356007105092063,
+      "mean_active_coins": 31.356531769681823,
+      "mean_gross_exposure": 0.5807113692113686,
+      "mean_net_exposure": 0.003960363027605612,
+      "n_trials_cumulative": 33,
+      "net_sharpe_2x": 1.3138147744127335,
+      "net_sharpe_base": 1.8732539446761627,
+      "net_sharpe_taker_diag": null,
+      "net_total_return": 2.1730336771784495,
+      "pbo": null,
+      "performance_diagnostic_only": false,
+      "price_ic_mean": 0.027098836977339193,
+      "rank_ic_mean": 0.033927673758536156,
+      "rank_ic_tstat": 2.428070407741314,
+      "reasons": [
+        "drawdown above the hard limit"
+      ],
+      "screen_mode": "linear_ic",
+      "sharpe_by_year": {
+        "2020": 2.403439131455784,
+        "2021": 3.9665108906859903,
+        "2022": 1.315834510239732,
+        "2023": 0.7751230095958133,
+        "2024": 1.1636977595540252,
+        "2025-H1": 2.4170785417115863
+      },
+      "stale_liquidation_cost": 0.000425198351260589,
+      "stale_liquidations": 19,
+      "turnover_daily": 0.2562891165632077,
+      "universe_exit_liquidation_cost": 0.005534981390349106,
+      "universe_exit_liquidations": 307,
+      "unobserved_share": 0.0002111099016295359,
+      "variant": {
+        "funding_hi": 0.9,
+        "funding_lo": 0.1,
+        "lookback_hours": 720.0,
+        "vol_hours": 720.0
+      },
+      "verdict": "REJECTED_DRAWDOWN",
+      "zombie_liquidation_cost": 0.00015222541304751348,
+      "zombie_liquidation_cost_2x": 0.00030445082609502697,
+      "zombie_liquidations": 6,
+      "zombie_liquidations_2x": 6,
+      "zombie_liquidations_by_symbol": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      },
+      "zombie_liquidations_by_symbol_2x": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      }
+    },
+    {
+      "annualized_funding_pnl_bps": 307.9661371284487,
+      "annualized_price_pnl_bps": 2884.554970269572,
+      "corr_with_btc": 0.048931169681553185,
+      "dsr": 0.999966698277062,
+      "dsr_n_trials": 35,
+      "exposure_cap_breach_bars": 0,
+      "family": "vol_breakout_cs",
+      "fee_slippage_drag_bps": 709.3103992082258,
+      "fee_slippage_drag_bps_2x": 1418.6207984164516,
+      "funding_pnl_share": 0.007322224221168076,
+      "funding_unobserved_held_bars": 4,
+      "gross_sharpe": 2.3668261295569235,
+      "hypothesis_id": "S4-B2",
+      "ic_horizon_hours": 168,
+      "ic_mean": 0.040233335528506504,
+      "ic_std": 0.21988294842906125,
+      "ic_tstat": 3.2993374859337856,
+      "ic_windows": 242,
+      "icir": 0.18297615079273236,
+      "icir_haircut": 0.12808330555491265,
+      "linear_ic_mean": 0.040233335528506504,
+      "linear_ic_tstat": 3.2993374859337856,
+      "max_abs_net_exposure": 0.050000000000000086,
+      "max_drawdown": -0.16176813834273596,
+      "mean_abs_net_exposure": 0.0159124328683496,
+      "mean_active_coins": 31.356531769681823,
+      "mean_gross_exposure": 0.5805645990483121,
+      "mean_net_exposure": 0.006584604692235141,
+      "n_trials_cumulative": 34,
+      "net_sharpe_2x": 1.30929543722668,
+      "net_sharpe_base": 1.8378220565487828,
+      "net_sharpe_taker_diag": null,
+      "net_total_return": 2.113119569723073,
+      "pbo": null,
+      "performance_diagnostic_only": false,
+      "price_ic_mean": 0.027098836977339193,
+      "rank_ic_mean": 0.033927673758536156,
+      "rank_ic_tstat": 2.428070407741314,
+      "reasons": [
+        "drawdown above the hard limit"
+      ],
+      "screen_mode": "linear_ic",
+      "sharpe_by_year": {
+        "2020": 2.1929116497890333,
+        "2021": 3.8997963770986903,
+        "2022": 1.4296999852647432,
+        "2023": 0.5918485308379422,
+        "2024": 1.0379619918383782,
+        "2025-H1": 2.6946518776366624
+      },
+      "stale_liquidation_cost": 0.00043485064763302807,
+      "stale_liquidations": 19,
+      "turnover_daily": 0.24291452027678967,
+      "universe_exit_liquidation_cost": 0.0055532550455616,
+      "universe_exit_liquidations": 302,
+      "unobserved_share": 0.00021623906796086612,
+      "variant": {
+        "funding_hi": 0.9,
+        "funding_lo": 0.1,
+        "lookback_hours": 720.0,
+        "vol_hours": 720.0
+      },
+      "verdict": "REJECTED_DRAWDOWN",
+      "zombie_liquidation_cost": 0.0001570211564542718,
+      "zombie_liquidation_cost_2x": 0.0003140423129085436,
+      "zombie_liquidations": 6,
+      "zombie_liquidations_2x": 6,
+      "zombie_liquidations_by_symbol": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      },
+      "zombie_liquidations_by_symbol_2x": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      }
+    },
+    {
+      "annualized_funding_pnl_bps": 290.22615765352265,
+      "annualized_price_pnl_bps": 3102.6330066848227,
+      "corr_with_btc": 0.05364859248330094,
+      "dsr": 0.9999864658237066,
+      "dsr_n_trials": 35,
+      "exposure_cap_breach_bars": 0,
+      "family": "vol_breakout_cs",
+      "fee_slippage_drag_bps": 805.2775072791001,
+      "fee_slippage_drag_bps_2x": 1610.5550145582001,
+      "funding_pnl_share": 0.00688629489521118,
+      "funding_unobserved_held_bars": 4,
+      "gross_sharpe": 2.5368719328613474,
+      "hypothesis_id": "S4-B3",
+      "ic_horizon_hours": 168,
+      "ic_mean": 0.04009782011527058,
+      "ic_std": 0.21926615064927246,
+      "ic_tstat": 2.980640008362564,
+      "ic_windows": 242,
+      "icir": 0.18287282371919372,
+      "icir_haircut": 0.1280109766034356,
+      "linear_ic_mean": 0.04009782011527058,
+      "linear_ic_tstat": 2.980640008362564,
+      "max_abs_net_exposure": 0.05000000000000009,
+      "max_drawdown": -0.17294588798617638,
+      "mean_abs_net_exposure": 0.014654662030905699,
+      "mean_active_coins": 31.356531769681823,
+      "mean_gross_exposure": 0.5774865001221399,
+      "mean_net_exposure": 0.00524897513035285,
+      "n_trials_cumulative": 35,
+      "net_sharpe_2x": 1.3259511918537012,
+      "net_sharpe_base": 1.9311317962958612,
+      "net_sharpe_taker_diag": null,
+      "net_total_return": 2.2735846511272304,
+      "pbo": null,
+      "performance_diagnostic_only": false,
+      "price_ic_mean": 0.033663573292552464,
+      "rank_ic_mean": 0.04036154983456678,
+      "rank_ic_tstat": 2.7545701881686107,
+      "reasons": [
+        "drawdown above the hard limit"
+      ],
+      "screen_mode": "linear_ic",
+      "sharpe_by_year": {
+        "2020": 2.242758268780586,
+        "2021": 4.376204077535321,
+        "2022": 1.439501552719303,
+        "2023": 0.6477818332639739,
+        "2024": 0.8761633804869963,
+        "2025-H1": 2.8720060281742965
+      },
+      "stale_liquidation_cost": 0.0004203050161785151,
+      "stale_liquidations": 21,
+      "turnover_daily": 0.27577996824626716,
+      "universe_exit_liquidation_cost": 0.005422826873499282,
+      "universe_exit_liquidations": 303,
+      "unobserved_share": 0.0002117842042179685,
+      "variant": {
+        "funding_hi": 0.9,
+        "funding_lo": 0.1,
+        "lookback_hours": 540.0,
+        "vol_hours": 720.0
+      },
+      "verdict": "REJECTED_DRAWDOWN",
+      "zombie_liquidation_cost": 0.000159628888009541,
+      "zombie_liquidation_cost_2x": 0.000319257776019082,
+      "zombie_liquidations": 5,
+      "zombie_liquidations_2x": 5,
+      "zombie_liquidations_by_symbol": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      },
+      "zombie_liquidations_by_symbol_2x": {
+        "LUNAUSDT": 1,
+        "SRMUSDT": 0
+      }
+    }
+  ],
+  "metric_definitions": {
+    "corr_with_btc": "pairwise Pearson of net PnL and BTCUSDT close-to-close return",
+    "fee_slippage_drag_bps": "annualized mean fee + slippage, in bps",
+    "funding_pnl_share": "sum(funding PnL) / sum(abs(price PnL) + abs(funding PnL))",
+    "mean_exposure": "time mean of signed or gross portfolio notional on active bars",
+    "net_sharpe_taker_diag": "same maker trades at 8 bps/side for S3 carry (legacy: 6)"
+  },
+  "n_trials_cumulative": 35,
+  "n_trials_used_for_dsr": 35,
+  "pbo": null,
+  "prereg": {
+    "S4-B1": "f4abaf50098e6ed05f77eebad09e2928422e8e0274795b3c8c5e809749f27633",
+    "S4-B2": "890bcba6775045e19dba420d298d468167ed038c7a69d39ff53ac3adc83755b1",
+    "S4-B3": "567f1c43024c5035b46b0180f78711a600c6fcefa84f6bbcf2f754e9aeb92469",
+    "S4-ENS": "5ae2fe5c89ea48d7e671a5909e1bdbdb75b003cba6c9065bcc37cd53a83eb84c",
+    "S4-M1": "af3b7f5846859a1e1dc621adcfb44d07127c94fcaa29a7b5aee6bb8c104ed851",
+    "S4-M2": "3c87774dc1d015c36f55cabeb051fd5ee5f6f9273d064bf5bc58228971733d40",
+    "S4-M3": "2a1384a43c51f09bc6a0fa4cee429a784ca7ef4cf109651b552f4e221dfe4f2e"
+  },
+  "prior_alpha_trials": 29,
+  "sprint_id": "g5-crypto-discovery-sprint4",
+  "sprint_verdict": "REJECTED",
+  "standalone_stage2_count": 3,
+  "zombie_guard_collapse_audit": {
+    "S4-B1": {
+      "base": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 1.4080025510487734e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.017600031888109668,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      },
+      "stress": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 2.8160051020975467e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.017600031888109668,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      }
+    },
+    "S4-B2": {
+      "base": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 1.4183724969039924e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.017729656211299905,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      },
+      "stress": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 2.8367449938079847e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.017729656211299905,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      }
+    },
+    "S4-B3": {
+      "base": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 1.4361484647295459e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.017951855809119323,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      },
+      "stress": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 2.8722969294590918e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.017951855809119323,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      }
+    },
+    "S4-M1": {
+      "base": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 4.0006663785736056e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.05000832973217007,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      },
+      "stress": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 8.001332757147211e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.05000832973217007,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      }
+    },
+    "S4-M2": {
+      "base": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 3.609401563343644e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.04511751954179555,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      },
+      "stress": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 7.218803126687287e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.04511751954179555,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      }
+    },
+    "S4-M3": {
+      "base": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 3.752045572095523e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.04690056965119403,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 8.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      },
+      "stress": {
+        "LUNAUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 7.504091144191046e-05,
+          "first_guarded_bar_open_utc": "2022-05-12T16:00:00.000Z",
+          "guarded_bars": 3,
+          "liquidated_notional": 0.04690056965119403,
+          "liquidations": 1,
+          "liquidations_full_discovery": 1,
+          "month_utc": "2022-05"
+        },
+        "SRMUSDT": {
+          "cost_bps_per_side": 16.0,
+          "cost_nav_fraction": 0.0,
+          "first_guarded_bar_open_utc": "2022-11-15T08:00:00.000Z",
+          "guarded_bars": 94,
+          "liquidated_notional": 0.0,
+          "liquidations": 0,
+          "liquidations_full_discovery": 0,
+          "month_utc": "2022-11"
+        }
+      }
+    }
+  }
+}
