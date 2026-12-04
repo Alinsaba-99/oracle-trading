@@ -1,0 +1,108 @@
+{
+  "sprint_id": "G5-FX-GOLD-DISCOVERY-SPRINT1",
+  "dataset": "fx-gold-v1",
+  "universe_pin_sha256": "941dbf63c8c364241ba2d36dc7af3b96baa5e2ff15037b428432347ffbc55350",
+  "discovery_pin_sha256": "6353d897855eb3f54349103357a7b69853387f90fd652b773fe0b52664e28b86",
+  "expected_prior_alpha_trials": 47,
+  "cscv_min_variants": 4,
+  "cscv_blocks": 16,
+  "portfolio": {
+    "bar_timeframe": "4h",
+    "rebalance_cadence": "1d",
+    "target_vol": 0.08,
+    "vol_target_days": 60,
+    "max_single_weight": 0.25,
+    "max_gross": 2.0,
+    "no_trade_band": 0.25,
+    "no_trade_band_mode": "relative_per_name"
+  },
+  "costs": {
+    "trade_bps_by_tier": [1.0, 1.2, 1.5, 2.0, 3.5],
+    "major_swap_bps": 0.35,
+    "cross_swap_bps": 0.45,
+    "metal_swap_bps": 1.0,
+    "wednesday_swap_days": 3
+  },
+  "thresholds": {
+    "screen_mode": "linear_ic",
+    "ic_t_min": 2.5,
+    "icir_haircut_min": 0.05,
+    "ic_haircut_pct": 30.0,
+    "ic_block_len": 8,
+    "ic_boot": 1000,
+    "sharpe_min": 0.50,
+    "sharpe_2x_min": 0.25,
+    "max_drawdown": 0.15,
+    "positive_years_min": 12,
+    "dsr_min": 0.95,
+    "pbo_max": 0.50
+  },
+  "hypotheses": [
+    {
+      "hypothesis_id": "FX1-T1",
+      "family": "tsmom_vol_scaled",
+      "economic_mechanism": "Delayed hedging and gradual repricing may sustain an instrument's own prevailing direction. Compress each volatility-normalized trend with tanh and size by inverse realized volatility without cross-sectional demeaning.",
+      "ic_horizon_trading_days": 5,
+      "variants": [{"lookback_days": 60, "vol_days": 30}]
+    },
+    {
+      "hypothesis_id": "FX1-T2",
+      "family": "tsmom_vol_scaled",
+      "economic_mechanism": "Delayed hedging and gradual repricing may sustain an instrument's own prevailing direction. Compress each volatility-normalized trend with tanh and size by inverse realized volatility without cross-sectional demeaning.",
+      "ic_horizon_trading_days": 5,
+      "variants": [{"lookback_days": 120, "vol_days": 60}]
+    },
+    {
+      "hypothesis_id": "FX1-B1",
+      "family": "donchian_breakout_ts",
+      "economic_mechanism": "A close near the edge of the observed high/low channel may flag persistent price pressure rather than an isolated large return. Volatility sizes the directional legs; the center of the channel is flat.",
+      "ic_horizon_trading_days": 5,
+      "variants": [{"lookback_days": 20, "vol_days": 30}]
+    },
+    {
+      "hypothesis_id": "FX1-B2",
+      "family": "donchian_breakout_ts",
+      "economic_mechanism": "A close near the edge of the observed high/low channel may flag persistent price pressure rather than an isolated large return. Volatility sizes the directional legs; the center of the channel is flat.",
+      "ic_horizon_trading_days": 5,
+      "variants": [{"lookback_days": 50, "vol_days": 60}]
+    },
+    {
+      "hypothesis_id": "FX1-R1",
+      "family": "cs_fx_mean_reversion",
+      "economic_mechanism": "Temporary inventory and liquidity pressure may reverse across instruments. Fade the volatility-adjusted relative move, veto exceptional 24-hour moves against lagged daily risk, and center the remaining target legs.",
+      "ic_horizon_trading_days": 2,
+      "variants": [{"lookback_days": 3, "vol_days": 20, "shock_sigma": 4.0}]
+    },
+    {
+      "hypothesis_id": "FX1-R2",
+      "family": "cs_fx_mean_reversion",
+      "economic_mechanism": "Temporary inventory and liquidity pressure may reverse across instruments. Fade the volatility-adjusted relative move, veto exceptional 24-hour moves against lagged daily risk, and center the remaining target legs.",
+      "ic_horizon_trading_days": 2,
+      "variants": [{"lookback_days": 5, "vol_days": 20, "shock_sigma": 4.0}]
+    },
+    {
+      "hypothesis_id": "FX1-M1",
+      "family": "metals_fx_risk_rotation",
+      "economic_mechanism": "Expanding major-FX volatility can favor safety over risk. Relative gold momentum tilts the safe-haven sleeve; in compression use reversed legs only when their own observed trend agrees. No rate curves are inferred.",
+      "ic_horizon_trading_days": 5,
+      "variants": [{"fast_vol_days": 10, "slow_vol_days": 60, "trend_days": 20}]
+    },
+    {
+      "hypothesis_id": "FX1-M2",
+      "family": "metals_fx_risk_rotation",
+      "economic_mechanism": "Expanding major-FX volatility can favor safety over risk. Relative gold momentum tilts the safe-haven sleeve; in compression use reversed legs only when their own observed trend agrees. No rate curves are inferred.",
+      "ic_horizon_trading_days": 5,
+      "variants": [{"fast_vol_days": 20, "slow_vol_days": 90, "trend_days": 40}]
+    }
+  ],
+  "notes": [
+    "DISCOVERY only: 2004-01-01 through 2023-12-31 UTC, 13 pinned symbols. No Holdout commitment or access, even if a candidate survives. No ensemble, param selection or retries. Eight standalone alpha attempts including IC rejects; DSR uses the full cumulative N=55. An IC reject may have descriptive book metrics but cannot enter Stage 2 or CSCV.",
+    "Observed FX trading dates are Mon–Fri UTC sessions with at least one active quote; Saturday/Sunday reopening observations belong to Monday, never extra IC days. Use scheduled 00:00 UTC closes (Friday session closes Saturday 00:00); observe only listed positive-volume prices. Per-instrument lookbacks count that instrument's available sessions, with no price imputation. Incomplete terminal sessions are excluded from daily statistics but the 1h audit admits all closes strictly before the cutoff. IC uses disjoint windows over the common trading-session index, requires at least four names with observed endpoints and intervening sessions, tests Pearson IC and reports Spearman, bootstrap seed 42. The veto is set on the session containing an observed exact-24h move >4× lagged daily sigma, affects the following five intended holding sessions, and never forces a fill without a quote.",
+    "Rotation uses the mean fast/slow vol of the seven majors; the relative gold trend is gold's log return less the mean of an equal-weight USD-oriented major basket and an equal-weight high-beta basket. The trend changes the size of the safe sleeve, not its expansion-regime signs. Compression reverts the directions where supported by the corresponding causal per-name trend. Empirical orthogonality is not assumed.",
+    "Marks use a 4h UTC grid. Orders are set at 00:00 from closed sessions, may first fill at a genuine later hourly close within the next eligible 4h bucket, and wait across unquoted periods. Mark carry is for existing inventory only. For sizing, use the realized daily 1× net book over 60 trading sessions, normalizing for its trailing mean gross exposure; warm up at 1×. Exposure caps are ex ante with an execution-cost reserve; price drift and locked inventory are disclosed separately. The per-name no-trade band is 0.25 / active names, with true flat targets and protective reductions exempt. Neutrality applies to mean-reversion signal and sized targets; execution timing, quote availability, mark drift, and banding can leave residual realized net exposure. Quote prices are normalized return proxies, not a broker fill or a multi-currency settlement model.",
+    "Spread, commission and slippage debit absolute traded notional at the specified tier rate. Swap is a symmetric prudential upper-bound financing proxy (not guaranteed broker rates or historical carry): charge open inventory at each weekday 00 UTC, three swap-days on Wednesday, with no credits. Stress reprices the identical executed inventory at 2× execution and 1.5× rollover. Report both components separately using 252 observed trading days per annualization; costs and turnover use base opening session equity as the notional denominator in both scenarios.",
+    "Stage 2: gross and net daily returns for their respective Sharpes, net 1× for DSR and CSCV; MaxDD on 4h marks. CSCV is the repository candidate_pbo scheme with 16 equal contiguous blocks on the finite aligned net 1× daily series of all Stage 1 passers; drop the oldest remainder, deduplicate exactly equal surviving paths in spec order, require at least four distinct paths and nondegenerate inputs (PBO is conditional on Stage 1); no PBO is a rejection, not a zero. Strict PBO <0.50 and drawdown less than 15%; at least twelve net-positive calendar years of the full twenty. Use purgedcv DSR with N=55 and the larger of the annualized sample variance (ddof=1) across all eight net 1× FX Sharpes or 252/T (T = complete session count). Historical attempts increase N but do not provide comparable FX Sharpes. If any FX Sharpe is unmeasured, DSR is unmeasured. Parameters are fixed, with no in-fold training; CPCV-based model selection is not performed.",
+    "Audit is descriptive and read-only after the single registry append: pairwise 1× daily Pearson series across all eight variants and equal-weight within-family daily averages (no ensemble trial); macro-regime attribution for Stage 2 entrants only; GFC October 2008, SNB 2015-01-15, Brexit 2016-06-24, COVID March 2020 and daily 3%/5% breach counts on 1h close marks using the same executed book and UTC 00:00 equity reset. Calendar attribution places midnight price PnL before reset and midnight costs after it. Report missing held marks on market-observed hours; stale marks cannot establish absence of a breach. This is not prop evaluation or live qualification."
+  ],
+  "ensemble": null
+}
