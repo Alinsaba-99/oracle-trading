@@ -1,0 +1,80 @@
+{
+  "bl_id": "G5-FX-GOLD",
+  "code_commit": "bc90a040fa868cbad5ae13604212419ef3d30769",
+  "extra": {
+    "cscv_blocks": 16,
+    "cscv_min_variants": 4,
+    "dataset": "fx-gold-v1",
+    "dataset_pin_sha256": "941dbf63c8c364241ba2d36dc7af3b96baa5e2ff15037b428432347ffbc55350",
+    "discovery_pin_sha256": "6353d897855eb3f54349103357a7b69853387f90fd652b773fe0b52664e28b86",
+    "dsr_variance_estimator": "max(ddof=1 annualized net Sharpe variance of all eight FX books, 252/T)",
+    "economic_mechanism": "Expanding major-FX volatility can favor safety over risk. Relative gold momentum tilts the safe-haven sleeve; in compression use reversed legs only when their own observed trend agrees. No rate curves are inferred.",
+    "holdout_commitment_sha256": null,
+    "holdout_sha256": null,
+    "n_trials_dsr": 55,
+    "sprint_id": "G5-FX-GOLD-DISCOVERY-SPRINT1",
+    "sprint_spec_sha256": "1ddc17afaabbae150d487e2b97c966f4e2115b77967053738b71a2e2249947b3",
+    "survivorship_bias_status": "fixed ex-post 13-symbol universe; observed listing is not delisting coverage",
+    "test_kind": "alpha"
+  },
+  "parameters": {
+    "bar_timeframe": "4h",
+    "cost_model_2x": {
+      "spread_slippage_multiplier": 2.0,
+      "swap_multiplier": 1.5
+    },
+    "cost_model_base": {
+      "spread_slippage_multiplier": 1.0,
+      "swap_multiplier": 1.0
+    },
+    "cost_rates": {
+      "cross_swap_bps": 0.45,
+      "major_swap_bps": 0.35,
+      "metal_swap_bps": 1.0,
+      "trade_bps_by_tier": [
+        1.0,
+        1.2,
+        1.5,
+        2.0,
+        3.5
+      ],
+      "wednesday_swap_days": 3
+    },
+    "family": "metals_fx_risk_rotation",
+    "ic_horizon_trading_days": 5,
+    "max_gross": 2.0,
+    "max_single_weight": 0.25,
+    "no_trade_band": 0.25,
+    "no_trade_band_mode": "relative_per_name",
+    "rebalance_cadence": "1d",
+    "target_vol": 0.08,
+    "variants": [
+      {
+        "fast_vol_days": 20,
+        "slow_vol_days": 90,
+        "trend_days": 40
+      }
+    ],
+    "vol_target_days": 60
+  },
+  "pre_registered_thresholds": {
+    "dsr_min": 0.95,
+    "ic_block_len": 8,
+    "ic_boot": 1000,
+    "ic_haircut_pct": 30.0,
+    "ic_t_min": 2.5,
+    "icir_haircut_min": 0.05,
+    "max_drawdown": 0.15,
+    "pbo_max": 0.5,
+    "positive_years_min": 12,
+    "screen_mode": "linear_ic",
+    "sharpe_2x_min": 0.25,
+    "sharpe_min": 0.5
+  },
+  "sample_window": {
+    "holdout_start": "2024-01-01",
+    "qualification_end": "2023-12-31",
+    "qualification_start": "2004-01-01"
+  },
+  "variant_name": "FX1-M2"
+}
