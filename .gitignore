@@ -130,6 +130,8 @@ data/lane-b/
 data/crypto_perp_v1/
 data/crypto_perp_v2/
 data/crypto_perp_v3/
+# G5 FX/Gold: local DISCOVERY and sealed Holdout; review only the separate pins.
+/data/fx_gold_v1/
 
 # Pinned datasets (track for reproducibility — see data/pinned/*provenance.json)
 !data/pinned/

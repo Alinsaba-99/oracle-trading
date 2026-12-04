@@ -1,0 +1,104 @@
+{
+  "dataset": "fx-gold-v1",
+  "source": "dukascopy",
+  "interval": "1h",
+  "created_utc": "2026-12-04T00:08:14Z",
+  "discovery_start": "2004-01-01T00:00:00Z",
+  "holdout_start": "2024-01-01T00:00:00Z",
+  "discovery": {
+    "files": [
+      {
+        "path": "klines_1h/AUDJPY.discovery.parquet",
+        "rows": 124923,
+        "sha256": "b91b554d59bb7933d553070e02b7dda3cc881e0b3e9d333c2533c7d1c3d2edaa",
+        "start_utc": "2004-01-01T00:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/AUDUSD.discovery.parquet",
+        "rows": 123981,
+        "sha256": "07562dc2871826f76267ff410c57d8afd61a09063227ed1f7a5f0422673a46fe",
+        "start_utc": "2004-01-01T00:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/EURGBP.discovery.parquet",
+        "rows": 124864,
+        "sha256": "d155f5a9e9f07d4379942df56b4cc86a0e540d7c4a8d1338a2be25ce441dc0b4",
+        "start_utc": "2004-01-01T00:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/EURJPY.discovery.parquet",
+        "rows": 124843,
+        "sha256": "8c4e65dad8d970d92407402c9fbda4b18ef6f3e3d72e7f313c338e21c27f0bc8",
+        "start_utc": "2004-01-01T00:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/EURUSD.discovery.parquet",
+        "rows": 124863,
+        "sha256": "b0587d346205e4669112d279a9fac9c93b1a3963f13c8232c34b576b44ba250c",
+        "start_utc": "2004-01-01T00:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/GBPJPY.discovery.parquet",
+        "rows": 124863,
+        "sha256": "ecf2d20b38e4f9f3cff69e189bb128c1ebdc5534f827beee16639574ca186ab2",
+        "start_utc": "2004-01-01T00:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/GBPUSD.discovery.parquet",
+        "rows": 124857,
+        "sha256": "38f9c6d118ffcdf392ec18455d852595b91e096f946ea27583139dc23724c08a",
+        "start_utc": "2004-01-01T03:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/NZDUSD.discovery.parquet",
+        "rows": 124811,
+        "sha256": "87aa42000b89af4c44ad5c50c847f401a68fb8001d51ab861193028776e549ba",
+        "start_utc": "2004-01-01T00:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/USDCAD.discovery.parquet",
+        "rows": 124823,
+        "sha256": "1453dccf2ea479e558d6a78cc1ff6c95fb06cbe5c0b3ff2cda1d46f1cf998edd",
+        "start_utc": "2004-01-01T00:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/USDCHF.discovery.parquet",
+        "rows": 124853,
+        "sha256": "fd5a3dad3fd9c497378e39091547de029bc8ea56439e9d47f813f9c0d96a249a",
+        "start_utc": "2004-01-01T00:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/USDJPY.discovery.parquet",
+        "rows": 124863,
+        "sha256": "833f8cc527988cc385a1ee025c71e7ed4231b7c9b3e766b7c691d6be5bea59e2",
+        "start_utc": "2004-01-01T01:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/XAGUSD.discovery.parquet",
+        "rows": 119965,
+        "sha256": "285b41fb5a43742820a1c40cfd115dc873fed068b2d7cb4780aa492bcea57cd3",
+        "start_utc": "2004-01-01T14:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      },
+      {
+        "path": "klines_1h/XAUUSD.discovery.parquet",
+        "rows": 120679,
+        "sha256": "90f1e4c531d27c5e380ea763cd8230e94b3b16e6e2216cf368e91bf4d075377e",
+        "start_utc": "2004-01-01T00:00:00Z",
+        "end_utc": "2023-12-29T21:00:00Z"
+      }
+    ],
+    "digest": "941dbf63c8c364241ba2d36dc7af3b96baa5e2ff15037b428432347ffbc55350"
+  }
+}

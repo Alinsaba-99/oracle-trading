@@ -8,6 +8,11 @@ from typing import Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DrawdownMode = Literal["static", "trailing_eod"]
+QualifyingDayBasis = Literal["profitable_day", "trade_opened"]
+
+
+def _omit_if_unspecified(value: object) -> bool:
+    return value is None
 
 
 class _FrozenProfile(BaseModel):
@@ -24,11 +29,23 @@ class ChallengeStep(_FrozenProfile):
     qualifying_min_notional_pct: float = Field(default=0.05, ge=0, le=1)
     qualifying_min_abs_pnl_on_notional: float = Field(default=0.01, ge=0)
     max_days: int = Field(default=365, ge=1)
+    # Contract metadata for FX profiles, not consumed by Hyro's closed-trade replay.
+    qualifying_day_basis: QualifyingDayBasis | None = Field(
+        default=None, exclude_if=_omit_if_unspecified
+    )
+    # Fraction of the phase's initial balance, not the day's opening equity.
+    qualifying_min_daily_return_pct: float | None = Field(
+        default=None, gt=0, exclude_if=_omit_if_unspecified
+    )
 
     @model_validator(mode="after")
     def _check_days(self) -> Self:
         if self.qualifying_days_required > self.max_days:
             raise ValueError("qualifying days cannot exceed the step duration")
+        if (self.qualifying_day_basis == "profitable_day") != (
+            self.qualifying_min_daily_return_pct is not None
+        ):
+            raise ValueError("profitable-day rules require a minimum daily return and vice versa")
         return self
 
 
@@ -98,6 +115,9 @@ class PropProfile(_FrozenProfile):
     funded: FundedRules
     guardrails: Guardrails = Field(default_factory=Guardrails)
     monte_carlo: MonteCarloRules = Field(default_factory=MonteCarloRules)
+    # Contract metadata only; None leaves the HyroTrader models unchanged.
+    allow_overnight_holding: bool | None = Field(default=None, exclude_if=_omit_if_unspecified)
+    allow_weekend_holding: bool | None = Field(default=None, exclude_if=_omit_if_unspecified)
 
 
 def load_prop_profile(path: Path) -> PropProfile:

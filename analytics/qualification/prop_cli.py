@@ -92,6 +92,8 @@ _PREREG: Final = Path("docs/research/prereg/G5-CRYPTO-DISCOVERY-SPRINT5")
 _OUT: Final = Path("docs/reports/g5-crypto")
 _ORIGINAL: Final = _OUT / "sprint5-discovery-2026-12-03.json"
 _PROFILES: Final = Path("config/qualification/prop_profiles")
+# The frozen Crypto V1 report concerns HyroTrader only, not later FX baselines.
+_HYRO_CONFIGS: Final = "hyrotrader_*.json"
 _TIERS: Final = (1_000.0, 5_000.0, 25_000.0, 50_000.0, 100_000.0)
 _MODES: Final[tuple[QDayMode, QDayMode]] = ("strict_hyro", "no_qday_constraint")
 _COSTS: Final[tuple[CostStress, CostStress]] = (1, 2)
@@ -182,7 +184,7 @@ def _pinned_panel() -> tuple[CryptoPanel, int]:
 def _profiles() -> tuple[PropProfile, ...]:
     p = tuple(
         sorted(
-            (load_prop_profile(path) for path in (_ROOT / _PROFILES).glob("*.json")),
+            (load_prop_profile(path) for path in (_ROOT / _PROFILES).glob(_HYRO_CONFIGS)),
             key=lambda x: x.account_size_usd,
         )
     )
@@ -211,7 +213,7 @@ def _source_hashes() -> dict[str, str]:
     implementation = sorted(
         path.relative_to(_ROOT) for path in (_ROOT / "analytics/qualification").glob("prop_*.py")
     )
-    profiles = sorted(path.relative_to(_ROOT) for path in (_ROOT / _PROFILES).glob("*.json"))
+    profiles = sorted(path.relative_to(_ROOT) for path in (_ROOT / _PROFILES).glob(_HYRO_CONFIGS))
     return {str(path): _sha(_ROOT / path) for path in (*tracked_inputs, *implementation, *profiles)}
 
 

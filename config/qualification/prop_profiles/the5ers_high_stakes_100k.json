@@ -1,0 +1,41 @@
+{
+  "profile_id": "the5ers_high_stakes_100k",
+  "terms_note": "Configurable research baseline, not verified commercial terms; verify the signed rules before live. FX terms only, not a Prop Guard V1 replay profile. Unspecified risk or duration defaults are modeling assumptions.",
+  "account_size_usd": 100000,
+  "challenge_fee_usd": 495,
+  "fee_refunded_on_first_payout": true,
+  "payout_split": 0.8,
+  "min_payout_usd": 150,
+  "min_order_notional_usd": 0,
+  "steps": [
+    {
+      "profit_target": 0.08,
+      "daily_dd_limit": 0.05,
+      "max_dd_limit": 0.1,
+      "max_dd_mode": "static",
+      "consistency_best_day_cap": null,
+      "qualifying_days_required": 3,
+      "qualifying_min_notional_pct": 0,
+      "qualifying_min_abs_pnl_on_notional": 0,
+      "qualifying_day_basis": "profitable_day",
+      "qualifying_min_daily_return_pct": 0.005
+    },
+    {
+      "profit_target": 0.05,
+      "daily_dd_limit": 0.05,
+      "max_dd_limit": 0.1,
+      "max_dd_mode": "static",
+      "consistency_best_day_cap": null,
+      "qualifying_days_required": 3,
+      "qualifying_min_notional_pct": 0,
+      "qualifying_min_abs_pnl_on_notional": 0,
+      "qualifying_day_basis": "profitable_day",
+      "qualifying_min_daily_return_pct": 0.005
+    }
+  ],
+  "funded": {
+    "daily_dd_limit": 0.05,
+    "max_dd_limit": 0.1,
+    "max_dd_mode": "static"
+  }
+}

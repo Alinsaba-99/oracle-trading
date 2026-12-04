@@ -1,0 +1,104 @@
+{
+  "dataset": "fx-gold-v1",
+  "interval": "1h",
+  "created_utc": "2026-12-04T00:08:14Z",
+  "holdout_start": "2024-01-01T00:00:00Z",
+  "holdout_end": "2026-08-31T23:00:00Z",
+  "discovery_pin_sha256": "6353d897855eb3f54349103357a7b69853387f90fd652b773fe0b52664e28b86",
+  "holdout": {
+    "files": [
+      {
+        "path": "holdout/klines_1h/AUDJPY.holdout.parquet",
+        "rows": 16606,
+        "sha256": "323e3a301a8eb3eec4b5da2400ef9d9bce0e8eced80a0f5edd5e81903f10388b",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/AUDUSD.holdout.parquet",
+        "rows": 16606,
+        "sha256": "19ace479556bfbafe54b3a17b9de220151907b8f80465aa4113e6f7a9c91629d",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/EURGBP.holdout.parquet",
+        "rows": 16607,
+        "sha256": "b19c37536ad336bffed059171ebc32e202365b513135a3a051a786952b497e25",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/EURJPY.holdout.parquet",
+        "rows": 16607,
+        "sha256": "ac93459d55d873784afa68af572b12d60bbff2f2ac6ae4f25f1217694af6a15b",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/EURUSD.holdout.parquet",
+        "rows": 16489,
+        "sha256": "99fa609e0036f06219d20aad2cb2af980722d614c43bd4c92bed57cda79f6da5",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/GBPJPY.holdout.parquet",
+        "rows": 16607,
+        "sha256": "fb98ce1583c7da49175fae59b5234151444037c31b81ab78202cf548b6dcbbe3",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/GBPUSD.holdout.parquet",
+        "rows": 16607,
+        "sha256": "1f921a6f0fb7befdd355b9c7d46f7700bdc1f34447324926b4949483b46f5905",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/NZDUSD.holdout.parquet",
+        "rows": 16604,
+        "sha256": "4b1adc684fca8d462e9ccac005c21b8950a18c4e20f8ed9f5f477b23e56907ea",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/USDCAD.holdout.parquet",
+        "rows": 16605,
+        "sha256": "a7a2946bf39c480df274a3d1bf3bebb4b52583b02ec7b3f151a4646b68af0971",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/USDCHF.holdout.parquet",
+        "rows": 16607,
+        "sha256": "49ea788b1c818d8128403196337c75e95ab118e9e590867495caf0a62a1e3d81",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/USDJPY.holdout.parquet",
+        "rows": 16607,
+        "sha256": "446cb6a2a60dbe7f68d7b5d1cfab0cb1e24366142cb7990be19a39ffe5ef3b47",
+        "start_utc": "2024-01-01T22:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/XAGUSD.holdout.parquet",
+        "rows": 15197,
+        "sha256": "1260fe26665cfbe6e2c390707079121283e4a0957aa4638ba7ecd844e4f6e10c",
+        "start_utc": "2024-01-01T23:00:00Z",
+        "end_utc": "2026-07-27T23:00:00Z"
+      },
+      {
+        "path": "holdout/klines_1h/XAUUSD.holdout.parquet",
+        "rows": 15772,
+        "sha256": "65c3554082c34e004edb210b846425df3130d39dff7bc033548495f05ba84a3e",
+        "start_utc": "2024-01-01T23:00:00Z",
+        "end_utc": "2026-08-31T23:00:00Z"
+      }
+    ],
+    "digest": "b9cc108140c08a16e5046076d20c59156a94e29f6f61c05916599174090c3713"
+  }
+}

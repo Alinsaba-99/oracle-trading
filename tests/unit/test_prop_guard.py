@@ -65,8 +65,9 @@ def _market(hours: int = 48, names: tuple[str, ...] = ("CRASH",)) -> PropMarket:
     )
 
 
-def test_profiles_are_recursive_immutable_explicit_baselines() -> None:
-    profiles = [load_prop_profile(path) for path in sorted(_PROFILE_DIR.glob("*.json"))]
+def test_hyro_profiles_are_recursive_immutable_explicit_baselines() -> None:
+    # The five frozen HyroTrader tiers are a different cohort from the FX profiles.
+    profiles = [load_prop_profile(path) for path in sorted(_PROFILE_DIR.glob("hyrotrader_*.json"))]
     assert sorted((p.account_size_usd, p.challenge_fee_usd) for p in profiles) == [
         (1_000, 9),
         (5_000, 59),
